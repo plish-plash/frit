@@ -134,16 +134,19 @@ impl Dialog {
         let escape = EventFn::new(move |mut context: EventContext<DialogContent>, ()| {
             answer.send(context.gui(), DialogResponse::Cancelled);
         });
+        // In a window of its own, the window pads the dialog; inline, it is a popup, which pads itself as a window
+        // would.
+        let inline = matches!(answer, Answer::Inline(_));
+        let mut metric_style = MetricStyle::new().gap(MetricRole::SPACING_UNRELATED);
+        if inline {
+            metric_style = metric_style.padding(MetricRole::WINDOW_PADDING);
+        }
         let mut root = NodeBuilder::new()
             .modify_style(|style| style.direction = Direction::Column)
-            .metric_style(
-                MetricStyle::new()
-                    .gap(MetricRole::SPACING_UNRELATED)
-                    .padding(MetricRole::WINDOW_PADDING),
-            )
+            .metric_style(metric_style)
             .name(&self.title)
             .children(children);
-        if matches!(answer, Answer::Inline(_)) {
+        if inline {
             root = root.surface(SurfaceRole::POPUP);
         }
         let root = root.build_widget(gui, DialogContent { escape });

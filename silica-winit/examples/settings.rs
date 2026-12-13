@@ -93,12 +93,9 @@ fn minutes_text(minutes: u32) -> String {
     }
 }
 
-/// A page of sections, stacked vertically, inset from the tab view's panel.
+/// A page of sections, stacked vertically, which the tab view's panel pads.
 fn page(sections: impl IntoIterator<Item = NodeId>) -> LayoutBuilder {
-    Gui::column()
-        .gap(MetricRole::SPACING_UNRELATED)
-        .padding(MetricRole::PANEL_PADDING)
-        .children(sections)
+    Gui::column().gap(MetricRole::SPACING_UNRELATED).children(sections)
 }
 
 fn build_gui(gui: &mut Gui) -> NodeId {
@@ -258,7 +255,6 @@ fn build_gui(gui: &mut Gui) -> NodeId {
     let title = Label::builder("Preferences").font(FontRole::TITLE).build(gui);
     Gui::column()
         .gap(MetricRole::SPACING_SECTION)
-        .padding(MetricRole::WINDOW_PADDING)
         .child(title)
         .child(tabs)
         .child(buttons)

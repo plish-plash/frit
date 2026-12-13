@@ -21,6 +21,9 @@ impl GroupBox {
 }
 impl Widget for GroupBox {
     fn draw(&mut self, _context: &mut DrawContext) {}
+    fn framing(&self) -> Framing {
+        Framing::Titled
+    }
     fn accessibility(
         &self,
         node: &mut accessibility::accesskit::Node,

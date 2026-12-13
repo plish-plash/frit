@@ -1,0 +1,161 @@
+//! Borders and padding from the tree's structure: regions merging with the borders they reach, lines from border to
+//! border, and padding from containers.
+
+use super::*;
+
+/// The window's area in `padded_gui`.
+fn window() -> PhysicalRect {
+    PhysicalRect::from_size(PhysicalSize::new(800, 600))
+}
+
+/// The sides of `node`'s surface that aren't drawn.
+fn open_sides(gui: &Gui, node: impl Into<NodeId>) -> Sides {
+    gui.tables.open_sides.get(node.into()).copied().unwrap_or(Sides::NONE)
+}
+
+/// A list view of a few names.
+fn list() -> ListViewBuilder<String, SingleSelection> {
+    ListView::builder("Items", |gui: &mut Gui, name: &String| {
+        Label::builder(name).build(gui).into()
+    })
+    .items(["One", "Two", "Three"].map(String::from))
+}
+
+#[test]
+fn a_region_filling_the_window_merges_with_its_edges() {
+    let mut gui = padded_gui();
+    let list = list().build(&mut gui, |_, _| {});
+    gui.set_root(list);
+    gui.layout();
+    // The list extends over the window's padding, and its frame is the window's edge, so none of it is drawn.
+    assert_eq!(gui.get_area(list).unwrap().border_rect(), window());
+    assert_eq!(open_sides(&gui, list), Sides::ALL);
+}
+
+#[test]
+fn a_panel_in_a_corner_keeps_its_frame() {
+    let mut gui = padded_gui();
+    let panel = Gui::column()
+        .surface(SurfaceRole::PANEL)
+        .min_size(Size::new(100, 50))
+        .build(&mut gui);
+    let root = Gui::column().cross_align(Align::Start).child(panel).build(&mut gui);
+    gui.set_root(root);
+    gui.layout();
+    // It reaches no two opposite sides of the window, so it stays padded from them, with all of its frame.
+    let padding = gui.theme().metric_sides(MetricRole::WINDOW_PADDING).unwrap().sides;
+    let rect = gui.get_area(panel).unwrap().border_rect();
+    assert_eq!(rect.origin, PhysicalPoint::new(padding[3] as i32, padding[0] as i32));
+    assert_eq!(open_sides(&gui, panel), Sides::NONE);
+    let border = gui.theme().surface_border(SurfaceRole::PANEL).unwrap();
+    let node = &gui.nodes[panel];
+    assert_eq!(
+        node.border,
+        LogicalSideOffsets::new(border[0], border[1], border[2], border[3])
+    );
+}
+
+#[test]
+fn a_splitter_shares_its_lines_with_the_lists_in_it() {
+    let mut gui = padded_gui();
+    // A file manager: places beside a folder's name above its files.
+    let places = list().build(&mut gui, |_, _| {});
+    let title = Label::builder("Documents").build(&mut gui);
+    let files = list().grow().build(&mut gui, |_, _| {});
+    let content = Gui::column().child(title).child(files).build(&mut gui);
+    let splitter = Splitter::builder("Places", places, content)
+        .position(200)
+        .build(&mut gui);
+    gui.set_root(splitter);
+    gui.layout();
+    let padding = metric(&gui, MetricRole::PANEL_PADDING);
+    let panes = gui.children(splitter)[0];
+    let line = gui.get_area(gui.children(panes)[1]).unwrap().content_rect;
+    let (places_rect, files_rect) = (
+        gui.get_area(places).unwrap().border_rect(),
+        gui.get_area(files).unwrap().border_rect(),
+    );
+    let title = gui.get_area(title).unwrap().border_rect();
+
+    // The splitter is the window's edge, and the lists fill its panes up to the divider's line, which runs from edge to
+    // edge: every line is drawn once.
+    assert_eq!(gui.get_area(splitter).unwrap().border_rect(), window());
+    assert_eq!(open_sides(&gui, splitter), Sides::ALL);
+    assert_eq!((line.min_y(), line.max_y()), (0, 600));
+    assert_eq!(
+        places_rect,
+        PhysicalRect::new(PhysicalPoint::origin(), PhysicalSize::new(line.min_x(), 600))
+    );
+    assert_eq!(open_sides(&gui, places), Sides::ALL);
+    assert_eq!(
+        (files_rect.min_x(), files_rect.max_x(), files_rect.max_y()),
+        (line.max_x(), 800, 600)
+    );
+    assert_eq!(
+        open_sides(&gui, files),
+        Sides {
+            top: false,
+            ..Sides::ALL
+        }
+    );
+    // The title is padded from the line and the window's edge, and the files' frame from the title, by the
+    // splitter's padding.
+    assert_eq!(title.origin, PhysicalPoint::new(line.max_x() + padding, padding));
+    assert_eq!(files_rect.min_y(), title.max_y() + padding);
+}
+
+#[test]
+fn a_separator_runs_from_border_to_border() {
+    let mut gui = padded_gui();
+    let first = Label::builder("First").build(&mut gui);
+    let separator = Separator::builder().build(&mut gui);
+    let second = Label::builder("Second").build(&mut gui);
+    let root = Gui::row().child(first).child(separator).child(second).build(&mut gui);
+    gui.set_root(root);
+    gui.layout();
+    let padding = gui.theme().metric_sides(MetricRole::WINDOW_PADDING).unwrap().sides;
+    let line = gui.get_area(separator).unwrap().border_rect();
+    let first = gui.get_area(first).unwrap().border_rect();
+    let second = gui.get_area(second).unwrap().border_rect();
+    // It extends over the window's padding, and the labels are padded from it as from the window's edge.
+    assert_eq!((line.min_y(), line.max_y()), (0, 600));
+    assert_eq!(first.min_x(), padding[3] as i32);
+    assert_eq!(line.min_x() - first.max_x(), padding[3] as i32);
+    assert_eq!(second.min_x() - line.max_x(), padding[3] as i32);
+}
+
+#[test]
+fn a_scroll_areas_content_is_padded_inside_its_frame() {
+    let mut gui = padded_gui();
+    let label = Label::builder("Long text").build(&mut gui);
+    let area = ScrollArea::builder().child(label).vertical_scroll().build(&mut gui);
+    gui.set_root(area);
+    gui.layout();
+    let padding = metric(&gui, MetricRole::PANEL_PADDING);
+    // The frame merges with the window's edges, and the content scrolls padded inside it.
+    assert_eq!(gui.get_area(area).unwrap().border_rect(), window());
+    let label = gui.get_area(label).unwrap().border_rect();
+    assert_eq!(label.origin, PhysicalPoint::new(padding, padding));
+}
+
+#[test]
+fn a_tab_view_passes_the_window_edges_to_its_panel() {
+    let mut gui = padded_gui();
+    let page = Label::builder("Page").build(&mut gui);
+    let tabs = TabView::builder().page("General", page).build(&mut gui);
+    gui.set_root(tabs);
+    gui.layout();
+    let padding = gui.theme().metric_sides(MetricRole::WINDOW_PADDING).unwrap().sides;
+    let panel = gui.get_parent(NodeId::from(page)).unwrap();
+    let rect = gui.get_area(panel).unwrap().border_rect();
+    // The panel merges with the window's sides and bottom; the tabs above it keep the window's padding from its edges.
+    assert_eq!((rect.min_x(), rect.max_x(), rect.max_y()), (0, 800, 600));
+    assert!(rect.min_y() > padding[0] as i32);
+    assert_eq!(
+        open_sides(&gui, panel),
+        Sides {
+            top: false,
+            ..Sides::ALL
+        }
+    );
+}

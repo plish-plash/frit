@@ -149,6 +149,7 @@ impl Demo {
         })
         .items(starting_files())
         .min_height(50)
+        .align_self(Align::Stretch)
         .build(gui, |_, _| {});
         // Deleting acts on the selected files, so it is a selection action, shown above the list and enabled while
         // something is selected. It is destructive, so its command has the delete role, and its button is red.
@@ -203,13 +204,9 @@ impl Demo {
             })),
         );
         gui.set_app_actions([add_files, new_window]);
-        // A list has no border of its own, so one among other controls goes in a panel, which frames it.
-        let panel = Gui::column()
-            .surface(SurfaceRole::PANEL)
-            .align_self(Align::Stretch)
-            .child(files)
-            .build(gui);
-        let root = column(gui, &[form.into(), maximized.into(), fullscreen.into(), panel]);
+        // A list has a frame of its own. Stretched across the window, it extends to the window's edges, where its
+        // frame merges with them, and the controls above it are padded from its frame.
+        let root = column(gui, &[form.into(), maximized.into(), fullscreen.into(), files.into()]);
         (root, files)
     }
     /// Adds `paths` to the end of `files`.
@@ -253,7 +250,6 @@ fn column(gui: &mut Gui, children: &[NodeId]) -> NodeId {
     Gui::column()
         .cross_align(Align::Start)
         .gap(MetricRole::SPACING_UNRELATED)
-        .padding(MetricRole::WINDOW_PADDING)
         .children(children.iter().copied())
         .build(gui)
 }

@@ -68,8 +68,8 @@ A theme must define these roles, or roles they fall back to. Apps can use roles 
 | `spacing.related` | The space between controls that belong together, such as a dialog's buttons, or a slider and its value. |
 | `spacing.unrelated` | The space between controls that are separate, such as the rows of a form. |
 | `spacing.section` | The space between sections of a window or page, such as a title, a tab view and a row of buttons. |
-| `window.padding` | The space between a window's edge and its content. |
-| `panel.padding` | The space between a panel, such as a tab page, and its content. |
+| `window.padding` | The space between a window's edge and its content, and around a popup's or inline dialog's content. |
+| `panel.padding` | The space between a region's frame, such as a panel's or a splitter's, and its content, and between content and a line or region beside it. Regions and lines that reach a frame or a window's edge extend over its padding. |
 | `control.height` | The height of buttons, text fields and dropdowns, the size of check boxes, the dropdown arrow and the handles of sliders, and the minimum length of a scrollbar's handle. |
 | `button.min_width` | The minimum width of a button. |
 | `button.padding` | Side offsets: the space around a button's or dropdown's label. |
@@ -88,11 +88,10 @@ A theme must define these roles, or roles they fall back to. Apps can use roles 
 | `icon.size` | The size of an icon's square. Icons are drawn as large as fits in it. |
 | `separator.width` | The thickness of a separator. |
 | `titlebar.padding` | Side offsets: the space between a window's title bar, when silica draws it, and its title and buttons. |
-| `app_actions.padding` | Side offsets: the space between a window's edges and the app action bar along its top, when silica draws no title bar. Usually `window.padding` but nothing at the bottom, since the app's content has its own padding below it. |
 | `titlebar.button_size` | The width and height of the buttons on a title bar silica draws. |
 | `window.resize_border` | How far outside the frame of a window that silica decorates the pointer can grab its edge to resize it. The border is invisible, and only floating windows have it. |
 
-All metrics except `button.padding`, `field.padding`, `segment.overlap`, `list.row_padding`, `titlebar.padding` and `app_actions.padding` must be one number. Minimum sizes are a floor: an app can make a widget larger, but not smaller.
+All metrics except `button.padding`, `field.padding`, `segment.overlap`, `list.row_padding` and `titlebar.padding` must be one number. Minimum sizes are a floor: an app can make a widget larger, but not smaller.
 
 | Surface role | Used for |
 |---|---|

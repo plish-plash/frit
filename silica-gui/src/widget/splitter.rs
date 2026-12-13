@@ -104,6 +104,9 @@ impl Splitter {
     }
 }
 impl Widget for Splitter {
+    fn framing(&self) -> Framing {
+        Framing::Region
+    }
     fn layout(&mut self, area: &Area, _context: &mut LayoutContext) {
         self.state.content.set(area.content_rect);
         self.state.scale.set(area.scale);
@@ -160,6 +163,9 @@ struct Divider {
 }
 
 impl Widget for Divider {
+    fn framing(&self) -> Framing {
+        Framing::Line
+    }
     fn layout(&mut self, area: &Area, _context: &mut LayoutContext) {
         self.state.divider.set(area.content_rect);
     }
@@ -371,6 +377,7 @@ impl SplitterBuilder {
             .node
             .surface(SurfaceRole::PANEL)
             .modify_style(|style| style.layout = Layout::Stack)
+            .metric_style(MetricStyle::new().padding(MetricRole::PANEL_PADDING))
             .build_widget(
                 gui,
                 Splitter {

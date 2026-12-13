@@ -110,6 +110,11 @@ impl Widget for Switch {
     // `Separator::builder` does with `MetricStyle::square`. (Nor does a switch need `layout`, which is called with the
     // final area, for widgets that cache something sized to it, or that measure from it and ask, with the context's
     // `request_layout`, to be laid out again when it changes what they measure.)
+    //
+    // Nor does a switch give its own margin or padding: `Gui` sets them from where it is. A switch is content, the
+    // default of `Widget::framing`, so it is padded from the borders around it. A widget with a frame of its own around
+    // content that fills part of a window, as a scroll area has, returns `Framing::Region` instead, and its frame
+    // merges with the borders it reaches (DESIGN.md, Surfaces and borders).
     fn measure(&mut self, _available_space: PhysicalSizeLimit, context: &mut LayoutContext) -> PhysicalSize {
         let height = context
             .theme()
@@ -312,9 +317,8 @@ fn build_gui(gui: &mut Gui) -> NodeId {
             // Any node can be disabled, with everything in it.
             context.gui().set_enabled(sounds, on);
         });
-    // A form labels each switch with its name.
-    let form = Form::builder().row(notifications).row(sounds).build(gui);
-    Gui::row().padding(MetricRole::WINDOW_PADDING).child(form).build(gui)
+    // A form labels each switch with its name. As the root, it is padded from the window's edges.
+    Form::builder().row(notifications).row(sounds).build(gui).into()
 }
 
 fn main() {

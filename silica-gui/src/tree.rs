@@ -26,6 +26,9 @@ pub(crate) struct NodeTables {
     pub(crate) drop_targets: SecondaryMap<NodeId, DropTarget>,
     /// When each widget's timer is due.
     pub(crate) timers: SecondaryMap<NodeId, web_time::Instant>,
+    /// The sides of each node's surface that are left out, where it merges with a border it lies against. Worked out
+    /// again before every layout.
+    pub(crate) open_sides: SecondaryMap<NodeId, Sides>,
 }
 
 impl NodeTables {
@@ -40,6 +43,7 @@ impl NodeTables {
         self.tooltips.remove(node);
         self.drop_targets.remove(node);
         self.timers.remove(node);
+        self.open_sides.remove(node);
     }
     /// Forgets everything kept for every node.
     pub(crate) fn clear(&mut self) {
@@ -52,6 +56,7 @@ impl NodeTables {
         self.tooltips.clear();
         self.drop_targets.clear();
         self.timers.clear();
+        self.open_sides.clear();
     }
 }
 
@@ -269,11 +274,7 @@ impl Gui {
             return;
         };
         entry.border = surface.map_or(LogicalSideOffsets::zero(), |role| {
-            let [top, right, bottom, left] = self.theme.surface_border(role).unwrap_or_else(|| {
-                log::warn!("the theme has no surface for {role:?}");
-                [0; 4]
-            });
-            LogicalSideOffsets::new(top, right, bottom, left)
+            framing::surface_border(&self.theme, role)
         });
         match surface {
             Some(role) => self.tables.surfaces.insert(node, role),

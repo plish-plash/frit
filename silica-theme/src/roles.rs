@@ -428,9 +428,11 @@ impl MetricRole {
     pub const SPACING_UNRELATED: MetricRole = MetricRole("spacing.unrelated");
     /// The space between sections of a window or page, such as a title, a tab view and a row of buttons.
     pub const SPACING_SECTION: MetricRole = MetricRole("spacing.section");
-    /// The space between a window's edge and its content.
+    /// The space between a window's edge and its content, and around a popup's or inline dialog's content. Regions and
+    /// lines that reach the edge extend over it.
     pub const WINDOW_PADDING: MetricRole = MetricRole("window.padding");
-    /// The space between a panel, such as a tab page, and its content.
+    /// The space between a region's frame, such as a panel's or a splitter's, and its content, and
+    /// between content and a line or region beside it. Regions and lines that reach the frame extend over it.
     pub const PANEL_PADDING: MetricRole = MetricRole("panel.padding");
     /// The height of controls that sit in a row (buttons, text fields, dropdowns), and the size of square ones (check
     /// boxes, the handles of sliders), and the minimum length of a scrollbar's handle.
@@ -475,10 +477,6 @@ impl MetricRole {
     pub const SEGMENT_OVERLAP: MetricRole = MetricRole("segment.overlap");
     /// The space between a window's title bar, when silica draws it, and its title and buttons, as side offsets.
     pub const TITLEBAR_PADDING: MetricRole = MetricRole("titlebar.padding");
-    /// The space between a window's edges and the app action bar along its top, when silica draws no title bar, as
-    /// side offsets. The space below the bar is usually none, since the app's content has its own
-    /// [`WINDOW_PADDING`](Self::WINDOW_PADDING).
-    pub const APP_ACTIONS_PADDING: MetricRole = MetricRole("app_actions.padding");
     /// The width and height of the buttons on a window's title bar, when silica draws it.
     pub const TITLEBAR_BUTTON_SIZE: MetricRole = MetricRole("titlebar.button_size");
     /// How far outside a window's frame, when silica draws it, the pointer can grab its edge to resize it. The border
@@ -510,7 +508,6 @@ impl MetricRole {
         Self::SCROLLBAR_WIDTH,
         Self::ICON_SIZE,
         Self::TITLEBAR_PADDING,
-        Self::APP_ACTIONS_PADDING,
         Self::TITLEBAR_BUTTON_SIZE,
         Self::WINDOW_RESIZE_BORDER,
     ];
@@ -521,7 +518,6 @@ impl MetricRole {
         Self::SEGMENT_OVERLAP,
         Self::LIST_ROW_PADDING,
         Self::TITLEBAR_PADDING,
-        Self::APP_ACTIONS_PADDING,
     ];
 }
 

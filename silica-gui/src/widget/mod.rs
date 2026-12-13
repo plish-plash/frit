@@ -208,6 +208,13 @@ pub trait Widget: Upcast + 'static {
     fn focus_rect(&self, area: &Area, theme: &Theme) -> PhysicalRect {
         area.border_rect()
     }
+    /// What the widget is for borders and padding (DESIGN.md, Surfaces and borders): content, a region with a frame of
+    /// its own that merges with the borders it reaches, a line that divides its container, or a container made of
+    /// other widgets that passes the borders it reaches on to them. `Gui` works out the node's margin, padding and
+    /// border from it, and from where the node is, before every layout. The default is [`Framing::Content`].
+    fn framing(&self) -> Framing {
+        Framing::Content
+    }
     /// The cursor to show while the pointer is over the widget at `pointer` (in the same coordinates as `area`), or
     /// while the widget has captured the pointer. Asked after each pointer event the widget consumes.
     ///
@@ -252,9 +259,13 @@ impl LayoutWidget for Box<dyn Widget> {
     }
 }
 
-/// A thin line between groups of widgets, drawn in a solid color over its whole content area.
+/// A thin line that divides the container it is in into sections, drawn in a solid color over its whole content
+/// area.
 ///
-/// Create one with [`Separator::builder`].
+/// It runs across its container from border to border: where it reaches the container's edges, it extends over the
+/// container's padding, and what is beside it is padded from it as from a border (DESIGN.md, Surfaces and borders). It
+/// isn't decoration between controls in a row: commands are grouped in action bars. Create one with
+/// [`Separator::builder`].
 pub struct Separator(ColorRole);
 
 impl Separator {
@@ -292,6 +303,9 @@ impl Builder for SeparatorBuilder {
     }
 }
 impl Widget for Separator {
+    fn framing(&self) -> Framing {
+        Framing::Line
+    }
     fn draw(&mut self, context: &mut DrawContext) {
         let color = context.color(self.0);
         let rect = context.area().content_rect.to_box2d();

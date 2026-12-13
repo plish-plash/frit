@@ -41,9 +41,8 @@ fn main() {
             .build(gui, |mut context| println!("Saved {}", context.app::<Profile>().name));
         let save = Button::command_builder(save).build(gui);
         gui.set_default_button(Some(save));
-        let form = Form::builder().row(name).unlabeled(public).unlabeled(save).build(gui);
-        // Spacing is a theme metric named by what it separates, never a number of pixels.
-        Gui::column().padding(MetricRole::WINDOW_PADDING).child(form).build(gui)
+        // The theme spaces the form and pads the window: an app never writes a length in pixels.
+        Form::builder().row(name).unlabeled(public).unlabeled(save).build(gui).into()
     });
 }
 ```

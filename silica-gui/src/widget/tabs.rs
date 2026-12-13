@@ -51,6 +51,9 @@ fn show(gui: &mut Gui, tabs: &[WidgetId<Button<Tab>>], pages: &[NodeId], index: 
 
 impl Widget for TabView {
     fn draw(&mut self, _context: &mut DrawContext) {}
+    fn framing(&self) -> Framing {
+        Framing::Titled
+    }
 }
 impl WidgetId<TabView> {
     /// The index of the active tab. `None` if the tab view has been deleted.
@@ -155,6 +158,7 @@ impl<M> TabViewBuilder<M> {
                 style.layout = Layout::Stack;
                 style.grow = true;
             })
+            .metric_style(MetricStyle::new().padding(MetricRole::PANEL_PADDING))
             .children(content.into_iter().chain(pages.iter().copied()))
             .build_widget(gui, TabPanel);
         let bar = NodeBuilder::new()
@@ -256,6 +260,9 @@ struct TabPanel;
 
 impl Widget for TabPanel {
     fn draw(&mut self, _context: &mut DrawContext) {}
+    fn framing(&self) -> Framing {
+        Framing::Region
+    }
     fn accessibility(
         &self,
         node: &mut accessibility::accesskit::Node,

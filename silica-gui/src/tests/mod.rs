@@ -13,6 +13,7 @@ mod events;
 mod file_dialog;
 mod focus;
 mod form;
+mod framing;
 mod group;
 mod input;
 mod list;
@@ -35,9 +36,25 @@ use std::{cell::RefCell, rc::Rc};
 
 use crate::*;
 
-/// The built-in light theme with a grid unit of one logical pixel, so that style lengths in tests are pixels. Loading
-/// it parses the font and decodes the atlas, so it is loaded once per test thread.
+/// The built-in light theme with a grid unit of one logical pixel, so that style lengths in tests are pixels, and no
+/// window or panel padding, so that the root's content and a scroll area's are where tests put them; tests of padding
+/// use [`padded_gui`]. Loading it parses the font and decodes the atlas, so it is loaded once per test thread.
 fn theme() -> Rc<Theme> {
+    thread_local! {
+        static THEME: Rc<Theme> = {
+            let extension = Extension::from_bytes(
+                "test grid",
+                b"metrics:\n  grid: 1\n  window.padding: 0\n  panel.padding: 0\n",
+            )
+            .unwrap();
+            Rc::new(Theme::light().extend(&extension).unwrap())
+        };
+    }
+    THEME.with(Rc::clone)
+}
+
+/// The built-in light theme with a grid unit of one logical pixel, and its own window and panel padding.
+fn padded_theme() -> Rc<Theme> {
     thread_local! {
         static THEME: Rc<Theme> = {
             let extension = Extension::from_bytes("test grid", b"metrics:\n  grid: 1\n").unwrap();
@@ -47,15 +64,22 @@ fn theme() -> Rc<Theme> {
     THEME.with(Rc::clone)
 }
 
-/// A GUI with the bundled light theme and a grid unit of one logical pixel, laid out in an 800 × 600 area. No GPU
-/// device is needed.
 /// The theme's value for `role`, in logical pixels, so that tests don't depend on the built-in theme's sizes.
 pub(crate) fn metric(gui: &Gui, role: MetricRole) -> i32 {
     gui.theme().metric(role).unwrap() as i32
 }
 
+/// A GUI with the bundled light theme, a grid unit of one logical pixel and no window or panel padding, laid out in an
+/// 800 × 600 area. No GPU device is needed.
 pub(crate) fn test_gui() -> Gui {
     let mut gui = Gui::new(theme());
+    gui.set_area(PhysicalRect::new(PhysicalPoint::origin(), PhysicalSize::new(800, 600)));
+    gui
+}
+
+/// A GUI like [`test_gui`]'s, with the theme's window and panel padding, for tests of borders and padding.
+pub(crate) fn padded_gui() -> Gui {
+    let mut gui = Gui::new(padded_theme());
     gui.set_area(PhysicalRect::new(PhysicalPoint::origin(), PhysicalSize::new(800, 600)));
     gui
 }

@@ -41,12 +41,10 @@ fn build_gui(gui: &mut Gui) -> NodeId {
     // Vertically, the scroll area measures its content unbounded, so the label can be as tall as its text. The text
     // wraps to the window's width.
     let label = Label::builder(include_str!("ipsum.txt")).build(gui);
-    // The builder returns a container holding the scroll area and its scrollbar. It is the root, so it fills the
-    // window.
-    // The scroll area's frame is a panel, so its content is spaced like a panel's.
+    // The builder returns the scroll area's frame, holding the content and the scrollbar. It is the root, so it fills
+    // the window, and its frame merges with the window's edges. It pads its content, which scrolls with the padding.
     let content = Gui::column()
         .gap(MetricRole::SPACING_UNRELATED)
-        .padding(MetricRole::PANEL_PADDING)
         .child(scripts)
         .child(label)
         .build(gui);

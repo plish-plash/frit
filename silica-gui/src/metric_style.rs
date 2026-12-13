@@ -7,8 +7,9 @@ use crate::*;
 ///
 /// Built-in widgets use this for their sizes and spacing (a button's minimum size, the padding of a text field), so the
 /// theme decides them. Apps space their layouts the same way, by what the space separates, with roles such as
-/// [`MetricRole::SPACING_SECTION`] and [`MetricRole::WINDOW_PADDING`] given to [`LayoutBuilder::gap`] and
-/// [`LayoutBuilder::padding`], which set a container's metric style.
+/// [`MetricRole::SPACING_SECTION`] given to [`LayoutBuilder::gap`], which sets a container's metric style. Apps don't
+/// pad containers: the padding inside windows, panels and other regions is theirs, and `Gui` sets it from where each
+/// node is before every layout (ARCHITECTURE.md, Style and layout), over the padding a metric style gives.
 ///
 /// Set it with [`NodeBuilder::metric_style`] or [`Gui::set_metric_style`]. The node keeps the roles, and `Gui` resolves
 /// them, in logical pixels, when they are set and before every layout, so they follow the theme. Metrics need not be
@@ -124,26 +125,20 @@ impl Gui {
         }
         self.needs_layout = true;
     }
-    /// Writes every node's metrics into the node. [`layout`](Self::layout) calls this before measuring.
-    pub(crate) fn apply_metric_styles(&mut self) {
-        for (node, metric_style) in &self.tables.metric_styles {
-            if let Some(entry) = self.nodes.get_mut(node) {
-                metric_style.apply(entry, &self.theme);
-            }
-        }
-    }
 }
 
 impl Gui {
-    /// The size `node`'s content box is given on each axis that has one, in logical pixels, whatever its minimum and
-    /// maximum sizes (see [`Node::fixed_size`]). `None` on both axes if it has none, or the node has been deleted.
+    /// The outer size `node` is given on each axis that has one, in logical pixels, its margin, border and padding
+    /// included, whatever its minimum and maximum sizes (see [`Node::fixed_size`]). `None` on both axes if it has none,
+    /// or the node has been deleted.
     pub fn fixed_size(&self, node: impl Into<NodeId>) -> FixedSize {
         self.nodes
             .get(node.into())
             .map_or(FixedSize::new(None, None), |node| node.fixed_size)
     }
-    /// Gives `node`'s content box a size on each axis that has one, in logical pixels, whatever its minimum and maximum
-    /// sizes, and requests layout. Does nothing if the node has been deleted.
+    /// Gives `node` an outer size on each axis that has one, in logical pixels, its margin, border and padding
+    /// included, whatever its minimum and maximum sizes, and requests layout. Does nothing if the node has been
+    /// deleted.
     ///
     /// This is for sizes that come from input rather than appearance, which needn't be whole grid units, such as a
     /// splitter setting its first pane's size from where the divider was dragged. Lay out with [`Style`] and

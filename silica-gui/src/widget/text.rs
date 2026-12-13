@@ -1101,6 +1101,15 @@ fn typing_key(key: Key) -> bool {
 }
 
 impl<K: TextKind> Widget for TextField<K> {
+    fn framing(&self) -> Framing {
+        // A multi-line field holds text that can fill part of a window, and merges with the borders it reaches; a
+        // single-line one is a control.
+        if self.multi_line() {
+            Framing::Region
+        } else {
+            Framing::Content
+        }
+    }
     fn theme_changed(&mut self, theme: &Theme) {
         // Lay the text out again, with the new theme's fonts and font sizes, keeping the caret and selection.
         self.font_system = theme.font_system().clone();

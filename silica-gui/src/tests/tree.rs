@@ -304,7 +304,13 @@ fn surface_border_is_the_node_border() {
         .surface(SurfaceRole::PANEL)
         .modify_style(|style| style.min_size = Size::new(10, 10))
         .build(&mut gui);
-    gui.set_root(panel);
+    // Centered, so that it doesn't reach the window's edges, and keeps its whole frame.
+    let root = Gui::row()
+        .main_align(Align::Center)
+        .cross_align(Align::Center)
+        .child(panel)
+        .build(&mut gui);
+    gui.set_root(root);
     gui.layout();
     assert_eq!(gui.surface(panel), Some(SurfaceRole::PANEL));
     let [top, right, bottom, left] = gui.theme().surface_border(SurfaceRole::PANEL).unwrap();
@@ -357,7 +363,9 @@ fn styles_are_in_the_themes_grid_units() {
     let node = NodeBuilder::new()
         .modify_style(|style| style.min_size = Size::new(3, 2))
         .build(&mut gui);
-    gui.set_root(node);
+    // In a corner, so that the window's edges don't pad it.
+    let root = Gui::column().cross_align(Align::Start).child(node).build(&mut gui);
+    gui.set_root(root);
     gui.set_scale_factor(1.5);
     gui.layout();
     let to_physical = |units: i32| ((units * grid) as f32 * 1.5).round() as i32;
@@ -373,7 +381,9 @@ fn fixed_size_comes_from_input_not_the_grid() {
     let node = NodeBuilder::new()
         .modify_style(|style| style.min_size = Size::new(10, 10))
         .build(&mut gui);
-    gui.set_root(node);
+    // In a corner, so that the window's edges don't pad it.
+    let root = Gui::column().cross_align(Align::Start).child(node).build(&mut gui);
+    gui.set_root(root);
     gui.set_fixed_size(node, FixedSize::new(Some(13), None));
     assert_eq!(gui.fixed_size(node), FixedSize::new(Some(13), None));
     gui.layout();

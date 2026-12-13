@@ -520,10 +520,12 @@ pub enum Direction {
 }
 
 impl Direction {
-    fn horizontal(&self) -> bool {
+    /// Whether the main axis is horizontal: a row.
+    pub fn horizontal(&self) -> bool {
         *self == Direction::Row || *self == Direction::RowReverse
     }
-    fn reversed(&self) -> bool {
+    /// Whether the children are placed from the end: the first child is at the right or at the bottom.
+    pub fn reversed(&self) -> bool {
         *self == Direction::RowReverse || *self == Direction::ColumnReverse
     }
     /// Takes `length` pixels and a gap from the start of `rect` along the main axis, and returns the rectangle of
@@ -651,24 +653,27 @@ impl Metrics {
     fn new<Id, W>(node: &Node<Id, W>, units: Units) -> Self {
         let Units { scale, grid } = units;
         let style = &node.style;
-        let mut min_size = (style.min_size * grid).max(node.min_size);
-        let mut max_size = style.max_size.to_logical(grid);
-        if let Some(width) = node.fixed_size.width {
-            min_size.width = width;
-            max_size.width = Limit::Max(width);
-        }
-        if let Some(height) = node.fixed_size.height {
-            min_size.height = height;
-            max_size.height = Limit::Max(height);
-        }
-        Metrics {
-            min_size: min_size.to_physical(scale),
-            max_size: max_size.to_physical(scale),
+        let mut metrics = Metrics {
+            min_size: (style.min_size * grid).max(node.min_size).to_physical(scale),
+            max_size: style.max_size.to_logical(grid).to_physical(scale),
             gap: (node.gap as i32).to_physical(scale),
             margin: node.margin.to_physical(scale),
             border: node.border.to_physical(scale),
             padding: node.padding.to_physical(scale),
+        };
+        // A fixed size is the whole node's, so the content box is what its margin, border and padding leave.
+        let box_size = metrics.box_size();
+        if let Some(width) = node.fixed_size.width {
+            let width = (width.to_physical(scale) - box_size.width).max(0);
+            metrics.min_size.width = width;
+            metrics.max_size.width = Limit::Max(width);
         }
+        if let Some(height) = node.fixed_size.height {
+            let height = (height.to_physical(scale) - box_size.height).max(0);
+            metrics.min_size.height = height;
+            metrics.max_size.height = Limit::Max(height);
+        }
+        metrics
     }
     fn box_offsets(&self) -> PhysicalSideOffsets {
         self.margin + self.border + self.padding
@@ -813,14 +818,16 @@ pub struct Node<Id, Widget> {
     /// default.
     pub gap: u32,
     /// The space outside the border, where nothing is drawn, in logical pixels. `silica-gui` sets it from the theme's
-    /// metrics. Zero by default.
+    /// metrics. Zero by default. A negative side extends the node past its parent's content box, over the parent's
+    /// padding or the gap before it, and the node takes that much less space in its parent's measured size:
+    /// `silica-gui` does this where borders merge.
     pub margin: LogicalSideOffsets,
     /// The space between the border and the content, in logical pixels. `silica-gui` sets it from the theme's metrics.
     /// Zero by default.
     pub padding: LogicalSideOffsets,
-    /// The size of the content box on each axis that has one, in logical pixels, whatever the style's and this node's
-    /// minimum and maximum sizes: a size that comes from input rather than appearance, such as a splitter's pane,
-    /// whose size is the divider's position. `None` on both axes by default.
+    /// The size of the node on each axis that has one, in logical pixels, including its margin, border and padding,
+    /// whatever the style's and this node's minimum and maximum sizes: a size that comes from input rather than
+    /// appearance, such as a splitter's pane, whose size is the divider's position. `None` on both axes by default.
     pub fixed_size: FixedSize,
     /// The layout outputs.
     pub area: Area,

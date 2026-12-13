@@ -86,7 +86,6 @@ fn build_gui(gui: &mut Gui) -> NodeId {
     // The theme spaces the layout, by what each space separates.
     Gui::column()
         .gap(MetricRole::SPACING_SECTION)
-        .padding(MetricRole::WINDOW_PADDING)
         .child(label)
         // A row of buttons that share its width equally, because each one grows.
         .child(
@@ -280,7 +279,6 @@ fn build_gui(gui: &mut Gui) -> NodeId {
         .child({
             let content = Gui::row()
                 .gap(MetricRole::SPACING_RELATED)
-                .padding(MetricRole::PANEL_PADDING)
                 .child(
                     Button::checkbox_builder("Checkbox").build(gui, move |mut context, toggled| {
                         label.set_text(

@@ -108,6 +108,13 @@ impl Sides {
         bottom: false,
         left: false,
     };
+    /// Every side.
+    pub const ALL: Sides = Sides {
+        top: true,
+        right: true,
+        bottom: true,
+        left: true,
+    };
 }
 
 /// An image that stretches to any size without distorting its corners.
@@ -226,17 +233,47 @@ impl<U> NineSlice<U> {
                     (middle.min.x, middle.max.x),
                     column,
                 );
-                drawer.draw_quad(
-                    Box2D::new(point2(xs[column], ys[row]), point2(xs[column + 1], ys[row + 1])),
-                    UvRect::new(point2(u.0, v.0), point2(u.1, v.1)),
-                    color,
-                );
+                let cell = Box2D::new(point2(xs[column], ys[row]), point2(xs[column + 1], ys[row + 1]));
+                if cell.is_empty() {
+                    continue;
+                }
+                drawer.draw_quad(cell, UvRect::new(point2(u.0, v.0), point2(u.1, v.1)), color);
             }
         }
     }
     /// Draws the nine-slice stretched over `rect`, painted with `color` (see [`DrawQuad`]).
     pub fn draw<P: Copy>(&self, drawer: &mut impl DrawQuad<i32, U, P>, rect: Box2D<i32, U>, color: P) {
         self.draw_cells(drawer, rect, color, 3, false, |_, _| self);
+    }
+    /// Draws the nine-slice stretched over `rect` without the cells along the `open` sides: there, the middle and the
+    /// edges beside them reach `rect`'s edge, as if the shape went on past it. This is for a frame that merges with a
+    /// border it lies against, which is drawn once, by the border.
+    pub fn draw_open<P: Copy>(
+        &self,
+        open: Sides,
+        drawer: &mut impl DrawQuad<i32, U, P>,
+        rect: Box2D<i32, U>,
+        color: P,
+    ) {
+        let mut slice = NineSlice {
+            uv_outer: self.uv_outer,
+            uv_inner: self.uv_inner,
+            uv_middle: self.uv_middle,
+            insets: self.insets,
+            texture_size: self.texture_size,
+        };
+        let insets = &mut slice.insets;
+        for (side, inset) in [
+            (open.top, &mut insets.top),
+            (open.right, &mut insets.right),
+            (open.bottom, &mut insets.bottom),
+            (open.left, &mut insets.left),
+        ] {
+            if side {
+                *inset = 0;
+            }
+        }
+        slice.draw(drawer, rect, color);
     }
     /// Draws the nine-slice stretched over `rect`, with the cells along the `joined` sides taken from `inner` instead:
     /// a shape joined to its neighbors on those sides, such as the square edge between two segments of a segmented
@@ -309,6 +346,43 @@ mod tests {
         assert_eq!(rect, Box2D::new(point2(2, 2), point2(98, 48)));
         assert_eq!(
             uv,
+            UvRect::new(point2(2.5 / 8.0, 2.5 / 8.0), point2(5.5 / 8.0, 5.5 / 8.0))
+        );
+    }
+
+    #[test]
+    fn open_sides_have_no_cells() {
+        let nine_slice = NineSlice::<UnknownUnit>::new(
+            TextureSize::new(8, 8),
+            TextureRect::new(point2(0, 0), point2(8, 8)),
+            SideOffsets2D::new_all_same(2),
+        );
+        let mut record = Record::default();
+        let open = Sides {
+            top: true,
+            left: true,
+            ..Sides::NONE
+        };
+        nine_slice.draw_open(
+            open,
+            &mut record,
+            Box2D::new(point2(0, 0), point2(100, 50)),
+            Rgba::WHITE,
+        );
+        // The middle, the right edge and the bottom edge and their corner: the edges run to the open sides.
+        let rects: Vec<_> = record.0.iter().map(|(rect, _)| *rect).collect();
+        assert_eq!(
+            rects,
+            [
+                Box2D::new(point2(0, 0), point2(98, 48)),
+                Box2D::new(point2(98, 0), point2(100, 48)),
+                Box2D::new(point2(0, 48), point2(98, 50)),
+                Box2D::new(point2(98, 48), point2(100, 50)),
+            ]
+        );
+        // The middle is still sampled from the middle of the image.
+        assert_eq!(
+            record.0[0].1,
             UvRect::new(point2(2.5 / 8.0, 2.5 / 8.0), point2(5.5 / 8.0, 5.5 / 8.0))
         );
     }

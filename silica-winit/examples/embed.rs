@@ -105,17 +105,16 @@ fn build_gui(gui: &mut Gui) -> WidgetId<Label> {
     // A panel, like any container with a surface, consumes clicks, so they don't reach the scene.
     let panel = Gui::column()
         .gap(MetricRole::SPACING_RELATED)
-        .padding(MetricRole::PANEL_PADDING)
         .surface(SurfaceRole::PANEL)
         .child(status)
         .child(size)
         .child(reset)
         .build(gui);
-    // The root has no background, so clicks outside the panel go through the GUI to the host.
+    // The root has no background, so clicks outside the panel go through the GUI to the host. The GUI's edges pad the
+    // panel, which keeps its whole frame, since it doesn't stretch to them.
     let root = Gui::row()
         .main_align(Align::Start)
         .cross_align(Align::Start)
-        .padding(MetricRole::WINDOW_PADDING)
         .child(panel)
         .build(gui);
     gui.set_root(root);

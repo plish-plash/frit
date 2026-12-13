@@ -79,9 +79,10 @@ impl ScrollState {
 /// Content larger than the space it is shown in, with scrollbars, each shown only while the content doesn't fit along
 /// its axis.
 ///
-/// A scroll area has no border of its own, since it is almost always placed where something else already draws one:
-/// filling a window, a tab page or a splitter's pane. Where it stands among other controls, put it in a container with
-/// a surface, such as a [`SurfaceRole::PANEL`].
+/// It is a region with a [`SurfaceRole::PANEL`] frame (DESIGN.md, Surfaces and borders): where it reaches the borders
+/// of the window, a tab page or a splitter's pane, it extends to them and its frame merges with theirs, so a scroll
+/// area filling a pane draws no frame of its own, and one among other controls keeps its frame. Its content is padded
+/// inside the frame by [`MetricRole::PANEL_PADDING`], and the padding scrolls with it.
 ///
 /// The scroll area is the frame. Inside it, a viewport offsets and clips the content, beside the scrollbars. The scroll
 /// position is a fraction from 0 to 1 along each axis, shared with the scrollbars. The mouse wheel scrolls it when the
@@ -91,6 +92,8 @@ impl ScrollState {
 /// [`set_scroll`](WidgetId::<ScrollArea>::set_scroll).
 pub struct ScrollArea {
     scroll: Rc<ScrollState>,
+    /// Whether it is a list view's, inside the list's frame, with none of its own.
+    for_list: bool,
 }
 
 impl ScrollArea {
@@ -108,6 +111,14 @@ impl ScrollArea {
     }
 }
 impl Widget for ScrollArea {
+    fn framing(&self) -> Framing {
+        // A list's rows fill the list's frame, which is the region.
+        if self.for_list {
+            Framing::Content
+        } else {
+            Framing::Region
+        }
+    }
     fn input(&mut self, input: &GuiInput, context: &mut InputContext) -> InputAction {
         // The viewport and the scrollbars cover the frame, so clicks don't fall through it to what is behind.
         if input.event.is_pointer() && input.pointer_over(context.area().border_rect()) {
@@ -374,8 +385,8 @@ impl WidgetId<ScrollArea> {
 /// whether it grows include the scrollbars while they are shown. Along each axis it scrolls, it is at least
 /// [`MetricRole::CONTROL_HEIGHT`] long, so that a scrollbar's handle fits. The builder arranges what is inside the
 /// frame, so the style's direction, alignments and gap are replaced. The viewport grows to fill the frame, and stacks
-/// the builder's children (the scrolled content) in a column; for any other arrangement, give it one child arranged as
-/// you like.
+/// the builder's children (the scrolled content) in a padded column; for any other arrangement, give it one child
+/// arranged as you like.
 ///
 /// ```no_run
 /// # use silica_gui::*;
@@ -425,7 +436,16 @@ impl ScrollAreaBuilder {
     pub(crate) fn build_parts(mut self, gui: &mut Gui) -> (WidgetId<ScrollArea>, Rc<ScrollState>) {
         assert!(self.horizontal || self.vertical, "no scrollbars");
         let parent = self.node.take_parent();
-        let content = self.node.take_children();
+        let mut content = self.node.take_children();
+        // The content is padded inside the frame, in a column that scrolls with it. A list's rows fill it.
+        if !self.for_list {
+            let padded = NodeBuilder::new()
+                .modify_style(|style| style.direction = Direction::Column)
+                .metric_style(MetricStyle::new().padding(MetricRole::PANEL_PADDING))
+                .children(content)
+                .build(gui);
+            content = vec![padded];
+        }
         let (horizontal, vertical) = (self.horizontal, self.vertical);
         let scroll = Rc::new(ScrollState::new(BoolVector2D {
             x: horizontal,
@@ -465,7 +485,12 @@ impl ScrollAreaBuilder {
         };
         // At least as long as a scrollbar's shortest handle along each scrolled axis, whether its scrollbar is shown or
         // not, so that one always fits.
-        let frame = self.node.metric_style(MetricStyle {
+        let frame = if self.for_list {
+            self.node
+        } else {
+            self.node.surface(SurfaceRole::PANEL)
+        };
+        let frame = frame.metric_style(MetricStyle {
             min_width: horizontal.then_some(MetricRole::CONTROL_HEIGHT),
             min_height: vertical.then_some(MetricRole::CONTROL_HEIGHT),
             ..MetricStyle::new()
@@ -495,7 +520,13 @@ impl ScrollAreaBuilder {
             }
             (false, false) => unreachable!(),
         };
-        let frame = frame.build_widget(gui, ScrollArea { scroll: scroll.clone() });
+        let frame = frame.build_widget(
+            gui,
+            ScrollArea {
+                scroll: scroll.clone(),
+                for_list: self.for_list,
+            },
+        );
         if let Some(parent) = parent {
             gui.add_child(parent, frame);
         }

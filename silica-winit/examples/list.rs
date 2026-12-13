@@ -158,7 +158,6 @@ fn build_gui(gui: &mut Gui) -> NodeId {
         .build(gui);
     Gui::column()
         .gap(MetricRole::SPACING_UNRELATED)
-        .padding(MetricRole::WINDOW_PADDING)
         .child(panes)
         .child(status)
         .build(gui)

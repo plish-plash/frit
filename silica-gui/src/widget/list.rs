@@ -18,7 +18,11 @@ type BuildRow<T> = Rc<dyn Fn(&mut Gui, &T) -> NodeId>;
 /// What dragging items out of a list carries, from the items, and the command that does the same from the keyboard.
 type DragItems<T> = (CommandId, Rc<dyn Fn(&[&T]) -> DragData>);
 
-/// A list of items the user can select, scrolled vertically in a panel.
+/// A list of items the user can select, scrolled vertically in a frame.
+///
+/// It is a region (DESIGN.md, Surfaces and borders): where it reaches the borders of the window, a panel or a
+/// splitter's pane, it extends to them and its frame merges with theirs, so a list fills a sidebar with no frame of its
+/// own.
 ///
 /// The list owns its items, of the app's own type `T`, and builds each item's content with the function given to its
 /// builder, inside a row that draws the selection. Change the items through its [`WidgetId`] (`set_items`, `insert`,
@@ -31,8 +35,8 @@ type DragItems<T> = (CommandId, Rc<dyn Fn(&[&T]) -> DragData>);
 ///   selecting, Space adds or removes the current row, and Ctrl+A selects every row.
 ///
 /// A list can have a **selection action bar** of commands that act on the selected items, such as Delete
-/// ([`set_selection_actions`](WidgetId::set_selection_actions)): it sits above the list, and its commands are enabled
-/// while something is selected.
+/// ([`set_selection_actions`](WidgetId::set_selection_actions)): it sits above the rows, inside the list's frame, and its
+/// commands are enabled while something is selected.
 ///
 /// Home and End go to the first and last item, Page Up and Page Down by the height of the list, and Enter or a
 /// double-click activates the current item (see [`on_activated`](ListViewBuilder::on_activated)), or a single click
@@ -43,7 +47,7 @@ type DragItems<T> = (CommandId, Rc<dyn Fn(&[&T]) -> DragData>);
 ///
 /// A list can let its selected items be dragged out of it ([`set_drag`](WidgetId::set_drag)), to drop on something
 /// that accepts them. Dropping on a list is up to the app ([`Builder::drop_target`], or
-/// [`set_drop_target`](WidgetId::set_drop_target) on its handle), and the ring goes around the list's panel.
+/// [`set_drop_target`](WidgetId::set_drop_target) on its handle), and the ring goes around the rows.
 ///
 /// Every item has a row, however many there are; a list that only builds the rows in view is planned (ROADMAP,
 /// Performance). Create one with [`ListView::builder`] or [`ListView::multiple_builder`].
@@ -233,6 +237,9 @@ impl<T, M> ListView<T, M> {
     }
 }
 impl<T: 'static, M: 'static> Widget for ListView<T, M> {
+    fn framing(&self) -> Framing {
+        Framing::Region
+    }
     fn draw(&mut self, _context: &mut DrawContext) {}
 }
 
@@ -440,8 +447,9 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
     /// variations ([`ActionBarItem::split`]), which act on the selected items, replacing the one it had. The list
     /// starts without one, and [`remove_selection_actions`](Self::remove_selection_actions) removes it.
     ///
-    /// The bar sits above the rows, padded like each row ([`MetricRole::LIST_ROW_PADDING`]) so that it reads as part of
-    /// the list and its buttons line up with the rows' content, and the list enables the commands only
+    /// The bar sits above the rows, inside the list's frame, like a header: padded like each row
+    /// ([`MetricRole::LIST_ROW_PADDING`]), so that its buttons line up with the rows' content, with no line between it
+    /// and the rows. The list enables the commands only
     /// while something is selected, so their buttons show what can be done with a selection and their shortcuts don't
     /// act on nothing (a split button's variations too). They are this list's: another control or list that enables
     /// them would disagree with it. The commands of a bar this replaces are enabled again.
@@ -991,7 +999,11 @@ impl<T: 'static, M: 'static> ListViewBuilder<T, M> {
             .child(content)
             .build_parts(gui);
         gui.set_drop_target(frame, drop_target);
-        let node = node.modify_style(|style| style.direction = Direction::Column);
+        // The list's frame holds the selection action bar and the rows' scroll area, which has no frame of its own, and
+        // they fill it.
+        let node = node
+            .surface(SurfaceRole::PANEL)
+            .modify_style(|style| style.direction = Direction::Column);
         let list = node.child(frame).build_widget(
             gui,
             ListView {

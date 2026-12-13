@@ -1327,4 +1327,29 @@ fn fixed_size_overrides_min_and_max() {
     // Fixed on the width, at 2× scale; the height keeps the node's own minimum.
     assert_eq!(tree.rect(a), rect(0, 0, 50, 80));
     assert_eq!(tree.rect(b), rect(50, 0, 10, 10));
+    // The fixed size includes the margin and padding, and the content box gets what they leave.
+    tree.nodes[a].margin = LogicalSideOffsets::new(0, 2, 0, 3);
+    tree.nodes[a].padding = LogicalSideOffsets::new(0, 4, 0, 1);
+    tree.layout_at(root, 200, 200, 2.0);
+    assert_eq!(tree.rect(a), rect(8, 0, 30, 80));
+    assert_eq!(tree.rect(b), rect(50, 0, 10, 10));
+}
+
+#[test]
+fn negative_margins_extend_over_the_parents_padding() {
+    let mut tree = Tree::default();
+    let a = tree.leaf(10, 10);
+    let b = tree.leaf(10, 10);
+    let root = tree.container(style(|s| s.direction = Direction::Column), &[a, b]);
+    tree.nodes[root].padding = LogicalSideOffsets::new(5, 5, 5, 5);
+    tree.nodes[root].gap = 3;
+    // The first extends to the parent's border on its top and sides, and the second to the first, over the gap.
+    tree.nodes[a].margin = LogicalSideOffsets::new(-5, -5, 0, -5);
+    tree.nodes[b].margin = LogicalSideOffsets::new(-3, 0, 0, 0);
+    tree.layout_at(root, 100, 100, 1.0);
+    assert_eq!(tree.rect(a), rect(0, 0, 100, 10));
+    assert_eq!(tree.rect(b), rect(5, 10, 90, 10));
+    // The parent is measured around what the margins leave: the first is 5 tall (and nothing wide), then the gap of 3,
+    // and the second is 7 tall, inside 5 of padding all round.
+    assert_eq!(tree.area(root).measured_size, PhysicalSize::new(20, 25));
 }

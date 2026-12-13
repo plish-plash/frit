@@ -118,9 +118,6 @@ themes:
         # The title bar silica draws when the desktop doesn't: 28-pixel buttons, 4 from its edges, with the title
         # centered between them. With its groove, it is 38 tall.
         titlebar.padding: 4
-        # Without a title bar, the app action bar is window.padding from the window's edges, and the content's own
-        # padding is the space below it.
-        app_actions.padding: [16, 16, 0, 16]
         titlebar.button_size: 28
         window.resize_border: 8
       # The type scale: size and line height in logical pixels, and weight.

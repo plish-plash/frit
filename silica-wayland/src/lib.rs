@@ -50,10 +50,7 @@
 //! fn main() {
 //!     silica_wayland::run(WindowOptions::new("Hello"), Themes::built_in(), (), |gui| {
 //!         let label = Label::builder("Hello, world!").build(gui);
-//!         Gui::row()
-//!             .padding(MetricRole::WINDOW_PADDING)
-//!             .child(label)
-//!             .build(gui)
+//!         Gui::row().child(label).build(gui)
 //!     });
 //! }
 //! ```

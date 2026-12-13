@@ -67,7 +67,7 @@ impl Gui {
 /// - **Decorated** (client-side decorations): a [`SurfaceRole::WINDOW`] with the title bar above the content, and the
 ///   app action bar at the start of the title bar, before the title.
 /// - **Undecorated**, with app actions: the app action bar along the top of the window, at its start, above the
-///   content, [`MetricRole::APP_ACTIONS_PADDING`] from the window's edges.
+///   content, [`MetricRole::WINDOW_PADDING`] from the window's edges and from the content.
 /// - **Undecorated**, without: the content alone.
 ///
 /// It makes the GUI's root its own node when it needs one, and the content the root again when it doesn't. Create one
@@ -161,21 +161,20 @@ impl WindowFrame {
             self.titlebar = Some(titlebar);
             NodeId::from(titlebar)
         } else {
-            // Along the top, where the title bar would have them, at its start. The padding keeps them as far from the
-            // window's edges as the app's content usually is, and leaves the space below them to the content's own
-            // padding, so it isn't doubled.
-            let node = ActionBar::node_builder().metric_style(
-                MetricStyle::new()
-                    .gap(MetricRole::SPACING_RELATED)
-                    .padding(MetricRole::APP_ACTIONS_PADDING),
-            );
+            // Along the top, where the title bar would have them, at its start, padded from the window's edges as the
+            // content is.
+            let node = ActionBar::node_builder().metric_style(MetricStyle::new().gap(MetricRole::SPACING_RELATED));
             let items: Vec<ActionBarItem> = self.actions.iter().copied().map(ActionBarItem::from).collect();
             ActionBar::build_kind(gui, node, ActionBarKind::App, &items).into()
         };
         gui.modify_style(self.content, |style| style.grow = true);
         let mut node = NodeBuilder::new().modify_style(|style| style.direction = Direction::Column);
         if self.decorated {
+            // The frame is the window's border, padded by `window.padding`; the title bar extends over the padding.
             node = node.surface(SurfaceRole::WINDOW);
+        } else {
+            // The window pads the app action bar and the content, and they are as far apart.
+            node = node.metric_style(MetricStyle::new().gap(MetricRole::WINDOW_PADDING));
         }
         let node = node.child(top).child(self.content).build(gui);
         gui.set_root(node);

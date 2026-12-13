@@ -65,9 +65,15 @@ fn scrolled_buttons(gui: &mut Gui) -> (WidgetId<ScrollArea>, Vec<WidgetId<Button
     (container, buttons)
 }
 
-/// The viewport of the scroll area holding `content`.
+/// The viewport of the scroll area holding `content`, around the column that pads it.
 fn viewport(gui: &Gui, content: impl Into<NodeId>) -> WidgetId<Viewport> {
-    WidgetId(gui.get_parent(content.into()).unwrap(), PhantomData)
+    let mut id = content.into();
+    loop {
+        id = gui.get_parent(id).unwrap();
+        if gui.get_widget::<Viewport>(WidgetId(id, PhantomData)).is_some() {
+            return WidgetId(id, PhantomData);
+        }
+    }
 }
 
 /// The content rectangles of the scrollbars that are shown: neither they nor a node around them is hidden.
@@ -184,8 +190,8 @@ fn both_scrollbars() {
 
     let area = viewport(&gui, content);
     assert!(gui.get_style(area).unwrap().overflow.all());
-    // The scroll area has no border: the viewport fills the window, apart from a scrollbar on the right and at the
-    // bottom.
+    // The scroll area's frame merges with the window's edges: the viewport fills the window, apart from a scrollbar on
+    // the right and at the bottom.
     let bar = metric(&gui, MetricRole::SCROLLBAR_WIDTH);
     let (width, height) = (800 - bar, 600 - bar);
     assert_eq!(

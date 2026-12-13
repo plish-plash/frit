@@ -274,19 +274,25 @@ impl ContainerBuilder for NodeBuilder {}
 /// Builds a container that lays out its children in a column, a row, a grid or a stack. Create one with
 /// [`Gui::column`], [`Gui::row`], [`Gui::grid`] or [`Gui::stack`].
 ///
-/// The space between and around the children comes from the theme's metrics, named by what the space separates, so
-/// app layouts follow the theme:
+/// The space between the children comes from the theme's metrics, named by what the space separates, so app layouts
+/// follow the theme:
 ///
 /// ```no_run
 /// # use silica_gui::*;
 /// # fn example(gui: &mut Gui, a: NodeId, b: NodeId) -> NodeId {
 /// Gui::column()
 ///     .gap(MetricRole::SPACING_SECTION)
-///     .padding(MetricRole::WINDOW_PADDING)
 ///     .children([a, b])
 ///     .build(gui)
 /// # }
 /// ```
+///
+/// The space around them is never the app's: a container is padded by what it is and where it is (DESIGN.md, Surfaces
+/// and borders). A container with a [surface](Self::surface), such as a panel, pads its children by
+/// [`MetricRole::PANEL_PADDING`], and one without passes the borders it reaches on to its children, as if it weren't
+/// there ([`Framing::Transparent`]): the root's children are [`MetricRole::WINDOW_PADDING`] from the window's edges,
+/// for example, unless they are regions, such as a scroll area or a list view, which extend to the edge and merge with
+/// it.
 #[must_use]
 pub struct LayoutBuilder {
     node: NodeBuilder,
@@ -317,12 +323,9 @@ impl LayoutBuilder {
         self.node.metric_style.gap = Some(role);
         self
     }
-    /// Insets the children from the container's edges by the metric `role`, such as [`MetricRole::WINDOW_PADDING`].
-    pub fn padding(mut self, role: MetricRole) -> Self {
-        self.node.metric_style.padding = Some(role);
-        self
-    }
-    /// Draws the container with `surface`, such as a panel. See [`Gui::set_surface`].
+    /// Draws the container with `surface`, such as a panel. See [`Gui::set_surface`]. With a surface, the container is
+    /// a region ([`Framing::Region`]): its children are padded by [`MetricRole::PANEL_PADDING`] (a window's frame by
+    /// [`MetricRole::WINDOW_PADDING`]), and its frame merges with the borders it reaches.
     pub fn surface(mut self, surface: SurfaceRole) -> Self {
         self.node = self.node.surface(surface);
         self

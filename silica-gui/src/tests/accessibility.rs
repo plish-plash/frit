@@ -179,8 +179,9 @@ fn bounds_follow_scrolling() {
         bounds.y0 < laid_out.min_y() as f64,
         "the label is drawn moved up, and reported where it is drawn"
     );
-    // The viewport, inside the frame, is the scroll view.
-    let area = node(&nodes, gui.get_parent(last).unwrap());
+    // The viewport, inside the frame and around the column that pads the content, is the scroll view.
+    let padded = gui.get_parent(last).unwrap();
+    let area = node(&nodes, gui.get_parent(padded).unwrap());
     assert_eq!(area.role(), Role::ScrollView);
     assert!(area.scroll_y().unwrap() > 0.0);
     assert!(area.supports_action(Action::ScrollUp));

@@ -80,7 +80,6 @@ impl Panel {
             Gui::row()
                 .cross_align(Align::Center)
                 .gap(MetricRole::SPACING_RELATED)
-                .padding(MetricRole::PANEL_PADDING)
                 .children([workspace.into(), windows, label.into(), notify.into(), quit.into()])
                 .build(gui)
         });
@@ -109,7 +108,6 @@ impl Panel {
             Gui::row()
                 .cross_align(Align::Center)
                 .gap(MetricRole::SPACING_UNRELATED)
-                .padding(MetricRole::WINDOW_PADDING)
                 .children([label.into(), close.into()])
                 .build(gui)
         });

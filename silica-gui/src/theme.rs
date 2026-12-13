@@ -75,7 +75,7 @@ impl GuiRenderer<'_> {
             None if self.disabled => self.foreground,
             None => tint.apply_opacity(self.foreground),
         };
-        self.draw_look(&look, tint, rect.to_box2d(), joined);
+        self.draw_look(&look, tint, rect.to_box2d(), joined, Sides::NONE);
         foreground
     }
     /// Draws the icon `role` in the middle of `rect`, [`MetricRole::ICON_SIZE`] square, in the current foreground
@@ -98,7 +98,7 @@ impl GuiRenderer<'_> {
     /// A disabled [field](SurfaceRole::FIELD) (a role named `field` or `field.*`), such as a text field's frame, is
     /// drawn with the theme's rule for disabled looks, flat and faded like a disabled button. Other surfaces, such as a
     /// group box's panel or a scroll area's frame, aren't controls, so they keep their look.
-    pub(crate) fn draw_surface(&mut self, role: SurfaceRole, rect: PhysicalRect) {
+    pub(crate) fn draw_surface(&mut self, role: SurfaceRole, rect: PhysicalRect, open: Sides) {
         let Some(look) = self.theme.surface(role).copied() else {
             log::warn!("the theme has no surface for {role:?}");
             return;
@@ -113,7 +113,7 @@ impl GuiRenderer<'_> {
         } else {
             Tint::NONE
         };
-        self.draw_look(&look, tint, rect.to_box2d(), Sides::NONE);
+        self.draw_look(&look, tint, rect.to_box2d(), Sides::NONE, open);
         if let Some(foreground) = look.foreground {
             self.foreground = self.faded_if_disabled(foreground);
         }
@@ -126,7 +126,9 @@ impl GuiRenderer<'_> {
             color
         }
     }
-    fn draw_look(&mut self, look: &Look, tint: Tint, rect: Box2D<i32, Physical>, joined: Sides) {
+    /// Draws `look` over `rect`: a nine-slice with the cells along the `joined` sides from its inner image, and without
+    /// those along the `open` sides.
+    fn draw_look(&mut self, look: &Look, tint: Tint, rect: Box2D<i32, Physical>, joined: Sides, open: Sides) {
         let colors = look.colors.unwrap_or(PartColors::splat(self.foreground));
         let colors = tint.apply_parts(colors);
         match look.shape {
@@ -149,7 +151,7 @@ impl GuiRenderer<'_> {
                         let inner = NineSlice::new(atlas_size, inner.cast_unit(), insets).scaled(scale);
                         nine_slice.draw_joined(&inner, joined, self, rect, colors);
                     }
-                    _ => nine_slice.draw(self, rect, colors),
+                    _ => nine_slice.draw_open(open, self, rect, colors),
                 }
             }
             Shape::Image {

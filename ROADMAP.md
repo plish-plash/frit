@@ -32,17 +32,11 @@ This file has a short history of the work done so far, and the open items, by ca
 
 **Phase 8: Linux desktop integration** (in progress). Icons moved out of the atlas into SVGs, with an `IconProvider` that hosts put in front of the theme, and `silica-wayland` gives every window the user's freedesktop icon theme, followed when it changes.
 
-**Since then:** tooltips; parley for text layout and editing, with silica's own glyph rasterizer and atlas; scrollbars shown only while content doesn't fit; a better slider; the input method told about password fields, and password text cleared from memory; color SVG pictures, and pictures named from the icon theme; a context menu for text fields; the app action bar at the start of the title bar; rows whose children shrink to fit, with ellipsized labels, squeezed tabs and dropdowns, and breadcrumbs that drop the items that don't fit into a menu; splitters whose divider is a thin line, grabbed beside it over the panes.
+**Since then:** tooltips; parley for text layout and editing, with silica's own glyph rasterizer and atlas; scrollbars shown only while content doesn't fit; a better slider; the input method told about password fields, and password text cleared from memory; color SVG pictures, and pictures named from the icon theme; a context menu for text fields; the app action bar at the start of the title bar; rows whose children shrink to fit, with ellipsized labels, squeezed tabs and dropdowns, and breadcrumbs that drop the items that don't fit into a menu; splitters whose divider is a thin line, grabbed beside it over the panes; framed scroll areas and list views whose borders merge with the borders they reach, and padding from containers rather than apps.
 
 ---
 
 ## Open items
-
-### Borders and padding (in progress)
-
-DESIGN.md (Surfaces and borders) and ARCHITECTURE.md (Style and layout, Borders and padding, and the decision log) already describe it.
-
-- [ ] Merging borders: the node kinds and the structural pass in `Gui` that sets borders and padding before measuring; each side of a node's border set on its own, and nine-slices drawn without some sides; spacing beside lines and regions in `silica-layout`; frames for scroll areas, list views and multi-line text fields, padding for a scroll area's content, and tabs and group box titles inset along merged sides. Then remove `LayoutBuilder::padding` and the padding apps write, and `app_actions.padding` if the window's own padding covers it, and update the examples, the README, CLAUDE.md, the widgets' docs and the theme format.
 
 ### Linux desktop integration
 

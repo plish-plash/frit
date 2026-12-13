@@ -84,6 +84,9 @@ impl TitleBar {
 }
 
 impl Widget for TitleBar {
+    fn framing(&self) -> Framing {
+        Framing::Region
+    }
     fn input(&mut self, input: &GuiInput, context: &mut InputContext) -> InputAction {
         let area = context.area();
         let over = !input.blocked && input.pointer_over(area.border_rect());

@@ -115,7 +115,6 @@ fn build_gui(gui: &mut Gui) -> NodeId {
     Gui::column()
         .cross_align(Align::Start)
         .gap(MetricRole::SPACING_SECTION)
-        .padding(MetricRole::WINDOW_PADDING)
         .child(icons)
         .child(labeled)
         .child(pictures)

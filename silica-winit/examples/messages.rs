@@ -48,7 +48,6 @@ impl Stopwatch {
             .build(gui);
         Gui::column()
             .gap(MetricRole::SPACING_UNRELATED)
-            .padding(MetricRole::WINDOW_PADDING)
             .child(time)
             .child(buttons)
             .build(gui)

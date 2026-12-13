@@ -53,7 +53,6 @@
 //!     // The theme spaces the layout, by what each space separates.
 //!     Gui::column()
 //!         .gap(MetricRole::SPACING_RELATED)
-//!         .padding(MetricRole::WINDOW_PADDING)
 //!         .child(status)
 //!         .child(save)
 //!         .build(gui)
@@ -156,6 +155,7 @@ mod dialog;
 mod drag;
 mod events;
 mod file_dialog;
+mod framing;
 mod glyph;
 mod glyph_atlas;
 mod host;
@@ -207,7 +207,7 @@ pub use zeroize::Zeroizing;
 
 pub(crate) use crate::events::CurrentWidget;
 pub use crate::{
-    clipboard::*, command::*, context::*, dialog::*, drag::*, events::*, file_dialog::*, host::*,
+    clipboard::*, command::*, context::*, dialog::*, drag::*, events::*, file_dialog::*, framing::Framing, host::*,
     icon_provider::IconProvider, input::*, metric_style::*, popup::*, shortcut::*, text_layout::*, widget::*,
     window::*,
 };
@@ -602,7 +602,7 @@ impl Gui {
         let mut passes = 0;
         while self.needs_layout {
             passes += 1;
-            self.apply_metric_styles();
+            self.apply_lengths();
             let units = self.units();
             let mut context = LayoutContext::new(self.scale, self.theme.clone());
             measure_and_layout(
@@ -632,7 +632,7 @@ impl Gui {
     /// content, such as a panel or a dialog, and then [`set_area`](Self::set_area) to it. An axis whose limit is
     /// [`Limit::Unbounded`] gets the root's preferred length. The tree is laid out again before it is next drawn.
     pub fn measure_root(&mut self, limit: PhysicalSizeLimit) -> PhysicalSize {
-        self.apply_metric_styles();
+        self.apply_lengths();
         let units = self.units();
         let mut context = LayoutContext::new(self.scale, self.theme.clone());
         let size = silica_layout::measure(&mut self.nodes, &self.children, self.root, limit, units, &mut context);
@@ -681,8 +681,7 @@ impl Gui {
         id: NodeId,
         nodes: &mut SlotMap<NodeId, Node>,
         children: &SecondaryMap<NodeId, Vec<NodeId>>,
-        surfaces: &SecondaryMap<NodeId, SurfaceRole>,
-        disabled: &SecondaryMap<NodeId, ()>,
+        tables: &tree::NodeTables,
         renderer: &mut GuiRenderer,
         indicators: Indicators,
     ) {
@@ -695,13 +694,14 @@ impl Gui {
         let foreground = renderer.foreground;
         let highlighted = renderer.highlighted;
         let parent_disabled = renderer.disabled;
-        if !parent_disabled && disabled.contains_key(id) {
+        if !parent_disabled && tables.disabled.contains_key(id) {
             // Everything inside is disabled: text and icons are faded once, here, and visuals drawn disabled.
             renderer.disabled = true;
             renderer.foreground = renderer.faded_if_disabled(foreground);
         }
-        if let Some(surface) = surfaces.get(id) {
-            renderer.draw_surface(*surface, node.area.border_rect());
+        if let Some(surface) = tables.surfaces.get(id) {
+            let open = tables.open_sides.get(id).copied().unwrap_or(Sides::NONE);
+            renderer.draw_surface(*surface, node.area.border_rect(), open);
         }
         if let Some(widget) = node.widget.as_mut() {
             widget.draw(&mut DrawContext::new(renderer, &node.area));
@@ -711,7 +711,7 @@ impl Gui {
         }
         if let Some(node_children) = children.get(id) {
             for child in node_children.iter() {
-                Self::render_node(*child, nodes, children, surfaces, disabled, renderer, indicators);
+                Self::render_node(*child, nodes, children, tables, renderer, indicators);
             }
         }
         while renderer.scroll.len() > scroll_count {
@@ -819,8 +819,7 @@ impl Gui {
                     top,
                     &mut self.nodes,
                     &self.children,
-                    &self.tables.surfaces,
-                    &self.tables.disabled,
+                    &self.tables,
                     &mut renderer,
                     indicators,
                 );
