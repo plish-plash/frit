@@ -4,14 +4,17 @@ use crate::*;
 
 /// Two panes side by side (or stacked), with a divider between them that the user drags to share the space.
 ///
-/// The divider is a line, like a separator, with a handle in its middle, and it can be grabbed anywhere along it. Its
-/// position is the size of the first pane in logical pixels, so the first pane keeps its size when the splitter is
+/// The splitter is a region with a panel's frame (DESIGN.md, Surfaces and borders). The divider is a line as thin as a
+/// separator, and it can be grabbed anywhere along it, a few pixels to either side ([`MetricRole::SPLITTER_GRAB`]),
+/// over the panes, which show the [`VisualRole::SPLITTER`] look while the pointer is there. Its position is the size of
+/// the first pane in logical pixels, so the first pane keeps its size when the splitter is
 /// resized, as a sidebar does, and the second pane takes the rest. Without a position, the first pane has its natural
 /// size until the divider is moved. The splitter gives the first pane a fixed size along its axis
 /// ([`Gui::set_fixed_size`]), and sets whether each pane grows.
 ///
-/// The divider is focusable: the arrow keys along its axis move it by [`Splitter::KEY_STEP`], and Home and End to
-/// either end. Assistive technology sees a splitter with its position. Create one with [`Splitter::builder`].
+/// The divider is focusable, after both panes in Tab order, since it is over them: the arrow keys along its axis move
+/// it by [`Splitter::KEY_STEP`], and Home and End to either end. Assistive technology sees a splitter with its
+/// position. Create one with [`Splitter::builder`].
 pub struct Splitter {
     first: NodeId,
     position: Option<i32>,
@@ -19,18 +22,31 @@ pub struct Splitter {
     on_moved: Option<EventFn<i32, Splitter>>,
 }
 
-/// The geometry a splitter shares with its divider, at the last layout.
+/// The geometry a splitter shares with its divider and grip, at the last layout.
 struct SplitState {
     /// The panes are stacked, one above the other.
     vertical: bool,
     /// The splitter's content box.
     content: Cell<PhysicalRect>,
-    /// The divider's content box.
+    /// The divider's line.
     divider: Cell<PhysicalRect>,
     scale: Cell<ScaleFactor>,
 }
 
 impl SplitState {
+    /// Where the divider can be grabbed: its line, and [`MetricRole::SPLITTER_GRAB`] to either side of it, across the
+    /// whole splitter.
+    fn zone(&self, theme: &Theme) -> PhysicalRect {
+        let grab = theme.metric(MetricRole::SPLITTER_GRAB).unwrap_or(0.0).round() as i32;
+        let grab = grab.to_physical(self.scale.get());
+        let line = self.divider.get();
+        let offsets = if self.vertical {
+            PhysicalSideOffsets::new(grab, 0, grab, 0)
+        } else {
+            PhysicalSideOffsets::new(0, grab, 0, grab)
+        };
+        line.outer_rect(offsets)
+    }
     /// The length of `rect` along the splitter's axis.
     fn length(&self, rect: PhysicalRect) -> i32 {
         if self.vertical { rect.height() } else { rect.width() }
@@ -54,7 +70,7 @@ impl SplitState {
     }
 }
 
-/// A move of a splitter's divider, queued by the divider.
+/// A move of a splitter's divider, queued by its grip.
 #[derive(Clone, Copy, Debug)]
 enum Move {
     /// Dragged so that the first pane is this many physical pixels.
@@ -137,21 +153,33 @@ impl WidgetId<Splitter> {
     }
 }
 
-/// The divider between a [`Splitter`]'s panes: a line with a handle in its middle, which the user drags.
+/// The line between a [`Splitter`]'s panes, which takes its place in their row or column. The [`Grip`] over the panes
+/// draws it, after its own look.
 struct Divider {
     state: Rc<SplitState>,
-    movement: EventFn<Move>,
-    /// Where along the divider it was grabbed, while it is being dragged.
-    grab: Option<i32>,
-    hovered: bool,
 }
 
 impl Widget for Divider {
     fn layout(&mut self, area: &Area, _context: &mut LayoutContext) {
         self.state.divider.set(area.content_rect);
     }
+    fn draw(&mut self, _context: &mut DrawContext) {}
+}
+
+/// Where a [`Splitter`]'s divider is grabbed: a node over the whole splitter, after the panes, so that it sees the
+/// pointer before them, which takes the pointer only in the zone around the divider's line. It is the divider for the
+/// keyboard and assistive technology too.
+struct Grip {
+    state: Rc<SplitState>,
+    movement: EventFn<Move>,
+    /// Where along the divider's line it was grabbed, while it is being dragged.
+    grab: Option<i32>,
+    hovered: bool,
+}
+
+impl Widget for Grip {
     fn input(&mut self, input: &GuiInput, context: &mut InputContext) -> InputAction {
-        let rect = context.area().content_rect;
+        let rect = self.state.zone(context.theme());
         let over = !input.blocked && input.pointer_over(rect);
         if over != self.hovered {
             self.hovered = over;
@@ -172,11 +200,12 @@ impl Widget for Divider {
             return InputAction::Block;
         }
         if input.event.is_primary_down() && over {
-            self.grab = Some(state.along(input.pointer) - state.along(rect.origin));
+            self.grab = Some(state.along(input.pointer) - state.along(state.divider.get().origin));
             context.request_redraw();
             return InputAction::Block;
         }
-        // Consuming the pointer over the divider makes its resize cursor show.
+        // Consuming the pointer over the zone makes its resize cursor show, and keeps the panes under it from showing
+        // their hover.
         if over && matches!(input.event, InputKind::PointerMove) {
             return InputAction::Block;
         }
@@ -207,50 +236,29 @@ impl Widget for Divider {
         InputAction::Pass
     }
     fn draw(&mut self, context: &mut DrawContext) {
-        let rect = context.area().content_rect;
-        let scale = context.scale();
-        // The line, like a separator, along the middle of the divider.
-        let width = context
-            .theme()
-            .metric(MetricRole::SEPARATOR_WIDTH)
-            .unwrap_or(1.0)
-            .round() as i32;
-        let width = width.to_physical(scale).max(1);
-        let line = if self.state.vertical {
-            PhysicalRect::new(
-                PhysicalPoint::new(rect.min_x(), rect.center().y - width / 2),
-                PhysicalSize::new(rect.width(), width),
-            )
-        } else {
-            PhysicalRect::new(
-                PhysicalPoint::new(rect.center().x - width / 2, rect.min_y()),
-                PhysicalSize::new(width, rect.height()),
-            )
-        };
-        let color = context.color(ColorRole::SEPARATOR);
-        context.renderer().draw_theme_quad(render::Quad {
-            rect: line.to_box2d(),
-            uv: GuiRenderer::UV_WHITE,
-            color,
-        });
-        // The handle, at its own size in the middle.
         let interaction = match (self.grab, self.hovered) {
             (Some(_), _) => Interaction::Press,
             (None, true) => Interaction::Hover,
             _ => Interaction::Normal,
         };
-        let role = if self.state.vertical {
-            VisualRole::SPLITTER_HANDLE_COLUMN
-        } else {
-            VisualRole::SPLITTER_HANDLE
-        };
-        context.draw_visual(role, VisualState::new(interaction, false), rect);
+        let zone = self.state.zone(context.theme());
+        context.draw_visual(VisualRole::SPLITTER, VisualState::new(interaction, false), zone);
+        // The line, like a separator, over the zone's look.
+        let color = context.color(ColorRole::SEPARATOR);
+        context.renderer().draw_theme_quad(render::Quad {
+            rect: self.state.divider.get().to_box2d(),
+            uv: GuiRenderer::UV_WHITE,
+            color,
+        });
     }
     fn focusable(&self) -> bool {
         true
     }
     fn focus_role(&self) -> VisualRole {
         VisualRole::FOCUS_SQUARE
+    }
+    fn focus_rect(&self, _area: &Area, theme: &Theme) -> PhysicalRect {
+        self.state.zone(theme)
     }
     fn cursor(&self, _pointer: PhysicalPoint, _area: &Area) -> CursorIcon {
         if self.state.vertical {
@@ -299,7 +307,7 @@ impl Widget for Divider {
 
 /// Builds a [`Splitter`]. Create one with [`Splitter::builder`].
 ///
-/// The builder's style is the splitter's. The builder arranges the panes and the divider, so the style's direction is
+/// The builder's style is the splitter's. The builder arranges the panes and the divider, so the style's layout is
 /// replaced; the first pane doesn't grow and the second does. Give the splitter a size, or [`Style::grow`], so that
 /// there is space to share.
 ///
@@ -358,11 +366,11 @@ impl SplitterBuilder {
             divider: Cell::new(PhysicalRect::zero()),
             scale: Cell::new(ScaleFactor::identity()),
         });
+        // The panes and the divider are in a row (or column) inside the frame, with the grip over them.
         let splitter = self
             .node
-            .modify_style(|style| {
-                style.direction = if vertical { Direction::Column } else { Direction::Row };
-            })
+            .surface(SurfaceRole::PANEL)
+            .modify_style(|style| style.layout = Layout::Stack)
             .build_widget(
                 gui,
                 Splitter {
@@ -378,33 +386,28 @@ impl SplitterBuilder {
             }
         });
         let divider = NodeBuilder::new()
-            .metric_style(if vertical {
-                MetricStyle {
-                    min_height: Some(MetricRole::SPLITTER_WIDTH),
-                    ..Default::default()
-                }
-            } else {
-                MetricStyle {
-                    min_width: Some(MetricRole::SPLITTER_WIDTH),
-                    ..Default::default()
-                }
-            })
-            .name(&self.name)
-            .build_widget(
-                gui,
-                Divider {
-                    state,
-                    movement,
-                    grab: None,
-                    hovered: false,
-                },
-            );
+            .metric_style(MetricStyle::square(MetricRole::SEPARATOR_WIDTH))
+            .build_widget(gui, Divider { state: state.clone() });
         // The splitter decides the first pane's size, and the second takes the rest.
         gui.modify_style(self.first, |style| style.grow = false);
         gui.modify_style(self.second, |style| style.grow = true);
-        gui.add_child(splitter, self.first);
-        gui.add_child(splitter, divider);
-        gui.add_child(splitter, self.second);
+        let panes = NodeBuilder::new()
+            .modify_style(|style| style.direction = if vertical { Direction::Column } else { Direction::Row })
+            .child(self.first)
+            .child(divider)
+            .child(self.second)
+            .build(gui);
+        let grip = NodeBuilder::new().name(&self.name).build_widget(
+            gui,
+            Grip {
+                state,
+                movement,
+                grab: None,
+                hovered: false,
+            },
+        );
+        gui.add_child(splitter, panes);
+        gui.add_child(splitter, grip);
         if let Some(position) = self.position {
             splitter.set_position(gui, position);
         }

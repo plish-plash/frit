@@ -1,9 +1,0 @@
-<svg width="7" height="24" viewBox="0 0 7 24" xmlns="http://www.w3.org/2000/svg">
-  <!-- The handle in the middle of a splitter's divider between side-by-side panes: a small raised pill, like a slider's
-       handle, drawn at its own size. It is an odd number of units wide, so it is centered on the divider's line. The
-       colors only make the file readable; the theme's colors replace them. -->
-  <rect id="shadow" x="0" y="1" width="7" height="23" rx="3.5" fill="#414141"/>
-  <rect id="border" x="0" y="0" width="7" height="23" rx="3.5" fill="#797979"/>
-  <rect id="highlight" x="1" y="1" width="5" height="21" rx="2.5" fill="#fffffe"/>
-  <rect id="fill" x="1" y="2" width="5" height="20" rx="2.5" fill="#cbcbcb"/>
-</svg>

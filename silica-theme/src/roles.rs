@@ -460,9 +460,9 @@ impl MetricRole {
     /// The space between a list view's row (or grid cell) and its content, and around its selection action bar: side
     /// offsets.
     pub const LIST_ROW_PADDING: MetricRole = MetricRole("list.row_padding");
-    /// The thickness of a splitter's divider, which can be grabbed anywhere along it. It should be wider than the
-    /// splitter's handle, so that the handle has space between it and the panes.
-    pub const SPLITTER_WIDTH: MetricRole = MetricRole("splitter.width");
+    /// How far to either side of a splitter's divider it can be grabbed, over the panes. The divider itself is a line
+    /// [`SEPARATOR_WIDTH`](Self::SEPARATOR_WIDTH) thick, which would be hard to hit alone.
+    pub const SPLITTER_GRAB: MetricRole = MetricRole("splitter.grab");
     /// The thickness of a scroll area's scrollbars. Their handles are at least
     /// [`CONTROL_HEIGHT`](Self::CONTROL_HEIGHT) long.
     pub const SCROLLBAR_WIDTH: MetricRole = MetricRole("scrollbar.width");
@@ -506,7 +506,7 @@ impl MetricRole {
         Self::GROUP_PADDING,
         Self::GROUP_GAP,
         Self::LIST_ROW_PADDING,
-        Self::SPLITTER_WIDTH,
+        Self::SPLITTER_GRAB,
         Self::SCROLLBAR_WIDTH,
         Self::ICON_SIZE,
         Self::TITLEBAR_PADDING,
@@ -625,11 +625,10 @@ impl VisualRole {
     pub const TRACK_PROGRESS: VisualRole = VisualRole("track.progress");
     /// The bar of a progress bar, drawn over its track from the start, as long as the progress.
     pub const PROGRESS: VisualRole = VisualRole("progress");
-    /// The handle in the middle of the divider of a splitter whose panes are side by side, drawn at its own size in the
-    /// middle of the divider, over its line.
-    pub const SPLITTER_HANDLE: VisualRole = VisualRole("splitter.handle");
-    /// The handle of a splitter whose panes are stacked. Falls back to [`SPLITTER_HANDLE`](Self::SPLITTER_HANDLE).
-    pub const SPLITTER_HANDLE_COLUMN: VisualRole = VisualRole("splitter.handle.column");
+    /// Where a splitter's divider can be grabbed: its line and [`MetricRole::SPLITTER_GRAB`] to either side of it,
+    /// over the edges of the panes, behind the line. Usually nothing until it is hovered or pressed, when it shows what
+    /// can be grabbed.
+    pub const SPLITTER: VisualRole = VisualRole("splitter");
     /// A row of a list view, or a cell of one laid out as a grid, behind its content. Flat, with a hover look; toggled
     /// on, the row is selected, in the selection color.
     pub const LIST_ROW: VisualRole = VisualRole("list.row");
@@ -663,7 +662,7 @@ impl VisualRole {
         Self::PROGRESS,
         Self::GROUP_TITLE,
         Self::LIST_ROW,
-        Self::SPLITTER_HANDLE,
+        Self::SPLITTER,
         Self::FOCUS,
         Self::DROP,
     ];

@@ -83,7 +83,7 @@ A theme must define these roles, or roles they fall back to. Apps can use roles 
 | `group.padding` | The space between a group box's panel and its content. |
 | `group.gap` | The space between the widgets in a group box. |
 | `list.row_padding` | Side offsets: the space between a list view's row (or grid cell) and its content, and around a list view's selection action bar, so that its buttons line up with the rows' content. |
-| `splitter.width` | The thickness of a splitter's divider, which can be grabbed anywhere along it. Its line is a `separator.width` thick, in the `separator` color. Make it wider than the `splitter.handle`, so that the handle has space between it and the panes. |
+| `splitter.grab` | How far to either side of a splitter's divider it can be grabbed, over the panes. The divider is a line `separator.width` thick, in the `separator` color, which would be hard to hit alone. |
 | `scrollbar.width` | The thickness of a scroll area's scrollbars, and the size of the empty square where two of them meet. |
 | `icon.size` | The size of an icon's square. Icons are drawn as large as fits in it. |
 | `separator.width` | The thickness of a separator. |
@@ -126,8 +126,7 @@ All metrics except `button.padding`, `field.padding`, `segment.overlap`, `list.r
 | `track` | The track of a slider or scrollbar, behind the handle, over the whole slider. |
 | `track.scrollbar` | The track of a scrollbar, behind the handle, over the whole scrollbar: square, since it isn't something to press and it lines the edge of the scrolled content. Falls back to `track`. |
 | `group.title` | The title of a group box: a small panel with square corners, since it isn't a button, joined to the panel below it. Like the active tab, its look is drawn over the panel's top border too, so it must be open at the bottom, with the panel's fill. |
-| `splitter.handle` | The handle in the middle of the divider of a splitter whose panes are side by side, at its size in the atlas, centered, over the divider's line. |
-| `splitter.handle.column` | The handle of a splitter whose panes are stacked. Falls back to `splitter.handle`. |
+| `splitter` | Where a splitter's divider can be grabbed: its line and `splitter.grab` to either side of it, over the edges of the panes, drawn behind the line. Usually nothing (a transparent color) until it is hovered or pressed, so that the zone shows what can be grabbed. |
 | `list.row` | A row of a list view, or a cell of one laid out as a grid, behind its content. Flat, since the list makes clear that it can be clicked, with a hover look; toggled on is a selected row, in the `selection` color. |
 | `track.progress` | The background of a progress bar, over the whole bar. Falls back to `track`. |
 | `progress` | The bar of a progress bar, over its track from the start, as long as the progress, but at least as long as it is tall. Flat, since it isn't something to press. |
@@ -138,7 +137,7 @@ All metrics except `button.padding`, `field.padding`, `segment.overlap`, `list.r
 | `drop.square` | The drop ring around something with square corners, shaped like `focus.square`. Falls back to `drop`. |
 | `drop.square.field` | The drop ring around a text field, shaped like `focus.square.field`. Falls back to `drop.square`. |
 
-Of these, `button`, `checkmark`, `arrow.down`, `arrow.up.small`, `arrow.down.small`, `grip`, `track`, `progress`, `group.title`, `list.row`, `splitter.handle`, `focus` and `drop` must be defined; the others fall back to them.
+Of these, `button`, `checkmark`, `arrow.down`, `arrow.up.small`, `arrow.down.small`, `grip`, `track`, `progress`, `group.title`, `list.row`, `splitter`, `focus` and `drop` must be defined; the others fall back to them.
 
 ## Metric
 
