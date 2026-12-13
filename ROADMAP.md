@@ -38,6 +38,13 @@ This file has a short history of the work done so far, and the open items, by ca
 
 ## Open items
 
+### Borders and padding (in progress)
+
+DESIGN.md (Surfaces and borders) and ARCHITECTURE.md (Style and layout, Borders and padding, and the decision log) already describe both items.
+
+- [ ] Splitters: a divider as thin as a separator, without the handle, grabbed in a zone over the panes that takes the pointer before them (a node over the panes, after them in tree order), which shows its hover look; and a panel frame around the splitter. The `splitter.width` metric and the `splitter.handle` visuals give way to a metric for the width of the zone on each side of the line and a visual for the zone.
+- [ ] Merging borders: the node kinds and the structural pass in `Gui` that sets borders and padding before measuring; each side of a node's border set on its own, and nine-slices drawn without some sides; spacing beside lines and regions in `silica-layout`; frames for scroll areas, list views and multi-line text fields, padding for a scroll area's content, and tabs and group box titles inset along merged sides. Then remove `LayoutBuilder::padding` and the padding apps write, and `app_actions.padding` if the window's own padding covers it, and update the examples, the README, CLAUDE.md, the widgets' docs and the theme format.
+
 ### Linux desktop integration
 
 Behind the `system` feature of `silica-theme`, or in `silica-wayland`, so embedded apps never touch the system.
@@ -50,6 +57,7 @@ Behind the `system` feature of `silica-theme`, or in `silica-wayland`, so embedd
 
 ### Theming
 
+- [ ] Review the visual design language, and the built-in themes against it, once borders merge. For example, a list row's horizontal padding (`list.row_padding`, 8) could equal `panel.padding` (16), so that the rows' content lines up with the content around the list, such as a breadcrumbs bar above it.
 - [ ] High contrast themes, as a variant beside light and dark.
 - [ ] An app that declares no role set draws nothing, with a warning, for a role the theme lacks, so a missing role can still reach the running UI. Consider requiring a role set, for example from the backends' `run`.
 - [ ] COLRv1 color glyphs with gradients are drawn in the average color of their stops.

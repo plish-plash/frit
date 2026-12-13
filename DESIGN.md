@@ -38,7 +38,7 @@ Code that builds the UI says what things *are*, never what they look like. Color
 ### 2. Themes own appearance; apps extend themes
 No theme can predict every role an application needs. Instead of letting apps bypass the theme, silica lets apps **extend** it: an app ships a small theme extension that defines its own roles (`status.warning`, `chess.square.dark`), with values for each kind of base theme. UI code still uses roles only, and the app still controls its own appearance.
 
-Theme metrics (minimum sizes, padding, font sizes) also live in the theme. Widgets contain no appearance constants, and app layouts are spaced with metric roles named by what each space separates (`spacing.related`, `window.padding`), never in pixels, and size what they need to in the theme's grid units.
+Theme metrics (minimum sizes, padding, font sizes) also live in the theme. Widgets contain no appearance constants, and app layouts are spaced with metric roles named by what each space separates (`spacing.related`, `spacing.section`), never in pixels, and size what they need to in the theme's grid units. The padding inside a window or a panel belongs to the container, not to the app (see [Surfaces and borders](#surfaces-and-borders)).
 
 ### 3. Catch mistakes early
 A mistake should be caught at the earliest possible point, in this order of preference:
@@ -143,16 +143,20 @@ Depth is a convention for how the edges of things are drawn. It suggests a sligh
 - **Selection** (list rows, selected text) is a fill in the accent color.
 
 ### Surfaces and borders
-Borders carry meaning, so they come only from **surfaces** and **separators**. Nodes have no free border setting.
+Borders carry meaning, so they come only from **surfaces** and **lines** (separators and splitters' dividers). Nodes have no free border setting.
 
 - **Panels** are raised, with square corners and the window's background color. The square corners and the background color set them apart from controls, which are raised too. Because panels are raised, a tab view's active tab joins its panel.
 - **Tabs are buttons.** An inactive tab looks like a normal button: raised, with rounded corners, and flat when disabled. Its open bottom joins the panel, so when pressed it has only a shadow, where its highlight was. The active tab can't be clicked, so it stops looking like a button: it takes the panel's background color and joins the panel with no edge between them. Tabs always come with their panel: there is no tab bar on its own. The tabs sit directly on the panel, and the active tab's look extends down over the panel's top border, so its open bottom and straight sides replace the border under it. A theme's active tab must therefore be open at the bottom, with the panel's fill.
 - **Segmented controls** are buttons joined in a row or a column: one raised shape with rounded outer corners, divided into segments by single lines. Each segment is a button with square corners where it joins its neighbors, and each segment after the first is drawn over the edge it shares with the one before, so the line between them is drawn once.
 - **Popups and menus** are raised with square corners, like panels.
 - **Group boxes** are a widget: like a tab view with one tab, except that the title is a small panel with square corners rather than a button. It joins the panel below it as the active tab does.
-- **Separators** are widgets, drawn as a flat line in their own color role, not borders on a node.
+- **Regions are framed.** Whatever holds content that fills part of a window has a frame of its own: panels, scroll areas, list views, splitters, the panels of tab views and group boxes, and multi-line text fields. A text field's frame is inset, as a field; every other region's frame is a panel's. A list view's selection action bar is part of the list, so it is inside the list's frame, above its rows. Controls aren't regions, even framed ones: a single-line text field or a spin box keeps its whole frame and its padding wherever it is.
+- **Borders merge.** A frame is never drawn beside another border. Where a region reaches the edge of the container it is in, it extends over that container's padding to its border, and that side of its frame merges with the border, so the line is drawn once. A list view that fills a tab page shows only the page's border, and a splitter that fills a window, with a list view in each pane, shows only the window's edge and the divider. Two regions side by side share one line, as the segments of a segmented control do. The edges of a window count as a border whether or not silica draws them, and so do the edges of an embedded GUI.
+- **Lines divide.** Separators and splitters' dividers are flat lines that divide the container they are in into sections, so each runs across it from border to border. A separator isn't decoration between controls in a row: commands are grouped in action bars.
+- **Padding belongs to the container.** Content is padded from each border, line and region's frame around it by the padding of the container it is in: `window.padding` in a window, `panel.padding` in a panel. Apps never pad anything: they only choose the gaps between things. So in a file manager's pane, a breadcrumbs bar above a list view is padded from the pane's edges and from the list's frame, while the list fills the rest of the pane. Where a tab view's or a group box's panel merges, its tabs or title stay that padding away from the edge, in line with the content below them.
+- **A scroll area's content is padded inside its frame,** and the padding scrolls with it. Nothing inside a scroll area merges with its frame, since the content moves. A list's rows and a menu's items are the exception: they fill their frame, and their content is padded inside each row.
+- **Splitters** are lines that can be dragged. The divider is as thin as a separator, with no handle, and can be grabbed a few pixels to either side of it, over the panes. While the pointer is over that zone, the zone shows its hover look, so that it is clear what can be grabbed.
 - **Tracks** of sliders and scrollbars are flat and part of the slider, not a surface. A slider's track has the rounded corners of its handle, so the handle lines up with it at either end. A scrollbar's track is square, since it lines the edge of the scrolled content rather than standing on its own.
-- **Scroll areas have no border of their own.** They almost always fill something that already has one (a window, a tab page, a splitter's pane), so a frame would double it. One that stands among other controls goes in a panel.
 - A surface's border, for layout, is the border of its image: the part of its nine-slice outside the middle.
 
 ### Color and contrast
@@ -163,7 +167,7 @@ Borders carry meaning, so they come only from **surfaces** and **separators**. N
 
 ### Metrics
 - Every metric (padding, gaps, control sizes, bevel widths, line heights) is a multiple of a theme's **base grid unit**, so spacing stays consistent. The built-in themes use **4** logical pixels. Sizes in layout styles are in grid units, so app layouts keep to the grid too.
-- Apps space their layouts with **spacing roles**, named by what a space separates: `spacing.related` between controls that belong together (8 in the built-in themes), `spacing.unrelated` between separate controls such as the rows of a form (12), `spacing.section` between sections of a window (16), and `window.padding` and `panel.padding` around a window's or a panel's content (16).
+- Apps space their layouts with **spacing roles**, named by what a space separates: `spacing.related` between controls that belong together (8 in the built-in themes), `spacing.unrelated` between separate controls such as the rows of a form (12), and `spacing.section` between sections of a window (16). The space around content is the container's: `window.padding` and `panel.padding` (16) separate a window's or a panel's content from its border, from the lines in it and from the frames of the regions in it (see [Surfaces and borders](#surfaces-and-borders)).
 - Controls that can sit in a row (buttons, text fields, dropdowns, spin boxes) share one **standard control height**, so they line up. The built-in themes use **28** (a 20-pixel line of body text with 4 pixels above and below).
 
 ### Typography
