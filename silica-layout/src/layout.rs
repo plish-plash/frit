@@ -146,6 +146,62 @@ fn align_run(rect: &mut PhysicalRect, direction: Direction, main_align: Align, f
     direction.layout_area(rect, offset, 0);
 }
 
+/// `children` that `priority` gives a drop priority, in the order they are dropped: the lowest priority first, and the
+/// last first among equal ones.
+fn by_priority<Id: Key, Widget: LayoutWidget>(
+    nodes: &SlotMap<Id, Node<Id, Widget>>,
+    children: &[Id],
+    priority: impl Fn(Shrink) -> Option<u8>,
+) -> Vec<Id> {
+    let mut droppable: Vec<(u8, usize, Id)> = children
+        .iter()
+        .enumerate()
+        .filter_map(|(index, child_id)| Some((priority(nodes[*child_id].style.shrink)?, index, *child_id)))
+        .collect();
+    droppable.sort_by_key(|(priority, index, _)| (*priority, std::cmp::Reverse(*index)));
+    droppable.into_iter().map(|(_, _, child_id)| child_id).collect()
+}
+
+/// The lengths that squeeze children of `natural` lengths, which can't be shorter than `floors`, into `budget`: the
+/// longest are cut to a common length, while shorter ones keep theirs, and the pixels left over go to the first of
+/// those cut. If even the floors don't fit, the children get their floors.
+fn squeeze_lengths(natural: &[i32], floors: &[i32], budget: i32) -> Vec<i32> {
+    let total = |level: i32| -> i32 {
+        (natural.iter().zip(floors))
+            .map(|(natural, floor)| level.clamp(*floor, *natural))
+            .sum()
+    };
+    let longest = natural.iter().copied().max().unwrap_or(0);
+    if total(longest) <= budget {
+        return natural.to_vec();
+    }
+    if total(0) > budget {
+        return floors.to_vec();
+    }
+    // The longest common length that fits: total(low) <= budget < total(high).
+    let (mut low, mut high) = (0, longest);
+    while high - low > 1 {
+        let middle = low + (high - low) / 2;
+        if total(middle) <= budget {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    let mut leftover = budget - total(low);
+    (natural.iter().zip(floors))
+        .map(|(natural, floor)| {
+            let cut = low.clamp(*floor, *natural);
+            if leftover > 0 && cut == low && low < *natural {
+                leftover -= 1;
+                cut + 1
+            } else {
+                cut
+            }
+        })
+        .collect()
+}
+
 pub struct BoxLayout;
 
 impl BoxLayout {
@@ -181,6 +237,7 @@ impl BoxLayout {
             children,
             child_ids.len(),
             &fixed,
+            available_space.with_axis(horizontal, main_space),
             available_space,
             horizontal,
             gap,
@@ -225,14 +282,20 @@ impl BoxLayout {
         }
     }
     /// Makes room along the main axis if the measured children that don't grow, `fixed`, don't fit in the space
-    /// `available_space` offers with the gaps between all `count` children: drops children, showing the drop
-    /// indicators if it does, then measures the longest squeezable ones again in less space (see [`Shrink`]).
+    /// `available_space` offers with the gaps between all `count` children (see [`Shrink`]). They were measured in
+    /// `measured_in`, which measuring a child in again gives back its natural size.
+    ///
+    /// First it drops [`Shrink::Drop`] children, showing the drop indicators if it does. If the rest still don't fit,
+    /// and some may be squeezed or dropped ([`Shrink::SqueezeOrDrop`]), it measures each squeezable child's floor (its
+    /// size in no space) and drops those children until the rest fit at their floors. Then it measures the longest
+    /// squeezable children again in less space.
     #[allow(clippy::too_many_arguments)]
     fn shrink<Id: Key, Widget: LayoutWidget>(
         nodes: &mut SlotMap<Id, Node<Id, Widget>>,
         children: &SecondaryMap<Id, Vec<Id>>,
         mut count: usize,
         fixed: &[Id],
+        measured_in: PhysicalSizeLimit,
         available_space: PhysicalSizeLimit,
         horizontal: bool,
         gap: i32,
@@ -240,7 +303,7 @@ impl BoxLayout {
         context: &mut Widget::Context,
     ) {
         // Indicators are left out until something is dropped.
-        let (indicators, fixed): (Vec<Id>, Vec<Id>) = fixed
+        let (mut indicators, fixed): (Vec<Id>, Vec<Id>) = fixed
             .iter()
             .partition(|child_id| nodes[**child_id].style.shrink == Shrink::DropIndicator);
         for child_id in &indicators {
@@ -259,71 +322,111 @@ impl BoxLayout {
         if over <= 0 {
             return;
         }
-        // Drop the lowest priorities first, and the last first among equal ones.
-        let mut droppable: Vec<(u8, usize, Id)> = fixed
-            .iter()
-            .enumerate()
-            .filter_map(|(index, child_id)| match nodes[*child_id].style.shrink {
-                Shrink::Drop(priority) => Some((priority, index, *child_id)),
-                _ => None,
-            })
-            .collect();
-        droppable.sort_by_key(|(priority, index, _)| (*priority, std::cmp::Reverse(*index)));
-        if !droppable.is_empty() {
-            for child_id in indicators {
+        // Shows the indicators, the first time something is about to be dropped, and returns the length they take.
+        let mut show_indicators = |nodes: &mut SlotMap<Id, Node<Id, Widget>>, count: &mut usize| {
+            let mut shown = 0;
+            for child_id in std::mem::take(&mut indicators) {
                 nodes[child_id].area.dropped = false;
-                over += child_length(nodes, child_id) + if count > 0 { gap } else { 0 };
-                count += 1;
+                shown += child_length(nodes, child_id) + if *count > 0 { gap } else { 0 };
+                *count += 1;
             }
+            shown
+        };
+        // The length a child frees when it is dropped, with a gap unless it is the last child left.
+        let freed = |length: i32, count: usize| length + if count > 1 { gap } else { 0 };
+
+        let droppable = by_priority(nodes, fixed, |shrink| match shrink {
+            Shrink::Drop(priority) => Some(priority),
+            _ => None,
+        });
+        if !droppable.is_empty() {
+            over += show_indicators(nodes, &mut count);
         }
-        for (_, _, child_id) in droppable {
+        for child_id in droppable {
             if over <= 0 {
                 return;
             }
-            over -= child_length(nodes, child_id) + if count > 1 { gap } else { 0 };
+            over -= freed(child_length(nodes, child_id), count);
             count -= 1;
             nodes[child_id].area.dropped = true;
         }
         if over <= 0 {
             return;
         }
-        // Squeeze the longest children to a common length, leaving those shorter than it as they are.
-        let mut squeezable: Vec<Id> = fixed
+
+        let squeezable: Vec<Id> = fixed
             .iter()
             .copied()
-            .filter(|child_id| nodes[*child_id].style.shrink == Shrink::Squeeze)
+            .filter(|child_id| {
+                matches!(
+                    nodes[*child_id].style.shrink,
+                    Shrink::Squeeze | Shrink::SqueezeOrDrop(_)
+                )
+            })
             .collect();
-        squeezable.sort_by_key(|child_id| child_length(nodes, *child_id));
-        let mut budget = (squeezable
+        let natural: Vec<PhysicalSize> = squeezable
             .iter()
-            .map(|child_id| child_length(nodes, *child_id))
-            .sum::<i32>()
-            - over)
-            .max(0);
-        let mut first_squeezed = squeezable.len();
-        for (index, child_id) in squeezable.iter().enumerate() {
-            let remaining = (squeezable.len() - index) as i32;
-            if child_length(nodes, *child_id) * remaining > budget {
-                first_squeezed = index;
-                break;
+            .map(|child_id| nodes[*child_id].area.measured_size)
+            .collect();
+        let natural_lengths: Vec<i32> = natural.iter().map(|size| length(*size, horizontal)).collect();
+        // Floors are measured only where something may be dropped for them; elsewhere a squeezed child that can't
+        // shrink as far as its share overflows.
+        let mut floors = vec![0; squeezable.len()];
+        let floors_measured = squeezable
+            .iter()
+            .any(|child_id| matches!(nodes[*child_id].style.shrink, Shrink::SqueezeOrDrop(_)));
+        if floors_measured {
+            let no_space = available_space.with_axis(horizontal, Limit::Max(0));
+            for (index, child_id) in squeezable.iter().enumerate() {
+                let floor = measure(nodes, children, *child_id, no_space, units, context);
+                floors[index] = length(floor, horizontal).min(natural_lengths[index]);
             }
-            budget -= child_length(nodes, *child_id);
+            let mut over_at_floors = over
+                - (natural_lengths.iter().zip(&floors))
+                    .map(|(natural, floor)| natural - floor)
+                    .sum::<i32>();
+            let droppable = by_priority(nodes, &squeezable, |shrink| match shrink {
+                Shrink::SqueezeOrDrop(priority) => Some(priority),
+                _ => None,
+            });
+            if over_at_floors > 0 && !droppable.is_empty() {
+                let shown = show_indicators(nodes, &mut count);
+                over += shown;
+                over_at_floors += shown;
+            }
+            for child_id in droppable {
+                if over_at_floors <= 0 {
+                    break;
+                }
+                let index = squeezable.iter().position(|id| *id == child_id).unwrap();
+                over -= freed(natural_lengths[index], count);
+                over_at_floors -= freed(floors[index], count);
+                count -= 1;
+                // Measuring its floor left it smaller; a dropped node keeps its natural size.
+                nodes[child_id].area.measured_size = natural[index];
+                nodes[child_id].area.dropped = true;
+            }
         }
-        let squeezed = &squeezable[first_squeezed..];
-        if squeezed.is_empty() {
-            return;
-        }
+
+        // Squeeze what is left, the longest first.
+        let (kept, (kept_natural, kept_floors)): (Vec<Id>, (Vec<i32>, Vec<i32>)) = squeezable
+            .iter()
+            .zip(natural_lengths.iter().zip(&floors))
+            .filter(|(child_id, _)| !nodes[**child_id].area.dropped)
+            .map(|(child_id, (natural, floor))| (*child_id, (*natural, *floor)))
+            .unzip();
+        let budget = kept_natural.iter().sum::<i32>() - over.max(0);
+        let lengths = squeeze_lengths(&kept_natural, &kept_floors, budget);
         // Measured again in their order in the box, so that leftover pixels go to the first, as when growing.
-        let mut share = GrowSpace::new(budget, squeezed.len() as i32);
-        for child_id in fixed.iter().copied().filter(|child_id| squeezed.contains(child_id)) {
-            measure(
-                nodes,
-                children,
-                child_id,
-                available_space.with_axis(horizontal, Limit::Max(share.next())),
-                units,
-                context,
-            );
+        for (index, child_id) in kept.iter().enumerate() {
+            let limit = if lengths[index] < kept_natural[index] {
+                available_space.with_axis(horizontal, Limit::Max(lengths[index]))
+            } else if floors_measured {
+                measured_in
+            } else {
+                continue;
+            };
+            measure(nodes, children, *child_id, limit, units, context);
         }
     }
     pub fn layout<Id: Key, Widget: LayoutWidget>(

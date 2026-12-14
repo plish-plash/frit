@@ -21,8 +21,9 @@ pub trait Builder: Sized {
         self
     }
     /// Lets the node make room when it and its siblings don't fit along their parent's main axis, as [`Style::shrink`]:
-    /// [`Shrink::Squeeze`] for a node that fits in less space, by ellipsizing its text (a desktop panel's window
-    /// buttons), or [`Shrink::Drop`] for one that is shown whole or not at all.
+    /// [`Shrink::Squeeze`] for a node that fits in less space, by ellipsizing its text (a row of tabs),
+    /// [`Shrink::Drop`] for one that is shown whole or not at all, or [`Shrink::SqueezeOrDrop`] for one that is
+    /// squeezed down to its minimum size and then dropped (a desktop panel's window buttons).
     fn shrink(mut self, shrink: Shrink) -> Self {
         self.node_builder().style.shrink = shrink;
         self

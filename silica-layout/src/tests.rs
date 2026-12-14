@@ -672,6 +672,82 @@ fn drop_comes_before_squeeze() {
 }
 
 #[test]
+fn squeeze_or_drop_squeezes_to_the_floors_before_dropping() {
+    // A panel's window buttons, with a menu button for the windows that don't fit.
+    let mut tree = Tree::default();
+    let a = tree.shrinking_leaf(Shrink::SqueezeOrDrop(0), 20, 10);
+    let b = tree.shrinking_leaf(Shrink::SqueezeOrDrop(0), 60, 20);
+    let c = tree.shrinking_leaf(Shrink::SqueezeOrDrop(0), 60, 20);
+    let indicator = tree.shrinking_leaf(Shrink::DropIndicator, 10, 10);
+    let root = tree.container(style(|s| s.gap = 5), &[a, b, c, indicator]);
+    // 150 wide with gaps, and 60 at their floors: in 80, all are squeezed, and none dropped.
+    tree.layout(root, 80, 50);
+    assert!(!tree.area(c).dropped && tree.area(indicator).dropped);
+    assert_eq!(tree.rect(a), rect(0, 0, 20, 50));
+    assert_eq!(tree.rect(b), rect(25, 0, 25, 50));
+    assert_eq!(tree.rect(c), rect(55, 0, 25, 50));
+    // Measured whole, at the floor, then again: the short one in its natural space, the others squeezed.
+    assert_eq!(tree.widget(a).measures, 3);
+    assert_eq!(tree.widget(b).measures, 3);
+    // In 59, the floors don't fit, 60 with their gaps: the last is dropped for the indicator, and the rest squeeze
+    // into what is left, down to their floors.
+    tree.layout(root, 59, 50);
+    assert!(tree.area(c).dropped && tree.area(c).hidden);
+    assert!(!tree.area(indicator).dropped);
+    assert_eq!(tree.rect(a), rect(0, 0, 19, 50));
+    assert_eq!(tree.rect(b), rect(24, 0, 20, 50));
+    assert_eq!(tree.rect(indicator), rect(49, 0, 10, 50));
+    assert!(!tree.area(root).overflowed);
+    // A dropped child keeps the size it was measured at in the row (44, the row less its gaps), not its floor.
+    assert_eq!(tree.area(c).measured_size, PhysicalSize::new(44, 10));
+    tree.layout(root, 100, 50);
+    assert!(!tree.area(c).dropped && tree.area(indicator).dropped);
+}
+
+#[test]
+fn squeeze_or_drop_keeps_the_highest_priority() {
+    // The active window's button stays, wherever it is.
+    let mut tree = Tree::default();
+    let children: Vec<_> = [0, 1, 0]
+        .into_iter()
+        .map(|priority| tree.shrinking_leaf(Shrink::SqueezeOrDrop(priority), 60, 40))
+        .collect();
+    let root = tree.container(style(|s| s.gap = 5), &children);
+    // Two floors and a gap don't fit in 70, but one fits whole.
+    tree.layout(root, 70, 50);
+    let dropped: Vec<bool> = children.iter().map(|child| tree.area(*child).dropped).collect();
+    assert_eq!(dropped, [true, false, true]);
+    assert_eq!(tree.rect(children[1]), rect(0, 0, 60, 50));
+}
+
+#[test]
+fn squeeze_or_drop_comes_after_drop() {
+    let mut tree = Tree::default();
+    let squeezed = tree.shrinking_leaf(Shrink::SqueezeOrDrop(0), 60, 20);
+    let dropped = tree.shrinking_leaf(Shrink::Drop(0), 30, 30);
+    let root = tree.container(TestStyle::default(), &[squeezed, dropped]);
+    tree.layout(root, 50, 50);
+    assert!(tree.area(dropped).dropped && !tree.area(squeezed).dropped);
+    assert_eq!(tree.rect(squeezed), rect(0, 0, 50, 50));
+    tree.layout(root, 15, 50);
+    assert!(tree.area(dropped).dropped && tree.area(squeezed).dropped);
+}
+
+#[test]
+fn squeezed_children_with_floors_share_what_the_floors_leave() {
+    // Beside a child that may be dropped, floors are measured, so one held at its floor leaves the rest to the others
+    // rather than overflowing.
+    let mut tree = Tree::default();
+    let a = tree.shrinking_leaf(Shrink::SqueezeOrDrop(0), 60, 40);
+    let b = tree.shrinking_leaf(Shrink::Squeeze, 60, 0);
+    let root = tree.container(TestStyle::default(), &[a, b]);
+    tree.layout(root, 60, 50);
+    assert_eq!(tree.rect(a), rect(0, 0, 40, 50));
+    assert_eq!(tree.rect(b), rect(40, 0, 20, 50));
+    assert!(!tree.area(root).overflowed);
+}
+
+#[test]
 fn growing_children_get_what_is_left_after_shrinking() {
     let mut tree = Tree::default();
     let a = tree.shrinking_leaf(Shrink::Squeeze, 80, 0);

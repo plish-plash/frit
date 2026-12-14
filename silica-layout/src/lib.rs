@@ -29,7 +29,8 @@
 //!   the whole space less the gaps. The children that grow then share what is left equally. So the order of the
 //!   children decides only where they are placed.
 //! - In a [`Layout::Box`] whose children don't fit along its main axis, the children that may [shrink](Style::shrink)
-//!   make room before the ones that grow are measured: first children are [dropped](Shrink::Drop), then children are
+//!   make room before the ones that grow are measured: first children are [dropped](Shrink::Drop), then children that
+//!   may be [squeezed or dropped](Shrink::SqueezeOrDrop) are dropped until the rest fit squeezed, then children are
 //!   [squeezed](Shrink::Squeeze) and measured again in less space. These are the only nodes measured more than once in
 //!   a pass.
 //! - A child is never given less than its measured size, and never more than its [`Style::max_size`]. A child that is
@@ -394,10 +395,11 @@ pub enum Visibility {
 ///
 /// When the children that don't [grow](Style::grow) are wider (or taller) together than the box's content box, the
 /// box first drops children marked [`Drop`](Self::Drop), lowest priority first, until the rest fit. If they still
-/// don't fit, it squeezes the children marked [`Squeeze`](Self::Squeeze): the longest are measured again in less
-/// space, so that they end up about as long as each other, while shorter ones keep their size. Whatever still doesn't
-/// fit overflows, as without shrinking. Space that is unbounded along the main axis makes nothing shrink, so a window
-/// sized to its content gets every child at its natural size.
+/// don't fit, it drops children marked [`SqueezeOrDrop`](Self::SqueezeOrDrop) until the rest would fit squeezed as far
+/// as they go. Then it squeezes the children marked [`Squeeze`](Self::Squeeze) or `SqueezeOrDrop`: the longest are
+/// measured again in less space, so that they end up about as long as each other, while shorter ones keep their size.
+/// Whatever still doesn't fit overflows, as without shrinking. Space that is unbounded along the main axis makes
+/// nothing shrink, so a window sized to its content gets every child at its natural size.
 ///
 /// Shrinking only happens in a box's main axis, and only the box's own children shrink: a nested row shrinks its
 /// children only if the space it is offered is too small, which happens if the row is itself a shrinking child.
@@ -414,6 +416,13 @@ pub enum Shrink {
     /// [collapsed](Visibility::Collapsed), and its [`Area::dropped`] and [`Area::hidden`] are set. Children are dropped
     /// in order of priority, the lowest first, and the last first among equal priorities.
     Drop(u8),
+    /// The node is [squeezed](Self::Squeeze), but no further than its floor (what its measure returns in no space,
+    /// which its minimum size can raise), and [dropped](Self::Drop) if the box doesn't fit even when it and the other
+    /// squeezable children are at their floors: a desktop panel's window buttons, which shorten their titles before
+    /// any goes into a menu. These children are dropped after every `Drop` child, in order of priority as those are.
+    ///
+    /// Their floors are measured only when the box doesn't fit, so each is then measured a third time.
+    SqueezeOrDrop(u8),
     /// The node is shown only while the box drops some of its other children, and dropped otherwise: a button that
     /// shows the dropped children in a menu, for example. When the box has to drop children, it makes room for this
     /// node first, so the children dropped are those that don't fit beside it.
@@ -733,7 +742,8 @@ pub struct Area {
     /// When a node is hidden for lack of space or is collapsed, its rectangles keep their values from the previous
     /// layout.
     pub hidden: bool,
-    /// Whether the node's parent dropped it to make room for its other children ([`Shrink::Drop`]). A dropped node
+    /// Whether the node's parent dropped it to make room for its other children ([`Shrink::Drop`],
+    /// [`Shrink::SqueezeOrDrop`]). A dropped node
     /// takes no space and no gaps, like a collapsed one, and is hidden. Its [`measured_size`](Self::measured_size) is
     /// still its size from before it was dropped.
     pub dropped: bool,
