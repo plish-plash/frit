@@ -227,10 +227,11 @@ impl Builder for SliderBuilder {
 
 impl Widget for Slider {
     fn measure(&mut self, _available_space: PhysicalSizeLimit, context: &mut LayoutContext) -> PhysicalSize {
-        // A slider's size comes from its metric style. A scrollbar is [`MetricRole::SCROLLBAR_WIDTH`] thick while it is
-        // shown, and takes no space while the content fits; the scroll area is long enough for its handle.
+        // A slider's size comes from its metric style. A scrollbar is [`MetricRole::SCROLLBAR_WIDTH`] thick, which the
+        // scroll area's layout leaves beside the content while it shows the scrollbar; the scroll area is long enough
+        // for its handle.
         match &self.scroll {
-            Some(scroll) if scroll.shown(self.vertical) => {
+            Some(_) => {
                 let width = ScrollState::bar_width(context);
                 if self.vertical {
                     PhysicalSize::new(width, 0)
@@ -238,7 +239,7 @@ impl Widget for Slider {
                     PhysicalSize::new(0, width)
                 }
             }
-            _ => PhysicalSize::zero(),
+            None => PhysicalSize::zero(),
         }
     }
     fn input(&mut self, input: &GuiInput, context: &mut InputContext) -> InputAction {

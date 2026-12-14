@@ -459,6 +459,20 @@ pub enum Layout {
     /// positions the columns if none grows. Rows are packed at the start, and each child is placed within its row by
     /// the cross alignment. To position the whole grid, align the grid node in its parent.
     Grid(Columns),
+    /// Content that scrolls, with its scrollbars: the first child is the content, a node with [`Style::overflow`] on
+    /// the axes it scrolls along, and the others are its scrollbars, the vertical one (if it scrolls vertically) and
+    /// then the horizontal one (if it scrolls horizontally).
+    ///
+    /// A scrollbar is shown only while the content doesn't fit along its axis. The scrollbars shown in the last layout
+    /// are kept while that is consistent: the content's children overflow beside each shown scrollbar, and fit along
+    /// the axis of each hidden one, in the content box less the shown ones. Otherwise the content is measured with no
+    /// scrollbars, a scrollbar is added for each axis its children overflow, and so on, at most twice. The content
+    /// fills what the shown scrollbars leave; a vertical scrollbar is as wide as it measures, along the end of the
+    /// content box, and a horizontal one as tall, along its bottom, each stopping short of the other. A hidden scrollbar is [dropped](Area::dropped). The decision is made again in [`layout`], from the size
+    /// the node is given, so it is settled in one pass.
+    ///
+    /// Further children are dropped.
+    Scroll,
 }
 
 /// How many columns a [`Layout::Grid`] has, and how wide they are.
@@ -487,6 +501,7 @@ impl Layout {
             Layout::Box => BoxLayout::measure(nodes, children, id, available_space, units, context),
             Layout::Stack => StackLayout::measure(nodes, children, id, available_space, units, context),
             Layout::Grid(columns) => GridLayout::measure(nodes, children, id, available_space, columns, units, context),
+            Layout::Scroll => ScrollLayout::measure(nodes, children, id, available_space, units, context),
         }
     }
     /// Lays out the children of `id` in its content box `rect`, as `measured` (the children's part of the node's
@@ -506,6 +521,7 @@ impl Layout {
             Layout::Box => BoxLayout::layout(nodes, children, id, rect, measured, units, context),
             Layout::Stack => StackLayout::layout(nodes, children, id, rect, measured, units, context),
             Layout::Grid(columns) => GridLayout::layout(nodes, children, id, rect, columns, measured, units, context),
+            Layout::Scroll => ScrollLayout::layout(nodes, children, id, rect, measured, units, context),
         }
     }
 }
@@ -695,6 +711,10 @@ impl Metrics {
     fn box_size(&self) -> PhysicalSize {
         let offsets = self.box_offsets();
         PhysicalSize::new(offsets.horizontal(), offsets.vertical())
+    }
+    /// The space for the content box when the node is offered `limit`, including its margin, border and padding.
+    fn content_space(&self, limit: PhysicalSizeLimit) -> PhysicalSizeLimit {
+        limit.shrink(self.box_size()).at_least(self.min_size).min(self.max_size)
     }
     fn apply_min_max(&self, size: PhysicalSize) -> PhysicalSize {
         self.max_size.clamp(size.max(self.min_size))
@@ -970,10 +990,7 @@ pub(crate) fn measure_node<Id: Key, Widget: LayoutWidget>(
     let style = &node.style;
     let metrics = &node.metrics;
     let box_size = metrics.box_size();
-    let available_space = available_space
-        .shrink(box_size)
-        .at_least(metrics.min_size)
-        .min(metrics.max_size);
+    let available_space = metrics.content_space(available_space);
     let children_space = PhysicalSizeLimit::new(
         if style.overflow.x {
             Limit::Unbounded
@@ -1060,39 +1077,33 @@ pub(crate) fn layout_node<Id: Key, Widget: LayoutWidget>(
     let measurement = &mut nodes[id].measurements[index];
     let (size, children_size) = (measurement.size, measurement.children_size);
     let measured = std::mem::take(&mut measurement.children);
-    for child in &measured {
-        let area = &mut nodes[child.id].area;
-        area.dropped = child.dropped;
-        // Dropped children aren't laid out, so their sizes are stored here.
-        if child.dropped {
-            area.measured_size = child.size;
-        }
-    }
     let node = &mut nodes[id];
     node.area.measured_size = size;
     node.area.children_size = children_size;
     let box_offsets = node.metrics.box_offsets();
-    if rect.width() <= box_offsets.horizontal() || rect.height() <= box_offsets.vertical() {
-        node.area.hidden = true;
-        node.measurements[index].children = measured;
-        return;
+    let hidden = rect.width() <= box_offsets.horizontal() || rect.height() <= box_offsets.vertical();
+    if !hidden {
+        rect = rect.inner_rect(box_offsets);
+        node.area.content_rect = rect;
+        node.area.background_rect = rect.outer_rect(node.metrics.padding);
+        node.area.border = node.metrics.border;
     }
-    rect = rect.inner_rect(box_offsets);
-    node.area.hidden = node.style.visibility == Visibility::Hidden;
-    node.area.content_rect = rect;
-    node.area.background_rect = rect.outer_rect(node.metrics.padding);
-    node.area.border = node.metrics.border;
+    node.area.hidden = hidden || node.style.visibility == Visibility::Hidden;
     if node.area.hidden {
-        node.measurements[index].children = measured;
+        mark_dropped(nodes, &measured);
+        nodes[id].measurements[index].children = measured;
         return;
     }
     if let Some(widget) = node.widget.as_mut() {
         widget.layout(&node.area, context);
     }
-    let overflow = node
-        .style
-        .layout
-        .layout(nodes, children, id, rect, &measured, units, context);
+    // A scroll layout decides which scrollbars to show again, in the size it was given.
+    let layout = nodes[id].style.layout;
+    let replanned = (layout == Layout::Scroll)
+        .then(|| ScrollLayout::measure(nodes, children, id, rect.size.into(), units, context).1);
+    let plan = replanned.as_deref().unwrap_or(&measured);
+    mark_dropped(nodes, plan);
+    let overflow = layout.layout(nodes, children, id, rect, plan, units, context);
     nodes[id].measurements[index].children = measured;
     // Collapsed and dropped children aren't laid out, so they are marked hidden here.
     for child_id in children.get(id).into_iter().flatten() {
@@ -1109,6 +1120,17 @@ pub(crate) fn layout_node<Id: Key, Widget: LayoutWidget>(
     #[cfg(debug_assertions)]
     if node.area.overflowed {
         log::warn!("the children of node {id:?} don't fit in its content box {rect:?}, and are clipped");
+    }
+}
+/// Stores in the areas of the children in `measured` whether they were dropped, and the sizes of those that were, which
+/// aren't laid out.
+fn mark_dropped<Id: Key, Widget>(nodes: &mut SlotMap<Id, Node<Id, Widget>>, measured: &[ChildMeasurement<Id>]) {
+    for child in measured {
+        let area = &mut nodes[child.id].area;
+        area.dropped = child.dropped;
+        if child.dropped {
+            area.measured_size = child.size;
+        }
     }
 }
 /// Measures and lays out `id` in `rect`, which includes the node's margin, converting styles to physical pixels with

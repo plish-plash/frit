@@ -753,3 +753,221 @@ impl GridLayout {
         BoolVector2D { x, y }
     }
 }
+
+/// The content of a [`Layout::Scroll`] and its scrollbars, of the node's children in `measured`.
+struct ScrollParts {
+    content: usize,
+    vertical: Option<usize>,
+    horizontal: Option<usize>,
+}
+
+impl ScrollParts {
+    /// The parts of `measured`: the first child is the content, then come a vertical scrollbar if it scrolls
+    /// vertically and a horizontal one if it scrolls horizontally. `None` if there are no children.
+    fn of<Id: Key, Widget>(nodes: &SlotMap<Id, Node<Id, Widget>>, measured: &[ChildMeasurement<Id>]) -> Option<Self> {
+        let content = measured.first()?;
+        let overflow = nodes[content.id].style.overflow;
+        let mut bars = 1..measured.len();
+        let vertical = if overflow.y { bars.next() } else { None };
+        let horizontal = if overflow.x { bars.next() } else { None };
+        Some(ScrollParts {
+            content: 0,
+            vertical,
+            horizontal,
+        })
+    }
+}
+
+pub struct ScrollLayout;
+
+impl ScrollLayout {
+    /// Measures the content in `available_space` less the scrollbars it needs, adding a scrollbar for each axis along
+    /// which the content's children don't fit, until that settles.
+    pub fn measure<Id: Key, Widget: LayoutWidget>(
+        nodes: &mut SlotMap<Id, Node<Id, Widget>>,
+        children: &SecondaryMap<Id, Vec<Id>>,
+        id: Id,
+        available_space: PhysicalSizeLimit,
+        units: Units,
+        context: &mut Widget::Context,
+    ) -> (PhysicalSize, Vec<ChildMeasurement<Id>>) {
+        let mut measured: Vec<ChildMeasurement<Id>> = participating(nodes, children, id)
+            .into_iter()
+            .map(|child_id| ChildMeasurement {
+                id: child_id,
+                limit: available_space,
+                size: PhysicalSize::zero(),
+                dropped: true,
+            })
+            .collect();
+        let Some(parts) = ScrollParts::of(nodes, &measured) else {
+            return (PhysicalSize::zero(), measured);
+        };
+        // A scrollbar's thickness is what it measures across its axis.
+        let mut thickness = PhysicalSize::zero();
+        for (bar, vertical) in [(parts.vertical, true), (parts.horizontal, false)] {
+            if let Some(index) = bar {
+                let child = &mut measured[index];
+                child.size = measure_node(nodes, children, child.id, available_space, units, context);
+                if vertical {
+                    thickness.width = child.size.width;
+                } else {
+                    thickness.height = child.size.height;
+                }
+            }
+        }
+        let content_id = measured[parts.content].id;
+        let scrolls = BoolVector2D {
+            x: parts.horizontal.is_some(),
+            y: parts.vertical.is_some(),
+        };
+        let mut attempt = |nodes: &mut SlotMap<Id, Node<Id, Widget>>, shown: BoolVector2D| {
+            Self::attempt(
+                nodes,
+                children,
+                content_id,
+                available_space,
+                thickness,
+                scrolls,
+                shown,
+                units,
+                context,
+            )
+        };
+        // The scrollbars shown in the last layout are kept while that is still consistent: the content overflows
+        // beside each shown one, and fits along the axis of each hidden one. Content at the edge keeps its scrollbar,
+        // and the content of a long list is measured once rather than twice, at the width it had without one.
+        let last = |index: Option<usize>| index.is_some_and(|index| !nodes[measured[index].id].area.dropped);
+        let mut shown = BoolVector2D {
+            x: last(parts.horizontal),
+            y: last(parts.vertical),
+        };
+        let mut settled = None;
+        for _ in 0..3 {
+            let (limit, size, overflows) = attempt(nodes, shown);
+            if overflows == shown {
+                settled = Some((limit, size));
+                break;
+            }
+            shown = overflows;
+        }
+        // Otherwise, from no scrollbars, adding one for each axis that overflows until that settles, at most twice.
+        let (limit, size) = match settled {
+            Some(settled) => settled,
+            None => {
+                shown = BoolVector2D { x: false, y: false };
+                loop {
+                    let (limit, size, overflows) = attempt(nodes, shown);
+                    let next = shown.or(overflows);
+                    if next == shown {
+                        break (limit, size);
+                    }
+                    shown = next;
+                }
+            }
+        };
+        let content = &mut measured[parts.content];
+        content.limit = limit;
+        content.size = size;
+        content.dropped = false;
+        if let Some(index) = parts.vertical {
+            measured[index].dropped = !shown.y;
+        }
+        if let Some(index) = parts.horizontal {
+            measured[index].dropped = !shown.x;
+        }
+        let shown_thickness = |index: Option<usize>| index.filter(|index| !measured[*index].dropped);
+        let mut size = size;
+        if let Some(index) = shown_thickness(parts.vertical) {
+            size.width += thickness.width;
+            size.height = size.height.max(measured[index].size.height);
+        }
+        if let Some(index) = shown_thickness(parts.horizontal) {
+            size.height += thickness.height;
+            size.width = size.width.max(measured[index].size.width);
+        }
+        (size, measured)
+    }
+    /// Measures the content in `available_space` less the scrollbars in `shown`, `thickness` thick, and returns the
+    /// space it was measured in, its size, and along which of the axes in `scrolls` its children overflow.
+    #[allow(clippy::too_many_arguments)]
+    fn attempt<Id: Key, Widget: LayoutWidget>(
+        nodes: &mut SlotMap<Id, Node<Id, Widget>>,
+        children: &SecondaryMap<Id, Vec<Id>>,
+        content: Id,
+        available_space: PhysicalSizeLimit,
+        thickness: PhysicalSize,
+        scrolls: BoolVector2D,
+        shown: BoolVector2D,
+        units: Units,
+        context: &mut Widget::Context,
+    ) -> (PhysicalSizeLimit, PhysicalSize, BoolVector2D) {
+        let reserved = PhysicalSize::new(
+            if shown.y { thickness.width } else { 0 },
+            if shown.x { thickness.height } else { 0 },
+        );
+        let limit = available_space.shrink(reserved);
+        let size = measure_node(nodes, children, content, limit, units, context);
+        let node = &nodes[content];
+        // What the content's children measured, against the space its content box had.
+        let children_size = node
+            .measurements
+            .last()
+            .map_or(PhysicalSize::zero(), |measurement| measurement.children_size);
+        let space = node.metrics.content_space(limit);
+        let overflows = |length: i32, limit: Limit| limit.bound().is_some_and(|bound| length > bound);
+        let overflows = BoolVector2D {
+            x: scrolls.x && overflows(children_size.width, space.width),
+            y: scrolls.y && overflows(children_size.height, space.height),
+        };
+        (limit, size, overflows)
+    }
+    /// Places the content in `rect` less the shown scrollbars, and the scrollbars along its end and bottom.
+    #[allow(clippy::too_many_arguments)]
+    pub fn layout<Id: Key, Widget: LayoutWidget>(
+        nodes: &mut SlotMap<Id, Node<Id, Widget>>,
+        children: &SecondaryMap<Id, Vec<Id>>,
+        _id: Id,
+        rect: PhysicalRect,
+        measured: &[ChildMeasurement<Id>],
+        units: Units,
+        context: &mut Widget::Context,
+    ) -> BoolVector2D {
+        let Some(parts) = ScrollParts::of(nodes, measured) else {
+            return BoolVector2D { x: false, y: false };
+        };
+        let shown = |index: Option<usize>| index.map(|index| &measured[index]).filter(|child| !child.dropped);
+        let (vertical, horizontal) = (shown(parts.vertical), shown(parts.horizontal));
+        let width = vertical.map_or(0, |bar| bar.size.width);
+        let height = horizontal.map_or(0, |bar| bar.size.height);
+        let content = &measured[parts.content];
+        let content_rect = PhysicalRect::new(rect.origin, rect.size - PhysicalSize::new(width, height));
+        layout_node(
+            nodes,
+            children,
+            content.id,
+            content_rect,
+            Some(content.limit),
+            units,
+            context,
+        );
+        if let Some(bar) = vertical {
+            let bar_rect = PhysicalRect::new(
+                point2(rect.max_x() - width, rect.min_y()),
+                size2(width, rect.height() - height),
+            );
+            layout_node(nodes, children, bar.id, bar_rect, Some(bar.limit), units, context);
+        }
+        if let Some(bar) = horizontal {
+            let bar_rect = PhysicalRect::new(
+                point2(rect.min_x(), rect.max_y() - height),
+                size2(rect.width() - width, height),
+            );
+            layout_node(nodes, children, bar.id, bar_rect, Some(bar.limit), units, context);
+        }
+        BoolVector2D {
+            x: content.size.width > content_rect.width(),
+            y: content.size.height > content_rect.height(),
+        }
+    }
+}

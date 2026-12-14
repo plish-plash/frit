@@ -339,6 +339,9 @@ impl Gui {
     /// can be left between them. A child that doesn't reach both sides along one axis or the other reaches nothing, so
     /// that a panel in a corner keeps its whole frame.
     fn reaches(&self, style: &Style, children: &[NodeId]) -> Vec<Sides4<bool>> {
+        if style.layout == Layout::Scroll {
+            return self.scroll_reaches(children);
+        }
         let horizontal = style.direction.horizontal();
         // Whether `child` fills the container along an axis by stretching.
         let stretches = |child: NodeId, along_horizontal: bool, align: Align| {
@@ -381,7 +384,7 @@ impl Gui {
                         let main = grows(*child) || stretches(*child, horizontal, style.main_align);
                         (main, main, stretches(*child, !horizontal, cross_align))
                     }
-                    Layout::Grid(_) => (false, false, false),
+                    Layout::Grid(_) | Layout::Scroll => (false, false, false),
                 };
                 let (mut main_start, mut main_end, mut cross) = (main_start, main_end, cross);
                 // Content that scrolls along an axis moves, so it never reaches the sides across it.
@@ -409,6 +412,43 @@ impl Gui {
                 reach
             })
             .collect()
+    }
+}
+
+impl Gui {
+    /// Which sides of a [`Layout::Scroll`] container each of `children` reaches: the content reaches the top and the
+    /// left, and the right and the bottom where it has no scrollbar; a vertical scrollbar reaches the right and the
+    /// top, and the bottom if there is no horizontal one; a horizontal scrollbar the bottom and the left, and the right
+    /// if there is no vertical one.
+    fn scroll_reaches(&self, children: &[NodeId]) -> Vec<Sides4<bool>> {
+        let Some(content) = children.first() else {
+            return Vec::new();
+        };
+        let overflow = self.nodes[*content].style.overflow;
+        let (vertical, horizontal) = (overflow.y, overflow.x);
+        let reach = |sides: &[Side]| {
+            let mut reach = [false; 4];
+            for side in sides {
+                reach[*side as usize] = true;
+            }
+            reach
+        };
+        let mut content_sides = vec![Side::Top, Side::Left];
+        content_sides.extend((!vertical).then_some(Side::Right));
+        content_sides.extend((!horizontal).then_some(Side::Bottom));
+        let mut reaches = vec![reach(&content_sides)];
+        if vertical {
+            let mut sides = vec![Side::Right, Side::Top];
+            sides.extend((!horizontal).then_some(Side::Bottom));
+            reaches.push(reach(&sides));
+        }
+        if horizontal {
+            let mut sides = vec![Side::Bottom, Side::Left];
+            sides.extend((!vertical).then_some(Side::Right));
+            reaches.push(reach(&sides));
+        }
+        reaches.resize(children.len(), [false; 4]);
+        reaches
     }
 }
 

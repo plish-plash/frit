@@ -8,31 +8,15 @@ use std::rc::Rc;
 use crate::{render::GuiRenderer, *};
 
 /// What [`Widget::measure`] and [`Widget::layout`] get besides the available space or the area: the scale factor and
-/// the theme, and a way to ask for another layout pass.
+/// the theme.
 pub struct LayoutContext {
     scale: ScaleFactor,
     theme: Rc<Theme>,
-    again: bool,
 }
 
 impl LayoutContext {
     pub(crate) fn new(scale: ScaleFactor, theme: Rc<Theme>) -> Self {
-        LayoutContext {
-            scale,
-            theme,
-            again: false,
-        }
-    }
-    /// Asks for the tree to be laid out again right after this pass, because what the widget measures depends on an
-    /// area it was just given, as a scroll area shows a scrollbar once it finds that its content doesn't fit. Call it
-    /// from [`Widget::layout`], only when something did change, so that the next pass measures differently: `Gui` lays
-    /// a tree out at most [`Gui::MAX_LAYOUT_PASSES`] times in a row, and warns if it is still asked for more.
-    pub fn request_layout(&mut self) {
-        self.again = true;
-    }
-    /// Whether a widget asked for another pass.
-    pub(crate) fn layout_requested(&self) -> bool {
-        self.again
+        LayoutContext { scale, theme }
     }
     /// The scale factor the tree is laid out at. Convert the widget's own logical sizes, such as a font size, with
     /// [`ToPhysical`] at this scale.

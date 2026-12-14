@@ -591,17 +591,10 @@ impl Gui {
     fn units(&self) -> Units {
         Units::new(self.scale, GridScale::new(self.theme.grid()))
     }
-    /// How many times in a row [`layout`](Self::layout) lays out the tree while widgets ask for another pass with
-    /// [`LayoutContext::request_layout`]. Each scroll area settles in at most two passes, one more for each scroll
-    /// area around it.
-    pub const MAX_LAYOUT_PASSES: usize = 4;
-
-    /// Lays out the tree if it has changed, again while widgets ask for another pass (up to
-    /// [`MAX_LAYOUT_PASSES`](Self::MAX_LAYOUT_PASSES)). [`render`](Self::render) calls this, so hosts rarely need to.
+    /// Lays out the tree and the popups if they have changed, in one pass. [`render`](Self::render) calls this, so
+    /// hosts rarely need to.
     pub fn layout(&mut self) {
-        let mut passes = 0;
-        while self.needs_layout {
-            passes += 1;
+        if self.needs_layout {
             self.apply_lengths();
             let units = self.units();
             let mut context = LayoutContext::new(self.scale, self.theme.clone());
@@ -614,14 +607,10 @@ impl Gui {
                 units,
                 &mut context,
             );
-            let mut again = context.layout_requested();
             for index in 0..self.popups.len() {
-                again |= self.layout_popup(index);
+                self.layout_popup(index);
             }
-            if again && passes == Self::MAX_LAYOUT_PASSES {
-                log::warn!("widgets still asked for another layout after {passes} passes");
-            }
-            self.needs_layout = again && passes < Self::MAX_LAYOUT_PASSES;
+            self.needs_layout = false;
             self.needs_redraw = true;
         }
         if let Some(node) = self.reveal.take() {

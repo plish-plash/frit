@@ -249,9 +249,7 @@ impl Gui {
                 modal,
             }));
         }
-        if self.layout_popup(self.popups.len() - 1) {
-            self.needs_layout = true;
-        }
+        self.layout_popup(self.popups.len() - 1);
         if modal && let Some(first) = self.focus_order().first() {
             self.set_focus_state(Some(*first), self.focus_visible);
         }
@@ -435,8 +433,8 @@ impl Gui {
         })
     }
     /// Lays out the popup at `index`: inline inside its parent surface, or filling its own surface. Tells the host if
-    /// its placement changed. Returns whether a widget in it asked for another layout pass.
-    pub(crate) fn layout_popup(&mut self, index: usize) -> bool {
+    /// its placement changed.
+    pub(crate) fn layout_popup(&mut self, index: usize) {
         let Popup {
             node,
             anchor,
@@ -468,7 +466,6 @@ impl Gui {
         if moved {
             self.request_host(HostRequest::Popup(PopupEvent::Moved { popup: node, placement }));
         }
-        context.layout_requested()
     }
     /// Stops showing the popup at `index`, after the popups opened from inside it, topmost first. Those are told they
     /// were dismissed, and so is the popup at `index` if `dismissed`.

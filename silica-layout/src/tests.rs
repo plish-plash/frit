@@ -767,6 +767,102 @@ fn growing_children_get_what_is_left_after_shrinking() {
     assert_eq!(tree.widget(grow).available.unwrap().width, Limit::Max(0));
 }
 
+// Scrolling
+
+/// A scroll layout around a content node that scrolls along the axes in `overflow` and holds `child`, with a
+/// scrollbar 10 wide for vertical scrolling and one 5 tall for horizontal. Returns the scroll node, the content and the
+/// scrollbars.
+fn scroll(tree: &mut Tree, overflow: BoolVector2D, child: Id) -> (Id, Id, Option<Id>, Option<Id>) {
+    let content = tree.container(style(|s| s.overflow = overflow), &[child]);
+    let vertical = overflow.y.then(|| tree.leaf(10, 0));
+    let horizontal = overflow.x.then(|| tree.leaf(0, 5));
+    let children: Vec<Id> = [Some(content), vertical, horizontal].into_iter().flatten().collect();
+    let root = tree.container(style(|s| s.layout = Layout::Scroll), &children);
+    (root, content, vertical, horizontal)
+}
+
+#[test]
+fn scroll_hides_scrollbars_while_the_content_fits() {
+    let mut tree = Tree::default();
+    let child = tree.leaf(80, 40);
+    let (root, content, vertical, _) = scroll(&mut tree, BoolVector2D { x: false, y: true }, child);
+    tree.layout(root, 100, 50);
+    let vertical = vertical.unwrap();
+    assert!(tree.area(vertical).dropped && tree.area(vertical).hidden);
+    assert_eq!(tree.rect(content), rect(0, 0, 100, 50));
+}
+
+#[test]
+fn scroll_shows_a_scrollbar_beside_content_that_overflows() {
+    let mut tree = Tree::default();
+    let child = tree.shrinking_leaf(Shrink::No, 80, 0);
+    tree.nodes[child].widget.as_mut().unwrap().size.height = 100;
+    let (root, content, vertical, _) = scroll(&mut tree, BoolVector2D { x: false, y: true }, child);
+    tree.layout(root, 100, 50);
+    let vertical = vertical.unwrap();
+    assert!(!tree.area(vertical).dropped && !tree.area(vertical).hidden);
+    assert_eq!(tree.rect(content), rect(0, 0, 90, 50));
+    assert_eq!(tree.rect(vertical), rect(90, 0, 10, 50));
+    assert_eq!(tree.widget(child).available.unwrap().width, Limit::Max(90));
+    assert_eq!(tree.area(content).children_size, PhysicalSize::new(80, 100));
+    // Laid out again, the scrollbar shown last time is still needed, so the content is measured only beside it.
+    tree.nodes[child].widget.as_mut().unwrap().measures = 0;
+    tree.layout(root, 100, 50);
+    assert_eq!(tree.widget(child).measures, 1);
+    assert_eq!(tree.rect(content), rect(0, 0, 90, 50));
+}
+
+#[test]
+fn scroll_hides_a_scrollbar_once_the_content_fits_without_it() {
+    let mut tree = Tree::default();
+    let child = tree.leaf(80, 100);
+    let (root, content, vertical, _) = scroll(&mut tree, BoolVector2D { x: false, y: true }, child);
+    tree.layout(root, 100, 50);
+    assert!(!tree.area(vertical.unwrap()).hidden);
+    tree.layout(root, 100, 120);
+    assert!(tree.area(vertical.unwrap()).hidden);
+    assert_eq!(tree.rect(content), rect(0, 0, 100, 120));
+}
+
+#[test]
+fn scroll_shows_both_scrollbars_when_one_makes_the_other_needed() {
+    let mut tree = Tree::default();
+    let child = tree.leaf(95, 60);
+    let (root, content, vertical, horizontal) = scroll(&mut tree, BoolVector2D { x: true, y: true }, child);
+    tree.layout(root, 100, 50);
+    // Too tall, so a vertical scrollbar, which leaves too little width, so a horizontal one too.
+    assert_eq!(tree.rect(content), rect(0, 0, 90, 45));
+    assert_eq!(tree.rect(vertical.unwrap()), rect(90, 0, 10, 45));
+    assert_eq!(tree.rect(horizontal.unwrap()), rect(0, 45, 90, 5));
+}
+
+#[test]
+fn scroll_decides_again_in_the_size_it_is_given() {
+    // Measured in unbounded space, where nothing overflows, then laid out in less: decided in the same pass.
+    let mut tree = Tree::default();
+    let child = tree.leaf(80, 100);
+    let (root, content, vertical, _) = scroll(&mut tree, BoolVector2D { x: false, y: true }, child);
+    let size = measure(
+        &mut tree.nodes,
+        &tree.children,
+        root,
+        PhysicalSizeLimit::UNBOUNDED,
+        Units::identity(),
+        &mut (),
+    );
+    assert_eq!(size, PhysicalSize::new(80, 0));
+    layout(
+        &mut tree.nodes,
+        &tree.children,
+        root,
+        rect(0, 0, 100, 50),
+        Units::identity(),
+        &mut (),
+    );
+    assert!(!tree.area(vertical.unwrap()).hidden);
+    assert_eq!(tree.rect(content), rect(0, 0, 90, 50));
+}
+
 // Hidden nodes
 
 #[test]

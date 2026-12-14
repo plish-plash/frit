@@ -1,6 +1,6 @@
 use std::{cell::Cell, rc::Rc};
 
-use euclid::{BoolVector2D, Vector2D};
+use euclid::Vector2D;
 
 use crate::*;
 
@@ -9,56 +9,21 @@ pub(crate) struct ScrollState {
     position: Cell<Vector2D<f64, Physical>>,
     pub(super) view: Cell<PhysicalSize>,
     pub(super) content: Cell<PhysicalSize>,
-    /// Whether the area scrolls horizontally and vertically, with a scrollbar for each.
-    scrolls: BoolVector2D,
-    /// Whether each scrollbar is shown, because the content doesn't fit along its axis. The viewport decides this when
-    /// it is laid out, and the scrollbars measure from it in the next pass.
-    shown: Cell<BoolVector2D>,
 }
 
 impl ScrollState {
-    /// The state of an area that scrolls along the axes in `scrolls`, at the start, with its scrollbars hidden until
-    /// its content is found not to fit.
-    pub fn new(scrolls: BoolVector2D) -> Self {
-        let none = BoolVector2D { x: false, y: false };
+    /// The state of an area scrolled to the start.
+    pub fn new() -> Self {
         ScrollState {
             position: Cell::default(),
             view: Cell::default(),
             content: Cell::default(),
-            scrolls,
-            shown: Cell::new(none),
         }
     }
-    /// Whether the scrollbar along one axis is shown.
-    pub fn shown(&self, vertical: bool) -> bool {
-        let shown = self.shown.get();
-        if vertical { shown.y } else { shown.x }
-    }
-    /// The thickness of a shown scrollbar, in physical pixels.
+    /// The thickness of a scrollbar, in physical pixels.
     pub fn bar_width(context: &LayoutContext) -> i32 {
         let width = context.theme().metric(MetricRole::SCROLLBAR_WIDTH).unwrap_or(0.0);
         (width.round() as i32).to_physical(context.scale())
-    }
-    /// Decides which scrollbars to show, now that the viewport is `view` and its content `content`, and returns whether
-    /// that changed.
-    ///
-    /// A scrollbar is shown when the content doesn't fit along its axis in the space the viewport would have, which is
-    /// smaller when the other scrollbar is shown too. Content measured narrower is at least as tall, so the decision
-    /// holds in the next pass: content that fits beside a shown scrollbar fits without it, and content that overflows
-    /// without a scrollbar overflows beside one.
-    fn update_shown(&self, view: PhysicalSize, content: PhysicalSize, bar: i32) -> bool {
-        let old = self.shown.get();
-        // The space inside the frame, with no scrollbars.
-        let space = view + PhysicalSize::new(if old.y { bar } else { 0 }, if old.x { bar } else { 0 });
-        let mut vertical = self.scrolls.y && content.height > space.height;
-        let horizontal = self.scrolls.x && content.width > space.width - if vertical { bar } else { 0 };
-        vertical = self.scrolls.y && content.height > space.height - if horizontal { bar } else { 0 };
-        let shown = BoolVector2D {
-            x: horizontal,
-            y: vertical,
-        };
-        self.shown.set(shown);
-        shown != old
     }
     /// The scroll position on each axis, from 0 (start) to 1 (end).
     pub fn position(&self) -> Vector2D<f64, Physical> {
@@ -144,17 +109,9 @@ impl Viewport {
     }
 }
 impl Widget for Viewport {
-    fn layout(&mut self, area: &Area, context: &mut LayoutContext) {
+    fn layout(&mut self, area: &Area, _context: &mut LayoutContext) {
         self.scroll.view.set(area.content_rect.size);
         self.scroll.content.set(area.children_size);
-        // Showing or hiding a scrollbar changes the space the content is measured in.
-        if self.scroll.update_shown(
-            area.content_rect.size,
-            area.children_size,
-            ScrollState::bar_width(context),
-        ) {
-            context.request_layout();
-        }
     }
     fn input(&mut self, input: &GuiInput, context: &mut InputContext) -> InputAction {
         let area = context.area();
@@ -377,7 +334,7 @@ impl WidgetId<ScrollArea> {
 /// The builder's style is the scroll area's, the frame, which is the node placed in the parent: its size, margin and
 /// whether it grows include the scrollbars while they are shown. Along each axis it scrolls, it is at least
 /// [`MetricRole::CONTROL_HEIGHT`] long, so that a scrollbar's handle fits. The builder arranges what is inside the
-/// frame, so the style's direction, alignments and gap are replaced. The viewport grows to fill the frame, and stacks
+/// frame with a [`Layout::Scroll`], so the style's layout is replaced. The viewport fills the frame, and stacks
 /// the builder's children (the scrolled content) in a padded column; for any other arrangement, give it one child
 /// arranged as you like.
 ///
@@ -440,10 +397,7 @@ impl ScrollAreaBuilder {
             content = vec![padded];
         }
         let (horizontal, vertical) = (self.horizontal, self.vertical);
-        let scroll = Rc::new(ScrollState::new(BoolVector2D {
-            x: horizontal,
-            y: vertical,
-        }));
+        let scroll = Rc::new(ScrollState::new());
         let area: NodeId = NodeBuilder::new()
             .modify_style(|style| {
                 style.direction = Direction::Column;
@@ -460,55 +414,32 @@ impl ScrollAreaBuilder {
                 },
             )
             .into();
-        let scrollbar = |gui: &mut Gui, vertical: bool| -> NodeId {
+        let mut scrollbar = |vertical: bool| -> NodeId {
             NodeBuilder::new()
                 .build_widget(gui, Slider::new_scrollbar(vertical, scroll.clone()))
                 .into()
         };
-        // The scroll area grows, so it is measured in the space the scrollbars leave (text wraps beside a vertical
-        // scrollbar, for example).
-        let line = |node: NodeBuilder, direction: Direction, first: NodeId, second: NodeId| {
-            node.modify_style(|style| {
-                style.direction = direction;
-                style.main_align = Align::default();
-                style.cross_align = Align::default();
-            })
-            .child(first)
-            .child(second)
-        };
+        // The viewport, then its scrollbars, which the layout shows only while the content doesn't fit, and measures
+        // the content in the space they leave (text wraps beside a vertical scrollbar, for example).
+        let scrollbars: Vec<NodeId> = [(vertical, true), (horizontal, false)]
+            .into_iter()
+            .filter(|(scrolls, _)| *scrolls)
+            .map(|(_, vertical)| scrollbar(vertical))
+            .collect();
         // At least as long as a scrollbar's shortest handle along each scrolled axis, whether its scrollbar is shown or
         // not, so that one always fits.
-        let frame = self.node.surface(SurfaceRole::PANEL).metric_style(MetricStyle {
-            min_width: horizontal.then_some(MetricRole::CONTROL_HEIGHT),
-            min_height: vertical.then_some(MetricRole::CONTROL_HEIGHT),
-            ..MetricStyle::new()
-        });
-        let frame = match (horizontal, vertical) {
-            (true, true) => {
-                let vertical = scrollbar(gui, true);
-                let content = line(NodeBuilder::new(), Direction::Row, area, vertical)
-                    .grow()
-                    .build(gui);
-                // An empty square below the vertical scrollbar, so the horizontal one ends where the content does.
-                let corner = NodeBuilder::new()
-                    .build_widget(gui, ScrollCorner { scroll: scroll.clone() })
-                    .into();
-                let horizontal = scrollbar(gui, false);
-                gui.modify_style(horizontal, |style| style.grow = true);
-                let bottom = line(NodeBuilder::new(), Direction::Row, horizontal, corner).build(gui);
-                line(frame, Direction::Column, content, bottom)
-            }
-            (true, false) => {
-                let horizontal = scrollbar(gui, false);
-                line(frame, Direction::Column, area, horizontal)
-            }
-            (false, true) => {
-                let vertical = scrollbar(gui, true);
-                line(frame, Direction::Row, area, vertical)
-            }
-            (false, false) => unreachable!(),
-        };
-        let frame = frame.build_widget(gui, ScrollArea { scroll: scroll.clone() });
+        let frame = self
+            .node
+            .surface(SurfaceRole::PANEL)
+            .metric_style(MetricStyle {
+                min_width: horizontal.then_some(MetricRole::CONTROL_HEIGHT),
+                min_height: vertical.then_some(MetricRole::CONTROL_HEIGHT),
+                ..MetricStyle::new()
+            })
+            .modify_style(|style| style.layout = Layout::Scroll)
+            .child(area)
+            .children(scrollbars)
+            .build_widget(gui, ScrollArea { scroll: scroll.clone() });
         if let Some(parent) = parent {
             gui.add_child(parent, frame);
         }
@@ -516,20 +447,6 @@ impl ScrollAreaBuilder {
     }
 }
 
-/// The empty square where a scroll area's two scrollbars meet: as wide as the vertical one and as tall as the
-/// horizontal one, so nothing while either is hidden.
-struct ScrollCorner {
-    scroll: Rc<ScrollState>,
-}
-
-impl Widget for ScrollCorner {
-    fn measure(&mut self, _available_space: PhysicalSizeLimit, context: &mut LayoutContext) -> PhysicalSize {
-        let bar = ScrollState::bar_width(context);
-        let side = |shown: bool| if shown { bar } else { 0 };
-        PhysicalSize::new(side(self.scroll.shown(true)), side(self.scroll.shown(false)))
-    }
-    fn draw(&mut self, _context: &mut DrawContext) {}
-}
 impl Builder for ScrollAreaBuilder {
     fn node_builder(&mut self) -> &mut NodeBuilder {
         &mut self.node

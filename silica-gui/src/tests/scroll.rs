@@ -2,8 +2,6 @@
 
 use std::{marker::PhantomData, rc::Rc};
 
-use euclid::BoolVector2D;
-
 use super::*;
 use crate::render::ScrollRegion;
 
@@ -26,7 +24,7 @@ fn nested_scroll_regions_combine() {
 
 #[test]
 fn scroll_offset_is_zero_when_content_fits() {
-    let state = Rc::new(ScrollState::new(BoolVector2D { x: false, y: true }));
+    let state = Rc::new(ScrollState::new());
     let area = Viewport::new(state.clone());
     state.set_position(1.0, true);
     let mut layout_area = Area::new();

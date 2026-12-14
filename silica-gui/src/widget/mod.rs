@@ -67,8 +67,7 @@ pub trait Widget: Upcast + 'static {
         PhysicalSize::zero()
     }
     /// Called once per layout pass with the node's final area, unless the node is hidden. Cache anything that depends
-    /// on the final size here. If what the widget measures depends on this area, and it changed, ask for another pass
-    /// with [`LayoutContext::request_layout`].
+    /// on the final size here. The node's size is settled by then: what the widget measures mustn't depend on it.
     fn layout(&mut self, area: &Area, context: &mut LayoutContext) {}
     /// Handles an input event.
     ///
