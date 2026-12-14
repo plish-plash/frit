@@ -37,3 +37,7 @@ system = ["silica-theme/system"]
 # Breaks lines in Thai, Khmer, Lao and Myanmar text, which has no spaces between words, at word boundaries. See the
 # `complex-scripts` feature of silica-theme.
 complex-scripts = ["silica-theme/complex-scripts"]
+
+[[bench]]
+name = "layout"
+harness = false
