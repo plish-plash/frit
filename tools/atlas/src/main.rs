@@ -7,7 +7,7 @@
 //!
 //! Themes don't have to use it: a theme is just a `config.yaml`, an atlas and fonts (see the docs of
 //! `silica_theme::Theme`), however they were made. The tool makes the common case easy: a few SVG shapes,
-//! recolored for every visual and every theme from a palette that is perceptually uniform.
+//! recolored for every visual and every theme from a scale of grays and a palette of hues that is perceptually uniform.
 //!
 //! # The source file
 //!
@@ -17,21 +17,31 @@
 //!   `texture_scale`) and `images`, a map from names to images. An image has an `svg`, optional `insets` (in SVG units,
 //!   one number, `[vertical, horizontal]` or `[top, right, bottom, left]`) that make it a nine-slice, and `flip: true`
 //!   to mirror it upside down.
-//! - `palette`: colors in Oklch. `hues` maps names to hue angles in degrees, and `gray` is always there too. A color is
-//!   written as a hue name and an Oklch lightness from 0 (black) to 1 (white), such as `blue 0.47`. Since Oklch is
-//!   perceptually uniform, the same lightness looks equally light in every hue. Every color but gray has the chroma
-//!   `chroma`, whatever its hue and lightness, so a dark theme's colors are as far from gray as a light theme's. Colors
-//!   outside sRGB are clipped per channel.
-//! - `offsets`: named lists of how much lighter (positive) or darker (negative) each part of an image is than a base
-//!   color, in lightness.
-//! - `themes`: a map from names to themes. Each has an `output` (the `config.yaml` to write) and a `config`, which is
-//!   written out as it is except:
-//!   - a map with an `image` key gets that image's `rect` (and `insets`, for a nine-slice) in place of the key, and an
-//!     `inner` key naming another image gets that image's rectangle, if both are nine-slices with the same insets;
-//!   - a `colors` map below the top level (a look's part colors) with a `base` color and an `offsets` list name gets a
-//!     color for each part in the list; its other keys override single parts, and `none` makes a part transparent;
-//!   - palette colors such as `blue 0.47` become hex colors, and other strings, such as hex colors, are kept;
-//!   - `texture_scale` is added after `texture`.
+//! - `palette`: hues in Oklch. `hues` maps names to hue angles in degrees, and `gray` is always there too. Every color
+//!   but gray has the chroma `chroma`, whatever its hue and lightness, so a dark theme's colors are as far from gray as
+//!   a light theme's, unless sRGB can't show that much chroma at the color's lightness: then it has the most that sRGB
+//!   can show, keeping its hue and lightness.
+//! - `themes`: a map from names to themes. Each has:
+//!   - `output`, the `config.yaml` to write;
+//!   - `steps`, the theme's scale of grays as hex colors, from the background end to the text end (such as Radix
+//!     Colors' gray scale, numbered from 1);
+//!   - `parts`, named lists of the steps of each part of an image (`fill`, `border`, `highlight`, `shadow`): a step
+//!     number, in whatever hue a look gives, or a color, the same in every hue;
+//!   - `config`, which is written out as it is except:
+//!     - a map with an `image` key gets that image's `rect` (and `insets`, for a nine-slice) in place of the key, and
+//!       an `inner` key naming another image gets that image's rectangle, if both are nine-slices with the same insets;
+//!     - a `colors` map below the top level (a look's part colors) with a `hue` and a `parts` list name gets a color
+//!       for each part in the list; its other keys override single parts, and `none` makes a part transparent;
+//!     - colors such as `blue step 9` or `blue 0.47` become hex colors, and other strings, such as hex colors, are
+//!       kept;
+//!     - `texture_scale` is added after `texture`.
+//!
+//! # Colors
+//!
+//! A color is a hue name (or `gray`) and either a step of the theme's scale, such as `blue step 9`, or an Oklch
+//! lightness from 0 (black) to 1 (white), such as `blue 0.47`. `gray step 9` is the scale's ninth color, as it is
+//! written, and `blue step 9` is blue at that gray's lightness. Since Oklch is perceptually uniform, the same lightness
+//! looks equally light in every hue, so a hue at a step plays the same part as the gray at that step.
 //!
 //! # Templates
 //!
@@ -135,8 +145,6 @@ impl Value {
 struct Source {
     atlas: AtlasSource,
     palette: PaletteSource,
-    #[serde(default)]
-    offsets: BTreeMap<String, BTreeMap<String, f64>>,
     themes: BTreeMap<String, ThemeSource>,
 }
 
@@ -188,7 +196,18 @@ struct PaletteSource {
 #[serde(deny_unknown_fields)]
 struct ThemeSource {
     output: String,
+    steps: Vec<String>,
+    #[serde(default)]
+    parts: BTreeMap<String, BTreeMap<String, PartSource>>,
     config: Value,
+}
+
+/// A part's color in a theme's `parts`: a step of the scale in a look's hue, or a color in every hue.
+#[derive(Clone, Deserialize)]
+#[serde(untagged)]
+enum PartSource {
+    Step(usize),
+    Color(String),
 }
 
 /// A template image: four channels of coverage, `width` × `height`, row by row.
@@ -239,11 +258,11 @@ fn run(source_path: &Path) -> Result<()> {
     write_png(&atlas_path, &atlas)?;
     println!("wrote {}", atlas_path.display());
 
-    let palette = Palette::new(&source.palette)?;
     for (name, theme) in &source.themes {
+        let palette = Palette::new(&source.palette, &theme.steps).map_err(|e| format!("theme {name}: {e}"))?;
         let resolver = Resolver {
             palette: &palette,
-            offsets: &source.offsets,
+            parts: &theme.parts,
             images: &placed,
             scale,
         };
@@ -441,30 +460,58 @@ fn write_png(path: &Path, image: &Template) -> Result<()> {
         .map_err(|e| error(&e))
 }
 
-/// The palette: hues, and the chroma of every color but gray.
+/// A theme's palette: the hues, the chroma of every color but gray, and the theme's scale of grays.
 struct Palette<'a> {
     source: &'a PaletteSource,
+    /// Each step's color, and its Oklch lightness.
+    steps: Vec<([u8; 3], f32)>,
+}
+
+/// Where a color written as a hue and a lightness or a step falls.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Tone {
+    Lightness(f64),
+    Step(usize),
 }
 
 impl<'a> Palette<'a> {
-    fn new(source: &'a PaletteSource) -> Result<Self> {
+    fn new(source: &'a PaletteSource, steps: &[String]) -> Result<Self> {
         if source.hues.contains_key("gray") {
             return Err("palette: gray is always in the palette, and isn't a hue".to_string());
         }
-        Ok(Palette { source })
+        let steps = steps
+            .iter()
+            .map(|step| {
+                let rgb = parse_hex(step).ok_or_else(|| format!("step {step} isn't a hex color such as #f9f9f9"))?;
+                let oklch =
+                    color::OpaqueColor::<color::Srgb>::new(rgb.map(|c| c as f32 / 255.0)).convert::<color::Oklch>();
+                Ok((rgb, oklch.components[0]))
+            })
+            .collect::<Result<_>>()?;
+        Ok(Palette { source, steps })
     }
-    /// The color written as `hue lightness`, or `None` if `name` isn't of that form. An error if it is, but names no
-    /// color.
+    /// The color written as `hue lightness` or `hue step n`, or `None` if `name` isn't of that form. An error if it is,
+    /// but names no color.
     fn get(&self, name: &str) -> Option<Result<[u8; 3]>> {
-        let (hue, lightness) = parse_color(name)?;
-        Some(self.color(hue, lightness))
+        let (hue, tone) = parse_color(name)?;
+        Some(self.color(hue, tone))
     }
-    /// The color of `hue` (or gray) at `lightness`, as gamma-encoded sRGB.
-    fn color(&self, hue: &str, lightness: f64) -> Result<[u8; 3]> {
-        if !(0.0..=1.0).contains(&lightness) {
-            return Err(format!("{hue} {lightness}: lightness is from 0 to 1"));
-        }
-        let lightness = lightness as f32;
+    /// The color of `hue` (or gray) at `tone`, as gamma-encoded sRGB.
+    fn color(&self, hue: &str, tone: Tone) -> Result<[u8; 3]> {
+        let lightness = match tone {
+            Tone::Lightness(lightness) if (0.0..=1.0).contains(&lightness) => lightness as f32,
+            Tone::Lightness(lightness) => return Err(format!("{hue} {lightness}: lightness is from 0 to 1")),
+            Tone::Step(step) => {
+                let &(rgb, lightness) = step
+                    .checked_sub(1)
+                    .and_then(|i| self.steps.get(i))
+                    .ok_or_else(|| format!("{hue} step {step}: the steps are 1 to {}", self.steps.len()))?;
+                if hue == "gray" {
+                    return Ok(rgb);
+                }
+                lightness
+            }
+        };
         let (chroma, angle) = if hue == "gray" {
             (0.0, 0.0)
         } else {
@@ -479,17 +526,47 @@ impl<'a> Palette<'a> {
     }
 }
 
-/// A color written as a name and a lightness, such as `blue 0.47`, or `None` if `text` isn't one.
-fn parse_color(text: &str) -> Option<(&str, f64)> {
-    let (name, lightness) = text.split_once(' ')?;
-    let lightness = lightness.parse().ok()?;
-    name.chars()
-        .all(|c| c.is_ascii_lowercase())
-        .then_some((name, lightness))
+/// A color written as a name and a lightness or step, such as `blue 0.47` or `blue step 9`, or `None` if `text` isn't
+/// one.
+fn parse_color(text: &str) -> Option<(&str, Tone)> {
+    let (name, tone) = text.split_once(' ')?;
+    let tone = match tone.strip_prefix("step ") {
+        Some(step) => Tone::Step(step.parse().ok()?),
+        None => Tone::Lightness(tone.parse().ok()?),
+    };
+    name.chars().all(|c| c.is_ascii_lowercase()).then_some((name, tone))
 }
 
-/// Converts Oklch (lightness from 0 to 1, chroma, hue in degrees) to gamma-encoded sRGB, clipping each channel.
+/// A color written as `#rrggbb`.
+fn parse_hex(text: &str) -> Option<[u8; 3]> {
+    let digits = text.strip_prefix('#').filter(|d| d.len() == 6 && d.is_ascii())?;
+    let channel = |i: usize| u8::from_str_radix(&digits[i..i + 2], 16).ok();
+    Some([channel(0)?, channel(2)?, channel(4)?])
+}
+
+/// Converts Oklch (lightness from 0 to 1, chroma, hue in degrees) to gamma-encoded sRGB. If sRGB can't show `chroma`
+/// at `lightness`, the color gets the most chroma it can show, keeping its hue and lightness.
 fn oklch_to_srgb(lightness: f32, chroma: f32, hue: f32) -> [u8; 3] {
+    let linear = |chroma: f32| {
+        color::OpaqueColor::<color::Oklch>::new([lightness, chroma, hue])
+            .convert::<color::LinearSrgb>()
+            .components
+    };
+    let fits = |chroma: f32| linear(chroma).iter().all(|c| (-1e-4..=1.0 + 1e-4).contains(c));
+    let chroma = if fits(chroma) {
+        chroma
+    } else {
+        let (mut low, mut high) = (0.0, chroma);
+        for _ in 0..24 {
+            let middle = (low + high) / 2.0;
+            if fits(middle) {
+                low = middle;
+            } else {
+                high = middle;
+            }
+        }
+        low
+    };
     let rgba = color::OpaqueColor::<color::Oklch>::new([lightness, chroma, hue]).to_rgba8();
     [rgba.r, rgba.g, rgba.b]
 }
@@ -501,7 +578,7 @@ fn hex([r, g, b]: [u8; 3]) -> Value {
 /// Fills in a theme's `config` from the atlas and the palette.
 struct Resolver<'a> {
     palette: &'a Palette<'a>,
-    offsets: &'a BTreeMap<String, BTreeMap<String, f64>>,
+    parts: &'a BTreeMap<String, BTreeMap<String, PartSource>>,
     images: &'a BTreeMap<String, Placed>,
     scale: f32,
 }
@@ -587,7 +664,7 @@ impl Resolver<'_> {
             ("max", Value::ints([x1, y1])),
         ]))
     }
-    /// A `colors` map: a color for each part, from a base color and a list of offsets, and overrides.
+    /// A `colors` map: a color for each part, from a hue and a list of parts, and overrides.
     fn colors(&self, entries: &[(String, Value)]) -> Result<Value> {
         let get = |key: &str| entries.iter().find(|(k, _)| k == key).map(|(_, v)| v);
         let mut parts: Vec<(String, Value)> = Vec::new();
@@ -598,26 +675,29 @@ impl Resolver<'_> {
                 parts.push((part.to_string(), value));
             }
         };
-        match (get("base"), get("offsets")) {
-            (Some(Value::Str(base)), Some(Value::Str(offsets))) => {
-                let (hue, lightness) =
-                    parse_color(base).ok_or_else(|| format!("base {base} isn't a palette color such as gray 1.0"))?;
-                let offsets = self
-                    .offsets
-                    .get(offsets)
-                    .ok_or_else(|| format!("no offsets named {offsets}"))?;
-                for part in PARTS {
-                    if let Some(offset) = offsets.get(part) {
-                        set(part, hex(self.palette.color(hue, lightness + offset)?));
+        match (get("hue"), get("parts")) {
+            (Some(Value::Str(hue)), Some(Value::Str(name))) => {
+                let list = self.parts.get(name).ok_or_else(|| format!("no parts named {name}"))?;
+                for (part, source) in list {
+                    if !PARTS.contains(&part.as_str()) {
+                        return Err(format!("parts {name}: {part} isn't a part ({})", PARTS.join(", ")));
                     }
+                    let color = match source {
+                        PartSource::Step(step) => self.palette.color(hue, Tone::Step(*step)),
+                        PartSource::Color(color) => match self.palette.get(color) {
+                            Some(color) => color,
+                            None => parse_hex(color).ok_or_else(|| format!("{color} isn't a color")),
+                        },
+                    };
+                    set(part, hex(color.map_err(|e| format!("parts {name}: {e}"))?));
                 }
             }
             (None, None) => {}
-            _ => return Err("base and offsets go together, and both are names".to_string()),
+            _ => return Err("hue and parts go together, and both are names".to_string()),
         }
         for (key, value) in entries {
             match key.as_str() {
-                "base" | "offsets" => {}
+                "hue" | "parts" => {}
                 part if PARTS.contains(&part) => match value {
                     Value::Str(s) if s == "none" => set(part, Value::Str("#00000000".to_string())),
                     _ => set(part, self.resolve(value, false)?),
@@ -696,78 +776,133 @@ fn write_yaml(out: &mut String, value: &Value, indent: usize) {
 mod tests {
     use super::*;
 
+    /// Radix Colors' light gray scale.
+    fn steps() -> Vec<String> {
+        [
+            "#fcfcfc", "#f9f9f9", "#f0f0f0", "#e8e8e8", "#e0e0e0", "#d9d9d9", "#cecece", "#bbbbbb", "#8d8d8d",
+            "#838383", "#646464", "#202020",
+        ]
+        .map(String::from)
+        .to_vec()
+    }
+
+    fn oklch([r, g, b]: [u8; 3]) -> [f32; 3] {
+        color::OpaqueColor::<color::Srgb>::new([r, g, b].map(|c| c as f32 / 255.0))
+            .convert::<color::Oklch>()
+            .components
+    }
+
     #[test]
     fn palette_colors() {
         let source = PaletteSource {
             chroma: 0.1,
-            hues: BTreeMap::from([("green".to_string(), 142.0)]),
+            hues: BTreeMap::from([("green".to_string(), 142.0), ("blue".to_string(), 238.0)]),
         };
-        let palette = Palette::new(&source).unwrap();
+        let palette = Palette::new(&source, &steps()).unwrap();
         assert_eq!(palette.get("gray 1.0").unwrap().unwrap(), [255, 255, 255]);
         assert_eq!(palette.get("gray 0.0").unwrap().unwrap(), [0, 0, 0]);
         let green = palette.get("green 0.6").unwrap().unwrap();
         assert!(green[1] > green[0] && green[1] > green[2], "{green:?}");
-        assert!(palette.get("blue 0.5").unwrap().is_err());
+        assert!(palette.get("red 0.5").unwrap().is_err());
         assert!(palette.get("gray 1.5").unwrap().is_err());
         assert!(palette.get("#ffffff").is_none());
         // A dark color has the same chroma, so it isn't grayer than a light one.
         let dark = palette.get("green 0.3").unwrap().unwrap();
         assert!(dark[1] > dark[0] && dark[1] > dark[2], "{dark:?}");
+        let [_, chroma, _] = oklch(dark);
+        assert!((chroma - 0.1).abs() < 0.005, "{chroma}");
     }
 
     #[test]
-    fn colors_from_base_offsets_and_overrides() {
+    fn steps_are_grays_and_their_lightness() {
         let source = PaletteSource {
             chroma: 0.1,
-            hues: BTreeMap::new(),
+            hues: BTreeMap::from([("blue".to_string(), 238.0)]),
         };
-        let palette = Palette::new(&source).unwrap();
-        let offsets = BTreeMap::from([(
-            "light".to_string(),
+        let palette = Palette::new(&source, &steps()).unwrap();
+        // A gray step is the scale's color, as it is written.
+        assert_eq!(palette.get("gray step 3").unwrap().unwrap(), [0xf0; 3]);
+        assert!(palette.get("gray step 0").unwrap().is_err());
+        assert!(palette.get("gray step 13").unwrap().is_err());
+        // A hue at a step has that gray's lightness.
+        let [gray, ..] = oklch([0x8d; 3]);
+        let [lightness, chroma, hue] = oklch(palette.get("blue step 9").unwrap().unwrap());
+        assert!((lightness - gray).abs() < 0.005, "{lightness} {gray}");
+        assert!(
+            (chroma - 0.1).abs() < 0.005 && (hue - 238.0).abs() < 1.0,
+            "{chroma} {hue}"
+        );
+        // Near white, sRGB can't show that much chroma: the color has less, but keeps its hue rather than turning
+        // cyan, as clipping each channel would.
+        let [_, chroma, hue] = oklch(palette.get("blue step 3").unwrap().unwrap());
+        assert!(chroma < 0.05 && (hue - 238.0).abs() < 3.0, "{chroma} {hue}");
+        assert!(Palette::new(&source, &["white".to_string()]).is_err());
+    }
+
+    #[test]
+    fn colors_from_hue_parts_and_overrides() {
+        let source = PaletteSource {
+            chroma: 0.1,
+            hues: BTreeMap::from([("red".to_string(), 11.0)]),
+        };
+        let palette = Palette::new(&source, &steps()).unwrap();
+        let parts = BTreeMap::from([(
+            "raised".to_string(),
             BTreeMap::from([
-                ("highlight".to_string(), 0.0),
-                ("border".to_string(), -0.5),
-                ("shadow".to_string(), -1.0),
+                ("highlight".to_string(), PartSource::Color("gray 1.0".to_string())),
+                ("border".to_string(), PartSource::Step(7)),
+                ("shadow".to_string(), PartSource::Step(8)),
             ]),
         )]);
         let images = BTreeMap::new();
         let resolver = Resolver {
             palette: &palette,
-            offsets: &offsets,
+            parts: &parts,
             images: &images,
             scale: 1.0,
         };
-        let entries = [
-            ("base", "gray 1.0"),
-            ("offsets", "light"),
+        let resolve = |entries: &[(&str, &str)]| {
+            let entries: Vec<_> = entries
+                .iter()
+                .map(|(k, v)| (k.to_string(), Value::Str(v.to_string())))
+                .collect();
+            let Value::Map(parts) = resolver.colors(&entries)? else {
+                panic!("not a map")
+            };
+            Ok::<_, String>(
+                parts
+                    .into_iter()
+                    .map(|(k, v)| match v {
+                        Value::Str(s) => (k, s),
+                        _ => panic!("not a string"),
+                    })
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let gray = resolve(&[
+            ("hue", "gray"),
+            ("parts", "raised"),
             ("shadow", "none"),
             ("fill", "#123456"),
-        ]
-        .map(|(k, v)| (k.to_string(), Value::Str(v.to_string())));
-        let Value::Map(parts) = resolver.colors(&entries).unwrap() else {
-            panic!("not a map")
-        };
-        let parts: Vec<(&str, &str)> = parts
-            .iter()
-            .map(|(k, v)| match v {
-                Value::Str(s) => (k.as_str(), s.as_str()),
-                _ => panic!("not a string"),
-            })
-            .collect();
+        ])
+        .unwrap();
+        let gray: Vec<(&str, &str)> = gray.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
         assert_eq!(
-            parts,
+            gray,
             [
                 ("fill", "#123456"),
-                ("border", "#636363"),
+                ("border", "#cecece"),
                 ("highlight", "#ffffff"),
                 ("shadow", "#00000000")
             ]
         );
-        assert!(
-            resolver
-                .colors(&[("base".to_string(), Value::Str("gray 1.0".to_string()))])
-                .is_err()
-        );
+        // In a hue, the steps are that hue, and a part that is a color is the same in every hue.
+        let red = resolve(&[("hue", "red"), ("parts", "raised")]).unwrap();
+        assert_eq!(red[1].1, "#ffffff");
+        let [r, g, b] = palette.color("red", Tone::Step(7)).unwrap();
+        assert_eq!(red[0], ("border".to_string(), format!("#{r:02x}{g:02x}{b:02x}")));
+        assert!(resolve(&[("hue", "gray")]).is_err());
+        assert!(resolve(&[("hue", "gray"), ("parts", "sunken")]).is_err());
     }
 
     #[test]

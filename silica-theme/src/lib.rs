@@ -1089,33 +1089,62 @@ mod tests {
         }
     }
 
-    /// The WCAG contrast ratio of two opaque colors (linear `Rgba`), from 1 to 21.
-    fn contrast(a: Rgba, b: Rgba) -> f32 {
-        let luminance = |c: Rgba| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
-        let (a, b) = (luminance(a), luminance(b));
-        (a.max(b) + 0.05) / (a.min(b) + 0.05)
+    /// The APCA lightness contrast (Lc, APCA-W3 0.0.98G) of `text` on `background`, two opaque colors (linear
+    /// `Rgba`): from about 106 for black on white to about -108 for white on black, negative for light on dark. Below
+    /// about 7.5 either way, it is 0.
+    fn lightness_contrast(text: Rgba, background: Rgba) -> f32 {
+        // APCA's luminance: gamma-encoded channels through a plain 2.4 power curve, rather than the sRGB curve.
+        let luminance = |c: Rgba| {
+            let c = silica_color::Rgba8Gamma::from(c);
+            let channel = |v: u8| (v as f32 / 255.0).powf(2.4);
+            let y = 0.2126729 * channel(c.r) + 0.7151522 * channel(c.g) + 0.072175 * channel(c.b);
+            // Soft clamp near black.
+            if y > 0.022 { y } else { y + (0.022 - y).powf(1.414) }
+        };
+        let (text, background) = (luminance(text), luminance(background));
+        if (background - text).abs() < 0.0005 {
+            return 0.0;
+        }
+        let lc = if background > text {
+            let sapc = (background.powf(0.56) - text.powf(0.57)) * 1.14;
+            if sapc < 0.1 { 0.0 } else { sapc - 0.027 }
+        } else {
+            let sapc = (background.powf(0.65) - text.powf(0.62)) * 1.14;
+            if sapc > -0.1 { 0.0 } else { sapc + 0.027 }
+        };
+        lc * 100.0
     }
 
-    /// The built-in themes meet WCAG's contrast ratios (DESIGN.md, Color and contrast): 4.5:1 for text on everything
-    /// it is drawn on, and 3:1 for each control's border or fill against the window, and for the focus indicator
-    /// against the control it is drawn on.
     #[test]
-    fn built_in_themes_meet_contrast_ratios() {
+    fn lightness_contrast_matches_apca() {
+        let gray = |v| Rgba::from(silica_color::Rgba8Gamma::new_opaque(v, v, v));
+        // APCA's own examples: #888 on white, and white on #888.
+        assert!((lightness_contrast(gray(0x88), gray(0xff)) - 63.06).abs() < 0.1);
+        assert!((lightness_contrast(gray(0xff), gray(0x88)) + 68.54).abs() < 0.1);
+        assert_eq!(lightness_contrast(gray(0xf0), gray(0xf9)), 0.0);
+    }
+
+    /// The built-in themes meet APCA's contrast levels (DESIGN.md, Color and contrast): Lc 90 for text on the
+    /// background and Lc 75 on everything else it is drawn on, Lc 60 for dim text on the background, Lc 45 for the
+    /// focus indicator on what it surrounds, and Lc 15 for a field's frame on the background.
+    #[test]
+    fn built_in_themes_meet_contrast_levels() {
         for (name, theme) in [("light", Theme::light()), ("dark", Theme::dark())] {
             let color = |role| theme.color(role).unwrap();
-            let (background, foreground) = (color(ColorRole::BACKGROUND), color(ColorRole::FOREGROUND));
+            let background = color(ColorRole::BACKGROUND);
             let colors_of = |look: &Look| look.colors.unwrap();
-            let text = |on: Rgba, what: &str| {
-                let ratio = contrast(foreground, on);
-                assert!(ratio >= 4.5, "{name}: text on {what} is {ratio:.2}:1");
+            let check = |what: &str, text: Rgba, on: Rgba, level: f32| {
+                let lc = lightness_contrast(text, on).abs();
+                assert!(lc >= level, "{name}: {what} is Lc {lc:.1}, below {level}");
             };
-            let stands_out = |colors: PartColors, what: &str| {
-                let ratio = contrast(colors.border, background).max(contrast(colors.fill, background));
-                assert!(ratio >= 3.0, "{name}: {what} stands out at {ratio:.2}:1");
-            };
-            text(background, "the background");
+            let text = |on: Rgba, what: &str| check(&format!("text on {what}"), color(ColorRole::FOREGROUND), on, 75.0);
+            let focus = colors_of(&theme.look(VisualRole::FOCUS, VisualState::default()).unwrap().0).fill;
+            check("text", color(ColorRole::FOREGROUND), background, 90.0);
             text(color(ColorRole::SELECTION), "the selection");
-            let normal = VisualState::default();
+            check("dim text", color(ColorRole::FOREGROUND_DIM), background, 60.0);
+            for on in [background, color(ColorRole::SELECTION)] {
+                check("the focus", focus, on, 45.0);
+            }
             for role in [
                 VisualRole::BUTTON,
                 VisualRole::BUTTON_DELETE,
@@ -1124,17 +1153,29 @@ mod tests {
                 VisualRole::BUTTON_SEND,
                 VisualRole::BUTTON_DEFAULT,
                 VisualRole::BUTTON_TAB,
+                VisualRole::LIST_ROW,
+                VisualRole::BUTTON_FLAT_STEPPER,
             ] {
-                let colors = colors_of(&theme.look(role, normal).unwrap().0);
-                text(colors.fill, role.name());
-                stands_out(colors, role.name());
-                let focus = colors_of(&theme.look(VisualRole::FOCUS, normal).unwrap().0).fill;
-                let ratio = contrast(focus, colors.fill);
-                assert!(ratio >= 3.0, "{name}: focus on {} is {ratio:.2}:1", role.name());
+                for interaction in [Interaction::Normal, Interaction::Hover, Interaction::Press] {
+                    let state = VisualState {
+                        interaction,
+                        ..VisualState::default()
+                    };
+                    let look = theme.look(role, state).unwrap().0;
+                    let fill = colors_of(&look).fill;
+                    if fill.a == 0.0 {
+                        continue;
+                    }
+                    let what = format!("{} ({interaction:?})", role.name());
+                    let foreground = look.foreground.unwrap_or(color(ColorRole::FOREGROUND));
+                    check(&format!("text on {what}"), foreground, fill, 75.0);
+                    check(&format!("the focus on {what}"), focus, fill, 45.0);
+                }
             }
             let field = colors_of(theme.surface(SurfaceRole::FIELD).unwrap());
             text(field.fill, "a field");
-            stands_out(field, "a field");
+            check("the focus on a field", focus, field.fill, 45.0);
+            check("a field's frame", field.border, background, 15.0);
         }
     }
 

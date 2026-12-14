@@ -22,7 +22,8 @@ Depth is a convention for how the edges of controls are drawn. It suggests a sli
 | Flat | No relief. | The window, panels, popups, menus, tooltips, the title bar, the active tab, labels, headings, separators, disabled controls, list rows and menu items, and the bar of a progress bar. |
 | Inset | A dark top edge and a light bottom edge. | Text fields, spin boxes, the tracks of sliders and scrollbars, and a pressed control. |
 
-- **Light comes from straight above,** so only the top and bottom edges differ. On a dark background a shadow barely shows, so the dark theme shows depth mostly with highlights.
+- **Light comes from straight above,** so only the top and bottom edges differ.
+- **Raised is lighter than the background, and inset darker, in both themes,** so the dark theme isn't the light one inverted. In the light theme raised controls are almost white, as light as they can be, and show their relief mostly with the shadow below them; in the dark theme they show it with the highlight along their top and a rim darker than the background.
 - **A raised control casts its shadow; an inset one doesn't.** A raised control catches the light on its top face, so its highlight is inside its border along the top, and it casts its shadow outside its border along the bottom. A recess casts nothing on the surface around it, so both its shadow and its highlight are inside its border: the shadow along the top, on the inner wall its rim shades, and the highlight along the bottom, on the inner wall that faces the light. A pressed control keeps its border where it was, so it doesn't move, and it has no shadow below it.
 - **Depth is absolute.** A raised button looks the same on the window, on a panel or anywhere else. Levels don't add up when things are nested.
 - **No drop shadows.** Shadows are left to the system's compositor, which uses them to show which window is on top. Popups and menus are set apart from what they cover by their border.
@@ -36,21 +37,36 @@ Depth is a convention for how the edges of controls are drawn. It suggests a sli
 
 ## States
 
-- **Hover** lightens a control's fill.
+- **Hover** gives a control a step more contrast with the background: in the dark theme its fill and highlight are a step lighter, and in the light theme, where raised fills are already almost white, its border is a step stronger.
 - **Pressing** sinks a raised control to inset, with its border where it was.
 - **Disabled** controls are flat and faded to half their opacity, text fields included.
 - **Focus** is an inner ring in the accent color, 2 pixels wide, inside the control's border, rounded inside rounded controls and square inside square ones.
-- **Selection** is a fill in the selection color: a lighter blue than the accent in the light theme, and a darker one in the dark theme, so that text on it keeps its contrast.
+- **Selection** is a fill in the selection color, blue at step 5 (see [Color](#color)), lighter than the accent in the light theme and darker in the dark theme, so that text on it keeps its contrast.
 - **Drop targets** show the focus ring's shape in green, so that a target isn't mistaken for the focus.
-- **Flat items** (list rows, menu items, a spin box's steppers, the title bar's buttons) show hover with a fill: gray for things that act, and the selection color for the items of a menu, where hovering chooses.
+- **Flat items** (list rows, menu items, a spin box's steppers, the title bar's buttons) show hover with a fill: gray (step 4, and step 5 pressed) for things that act, and the selection color for the items of a menu, where hovering chooses. A splitter's grab strip is a step darker, so that it shows over a hovered row.
 
 ## Color
 
-- **Colors are written in Oklch,** as a hue and a lightness, at one chroma (0.08) for every hue, so colors of the same lightness look equally light, and the dark theme's colors are as far from gray as the light theme's.
-- **The light theme** has a background of gray 0.95 and text of gray 0.15. **The dark theme** mirrors it around a background of gray 0.25: each color is as far from the background in lightness as the light theme's, except the text, which would have to be lighter than white.
-- **A button's parts** (highlight, fill, border and shadow) are steps of lightness from one base color: darker steps in the light theme, lighter ones in the dark theme, whose border is the lightest part, so that controls stand out from the dark background.
-- **The command roles** are the button in a hue: `button.default` green, `button.delete` red, `button.warning` orange, `button.create` teal and `button.send` indigo. The accent, focus and selection are blue.
-- **Contrast:** text meets 4.5:1 against everything it is drawn on, selections included, and each control meets 3:1 through its border or its fill. Tests in `silica-theme` check both themes.
+- **Every color is a step of a gray scale, or a hue at a step.** The themes use [Radix Colors](https://www.radix-ui.com/colors)' gray scales (v3), light and dark, whose twelve steps each have a purpose, from backgrounds (1 and 2) through the backgrounds of controls (3 to 5) and borders (6 to 8) to solid colors (9 and 10) and text (11 and 12). A hue at a step has that gray's Oklch lightness, so it plays the same part; hues have one chroma (0.08), except near white or black, where sRGB can't show that much and they have as much as it can.
+- **Each role has the step whose purpose matches it, in both themes.** The backgrounds are step 2, as in base16's default scheme, and the steps either side of it are raised and inset, the other way round in each theme:
+
+| Step | Radix's purpose | Light theme | Dark theme |
+|---|---|---|---|
+| (white, black) | | Highlights | Shadows |
+| 1 | App background | Raised fills | Inset fills (fields, tracks, pressed controls); buttons' borders |
+| 2 | Subtle background | The window, panels, popups, the title bar and the active tab | The same |
+| 3 | Element background | Inset fills | The highlight inside an inset control |
+| 4 | Hovered element | Hovered list rows, steppers and title bar buttons | The same; raised fills |
+| 5 | Pressed or selected element | The selection and the progress bar, in blue; pressed steppers and title bar buttons; a hovered splitter | The same; hovered raised fills |
+| 6 | Subtle borders | Containers' lines and separators; the shadow inside an inset control; a pressed splitter | Containers' lines and separators; a pressed splitter; raised controls' highlights |
+| 7 | Borders of controls | Buttons' borders | Hovered raised controls' highlights |
+| 8 | Strong borders | Fields' frames, grip lines and the progress bar's border; buttons' shadows and hovered borders | Fields' frames, grip lines and the progress bar's border |
+| 10 | Solid color | The accent (the focus ring) in blue, and drop targets in green | |
+| 11 | Low-contrast text | Dim text | Dim text; the accent and drop targets |
+| 12 | High-contrast text | Text | Text |
+
+- **Contrast is checked with APCA** (DESIGN.md, Color and contrast), by tests in `silica-theme`. Where a role's step falls short, it takes the first step that meets it: the accent is step 10 in the light theme and 11 in the dark, since APCA rates light on dark lower than dark on light.
+- **The command roles** are the button in a hue, at the same steps, with their labels in the hue at step 12: `button.default` green, `button.delete` red, `button.warning` orange, `button.create` teal and `button.send` indigo. Near white sRGB can show little of a hue, so in the light theme the hue shows mostly in the border; in the dark theme it fills the button. The accent, focus and selection are blue.
 
 ## Metrics
 
@@ -80,5 +96,5 @@ The themes use **Inter**, bundled as static Regular and Semibold fonts. It was d
 ## Images
 
 - **One atlas, made for high-resolution screens,** at 2 atlas pixels to a logical pixel. At 100% the images are drawn at half size, which looks the same as art made for 100%; at 150% and 200% they stay sharp.
-- **The atlas tool** builds the atlas from a few SVG templates (a button, an inset button, a tab, a panel, a field, tracks, focus rings), each drawn once, and writes the colors of every look from the palette.
+- **The atlas tool** builds the atlas from a few SVG templates (a button, an inset button, a tab, a panel, a field, tracks, focus rings), each drawn once, and writes the colors of every look from the steps and hues.
 - **Icons** are drawn on a 16-unit canvas with 1.5-unit strokes and round ends, filling a square 16 pixels wide (`icon.size`), and named as in the freedesktop icon naming specification. They are templates, drawn in the text color, so they dim with the button they are on.

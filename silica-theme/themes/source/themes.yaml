@@ -40,11 +40,12 @@ atlas:
     focus_square: { svg: focus_square.svg, insets: 2 }
     focus_field: { svg: focus_field.svg, insets: [4, 3, 3, 3] }
 
-# Colors are written as a hue and an Oklch lightness from 0 (black) to 1 (white), such as `blue 0.47`. Oklch is
-# perceptually uniform, so colors of the same lightness look equally light in every hue, and no hue needs tuning.
+# The colors of each theme are steps of its gray scale, Radix Colors' (v3), and hues at the same steps: a hue at a step
+# has that gray's Oklch lightness, so it plays the same part. Each role has the step whose purpose in Radix Colors
+# matches it, in both themes, and text is checked with APCA (silica-theme/themes/DESIGN.md, Color).
 palette:
   # The chroma of every color but gray, whatever its lightness, so the dark theme's colors are as far from gray as the
-  # light theme's.
+  # light theme's. Near white or black, where sRGB can't show that much, colors have as much as it can.
   chroma: 0.08
   hues:
     teal: 185
@@ -56,34 +57,39 @@ palette:
     yellow: 96
     green: 142
 
-# How much lighter or darker than the base color each part of a button is, in lightness.
-offsets:
-  # In a light theme, the base color is the highlight, and the other parts are darker.
-  light: { highlight: 0, fill: -0.12, border: -0.42, shadow: -0.62 }
-  # Hovered: the fill is lighter (DESIGN.md, States).
-  light_hover: { highlight: 0, fill: -0.08, border: -0.42, shadow: -0.62 }
-  # Pressed: the shadow is inside, on the top inner wall, so it is lighter than the border, like a text field's.
-  light_inset: { highlight: 0, fill: -0.12, border: -0.42, shadow: -0.28 }
-  # In a dark theme, the base color is the shadow, and the other parts are lighter. The border is the lightest part,
-  # so that controls stand out from the dark background (3:1, WCAG 1.4.11). The fill and the border are as far from the
-  # dark background as the light theme's are from its own.
-  dark: { highlight: 0.3, fill: 0.12, border: 0.42, shadow: 0 }
-  dark_hover: { highlight: 0.3, fill: 0.16, border: 0.42, shadow: 0 }
-
 themes:
   light:
     output: ../light/config.yaml
+    # Radix Colors' gray scale, light: 1 and 2 are backgrounds, 3 to 5 the backgrounds of controls (normal, hovered,
+    # pressed or selected), 6 to 8 borders (of what isn't interactive, of controls, and stronger ones), 9 and 10 solid
+    # colors, 11 dim text and 12 text.
+    steps: ["#fcfcfc", "#f9f9f9", "#f0f0f0", "#e8e8e8", "#e0e0e0", "#d9d9d9",
+      "#cecece", "#bbbbbb", "#8d8d8d", "#838383", "#646464", "#202020"]
+    # The steps of the parts of controls, in the hue of each look. Raised is lighter than the background (step 2), and
+    # sunken darker. A button's border is decoration: what sets it apart from the background is its fill, its shadow,
+    # and the border together.
+    parts:
+      # Lighter than the background, with a white highlight, and a shadow below a step darker than the border.
+      raised: { highlight: gray 1.0, fill: 1, border: 7, shadow: 8 }
+      # Hovered: the fill can't get lighter, so the border is a step stronger (Radix Colors' hovered border).
+      raised_hover: { highlight: gray 1.0, fill: 1, border: 8, shadow: 8 }
+      # Pressed in, and fields: the fill a step darker than the background, with the shadow inside at the top and the
+      # highlight inside at the bottom.
+      sunken: { highlight: gray 1.0, fill: 3, border: 7, shadow: 6 }
     config:
       variant: light
       font_files: [Inter-Regular.ttf, Inter-SemiBold.ttf]
       texture: atlas.png
       colors:
-        background: gray 0.95
-        foreground: gray 0.15
-        foreground.dim: gray 0.52
-        accent: blue 0.54
-        selection: blue 0.84
-        separator: gray 0.58
+        background: gray step 2
+        foreground: gray step 12
+        foreground.dim: gray step 11
+        # Blue at the first step that stands out at APCA's Lc 45 on everything the focus ring surrounds, selections
+        # included.
+        accent: blue step 10
+        # Radix Colors' selected background.
+        selection: blue step 5
+        separator: gray step 6
       # Sizes in logical pixels, multiples of the 4-pixel grid. A text field is 28 tall: its inset frame's border (2
       # at the top and bottom, 1 at the sides), its padding, and a 20-pixel line of body text.
       metrics: &metrics
@@ -124,167 +130,225 @@ themes:
         font.heading: { size: 16, line_height: 24, weight: 600 }
         font.title: { size: 20, line_height: 28, weight: 600 }
       # Containers: drawn behind their content, with their border in layout. Panels, popups and the window's frame are
-      # flat, framed by a line in the separator color; fields are inset, with their shadow and highlight inside the
-      # border.
+      # flat, in the background color, framed by a line in the separator color; fields are sunken, with their shadow
+      # and highlight inside a border that is a step stronger than a button's, since a field has nothing else to set it
+      # apart.
       surfaces:
         panel: &light_panel
           image: flat_box
-          colors: { fill: gray 0.95, border: gray 0.58 }
+          colors: { fill: gray step 2, border: gray step 6 }
         popup: *light_panel
         popup.tooltip: *light_panel
         # The frame of a window that silica decorates: a panel around the title bar and the content.
         window: *light_panel
         titlebar:
           image: titlebar
-          colors: { fill: gray 0.95, border: gray 0.58 }
+          colors: { fill: gray step 2, border: gray step 6 }
         field:
           image: panel_inset
-          colors: { fill: gray 0.9, border: gray 0.58, highlight: gray 1.0, shadow: gray 0.72 }
+          colors: { hue: gray, parts: sunken, border: gray step 8 }
       # How the looks of states that a visual doesn't define are derived from its normal (or toggled) look. Disabled
       # looks are flat and faded.
-      states:
+      states: &states
         hover: { multiply: 1.1 }
         press: { multiply: 0.9 }
         disabled: { opacity: 0.5, flat: true }
       visuals:
         # Buttons have inner images, so that they can be joined, as a split button's parts are.
         button:
-          normal: { image: button, inner: button_inner, colors: { base: gray 1.0, offsets: light } }
-          hover: { image: button, inner: button_inner, colors: { base: gray 1.0, offsets: light_hover } }
-          press: { image: button_inset, inner: button_inner_inset, colors: { base: gray 1.0, offsets: light_inset } }
-        # The default button, which Enter triggers: a dialog's affirmative action.
+          normal: { image: button, inner: button_inner, colors: { hue: gray, parts: raised } }
+          hover: { image: button, inner: button_inner, colors: { hue: gray, parts: raised_hover } }
+          press: { image: button_inset, inner: button_inner_inset, colors: { hue: gray, parts: sunken } }
+        # The default button, which Enter triggers (a dialog's affirmative action), and the command roles:
+        # destructive, risky, making something new, and sending something out of the app. Each is the button in its
+        # hue, at the same steps, with its label in the hue at the text's step. Where sRGB can't show the hue, near
+        # white, its fill is almost white.
         button.default:
-          normal: { image: button, inner: button_inner, colors: { base: green 1.0, offsets: light } }
-          hover: { image: button, inner: button_inner, colors: { base: green 1.0, offsets: light_hover } }
-          press: { image: button_inset, inner: button_inner_inset, colors: { base: green 1.0, offsets: light_inset } }
-        # The command roles: destructive, risky, making something new, and sending something out of the app.
+          normal:
+            image: button
+            inner: button_inner
+            colors: { hue: green, parts: raised }
+            foreground: green step 12
+          hover:
+            image: button
+            inner: button_inner
+            colors: { hue: green, parts: raised_hover }
+            foreground: green step 12
+          press:
+            image: button_inset
+            inner: button_inner_inset
+            colors: { hue: green, parts: sunken }
+            foreground: green step 12
         button.delete:
-          normal: { image: button, inner: button_inner, colors: { base: red 1.0, offsets: light } }
-          hover: { image: button, inner: button_inner, colors: { base: red 1.0, offsets: light_hover } }
-          press: { image: button_inset, inner: button_inner_inset, colors: { base: red 1.0, offsets: light_inset } }
+          normal:
+            image: button
+            inner: button_inner
+            colors: { hue: red, parts: raised }
+            foreground: red step 12
+          hover:
+            image: button
+            inner: button_inner
+            colors: { hue: red, parts: raised_hover }
+            foreground: red step 12
+          press:
+            image: button_inset
+            inner: button_inner_inset
+            colors: { hue: red, parts: sunken }
+            foreground: red step 12
         button.warning:
-          normal: { image: button, inner: button_inner, colors: { base: orange 1.0, offsets: light } }
-          hover: { image: button, inner: button_inner, colors: { base: orange 1.0, offsets: light_hover } }
-          press: { image: button_inset, inner: button_inner_inset, colors: { base: orange 1.0, offsets: light_inset } }
+          normal:
+            image: button
+            inner: button_inner
+            colors: { hue: orange, parts: raised }
+            foreground: orange step 12
+          hover:
+            image: button
+            inner: button_inner
+            colors: { hue: orange, parts: raised_hover }
+            foreground: orange step 12
+          press:
+            image: button_inset
+            inner: button_inner_inset
+            colors: { hue: orange, parts: sunken }
+            foreground: orange step 12
         button.create:
-          normal: { image: button, inner: button_inner, colors: { base: teal 1.0, offsets: light } }
-          hover: { image: button, inner: button_inner, colors: { base: teal 1.0, offsets: light_hover } }
-          press: { image: button_inset, inner: button_inner_inset, colors: { base: teal 1.0, offsets: light_inset } }
+          normal:
+            image: button
+            inner: button_inner
+            colors: { hue: teal, parts: raised }
+            foreground: teal step 12
+          hover:
+            image: button
+            inner: button_inner
+            colors: { hue: teal, parts: raised_hover }
+            foreground: teal step 12
+          press:
+            image: button_inset
+            inner: button_inner_inset
+            colors: { hue: teal, parts: sunken }
+            foreground: teal step 12
         button.send:
-          normal: { image: button, inner: button_inner, colors: { base: indigo 1.0, offsets: light } }
-          hover: { image: button, inner: button_inner, colors: { base: indigo 1.0, offsets: light_hover } }
-          press: { image: button_inset, inner: button_inner_inset, colors: { base: indigo 1.0, offsets: light_inset } }
+          normal:
+            image: button
+            inner: button_inner
+            colors: { hue: indigo, parts: raised }
+            foreground: indigo step 12
+          hover:
+            image: button
+            inner: button_inner
+            colors: { hue: indigo, parts: raised_hover }
+            foreground: indigo step 12
+          press:
+            image: button_inset
+            inner: button_inner_inset
+            colors: { hue: indigo, parts: sunken }
+            foreground: indigo step 12
         # Menu items: the selection color when hovered, since hovering chooses.
         button.flat:
           normal: { color: "#00000000" }
-          hover: { color: blue 0.84 }
-          press: { color: blue 0.84 }
-        # A spin box's steppers: gray when hovered, as the title bar's buttons, since they act rather than choose.
-        button.flat.stepper:
+          hover: { color: blue step 5 }
+          press: { color: blue step 5 }
+        # A spin box's steppers and the minimize, maximize and close buttons on a title bar: flat, and gray rather than
+        # the selection color when hovered, since they act rather than choose: Radix Colors' hovered and pressed
+        # backgrounds.
+        button.flat.stepper: &light_flat_button
           normal: { color: "#00000000" }
-          hover: { color: gray 0.88 }
-          press: { color: gray 0.8 }
-        # The minimize, maximize and close buttons on a title bar: flat, and gray rather than the selection color when
-        # hovered, since they aren't a choice in a menu.
-        button.titlebar:
-          normal: { color: "#00000000" }
-          hover: { color: gray 0.88 }
-          press: { color: gray 0.8 }
+          hover: { color: gray step 4 }
+          press: { color: gray step 5 }
+        button.titlebar: *light_flat_button
         button.tab:
           normal:
             image: tab
-            colors: { base: gray 1.0, offsets: light }
+            colors: { hue: gray, parts: raised }
           hover:
             image: tab
-            colors: { base: gray 1.0, offsets: light_hover }
+            colors: { hue: gray, parts: raised_hover }
           press:
             image: tab_inset
-            colors: { base: gray 1.0, offsets: light_inset }
+            colors: { hue: gray, parts: sunken }
           # The active tab: flat, in the panel's colors, and with no hover or press look.
           toggled: &light_active_tab
             image: tab_active
-            colors: { fill: gray 0.95, border: gray 0.58 }
+            colors: { fill: gray step 2, border: gray step 6 }
           toggled_hover: *light_active_tab
           toggled_press: *light_active_tab
         # Segments of a segmented control: the button, with the square inner image where they join. The selected
-        # segment has the selection color.
+        # segment is the button in blue, with the selection color.
         button.segment:
-          normal: { image: button, inner: button_inner, colors: { base: gray 1.0, offsets: light } }
-          hover: { image: button, inner: button_inner, colors: { base: gray 1.0, offsets: light_hover } }
-          press:
-            image: button_inset
-            inner: button_inner_inset
-            colors: { base: gray 1.0, offsets: light_inset }
-          toggled: { image: button, inner: button_inner, colors: { fill: blue 0.84, border: gray 0.58, highlight: gray 1.0, shadow: gray 0.38 } }
+          normal: { image: button, inner: button_inner, colors: { hue: gray, parts: raised } }
+          hover: { image: button, inner: button_inner, colors: { hue: gray, parts: raised_hover } }
+          press: { image: button_inset, inner: button_inner_inset, colors: { hue: gray, parts: sunken } }
+          toggled: { image: button, inner: button_inner, colors: { hue: blue, parts: raised, fill: blue step 5 } }
           toggled_press:
             image: button_inset
             inner: button_inner_inset
-            colors: { fill: blue 0.84, border: gray 0.58, highlight: gray 1.0, shadow: gray 0.72 }
-        # Tracks are recessed, so they have a field's fill: 0.05 darker than the background, in both themes.
+            colors: { hue: blue, parts: sunken, fill: blue step 5 }
+        # Tracks are sunken, with a field's fill.
         track:
           normal:
             image: track
-            colors: { fill: gray 0.9 }
+            colors: { fill: gray step 3 }
         # A scrollbar's track: the slider's, with square corners.
         track.scrollbar:
           normal:
             image: track_square
-            colors: { fill: gray 0.9 }
-        # The bar of a progress bar, over the track: flat and outlined, in blue.
+            colors: { fill: gray step 3 }
+        # The bar of a progress bar, over the track: flat, a blue background (step 5) outlined with a strong border.
         progress:
           normal:
             image: progress
-            colors: { fill: blue 0.88, border: blue 0.58 }
-        # Where a splitter's divider can be grabbed, behind its line: nothing until hovered, then a flat strip, a little
-        # darker than a hovered list row, so that it shows over one.
+            colors: { fill: blue step 5, border: blue step 8 }
+        # Where a splitter's divider can be grabbed, behind its line: nothing until hovered, then a flat strip, a step
+        # past a hovered list row, so that it shows over one.
         splitter:
           normal: { color: "#00000000" }
-          hover: { color: gray 0.85 }
-          press: { color: gray 0.8 }
+          hover: { color: gray step 5 }
+          press: { color: gray step 6 }
         # A row (or cell) of a list view: flat, since the list makes clear it can be clicked. Selected, it has the
         # selection color.
         list.row:
           normal: { color: "#00000000" }
-          hover: { color: gray 0.9 }
-          toggled: { color: blue 0.84 }
+          hover: { color: gray step 4 }
+          toggled: { color: blue step 5 }
+        # The focus ring, in the accent color.
         focus:
           normal:
             image: focus
-            colors: { fill: blue 0.54 }
+            colors: { fill: blue step 10 }
         # Around something square with no border of its own, such as a list's current row: the ring is at its edge.
         focus.square:
           normal:
             image: focus_square
-            colors: { fill: blue 0.54 }
+            colors: { fill: blue step 10 }
         # Around a text field, inside its frame.
         focus.square.field:
           normal:
             image: focus_field
-            colors: { fill: blue 0.54 }
-        # Around what something dragged would be dropped on: the focus indicator's shapes, in green, so that it isn't
-        # mistaken for the focus.
+            colors: { fill: blue step 10 }
+        # Around what something dragged would be dropped on: the focus indicator's shapes, in green at the accent's
+        # step, so that it isn't mistaken for the focus.
         drop:
           normal:
             image: focus
-            colors: { fill: green 0.54 }
+            colors: { fill: green step 10 }
         drop.square:
           normal:
             image: focus_square
-            colors: { fill: green 0.54 }
+            colors: { fill: green step 10 }
         drop.square.field:
           normal:
             image: focus_field
-            colors: { fill: green 0.54 }
+            colors: { fill: green step 10 }
         # Icons have no colors, so they are drawn in the foreground color.
         checkmark:
           normal: { image: checkmark }
         arrow.down:
           normal: { image: dropdown_arrow }
-        # Grip lines on a slider's handle, in the button border's color.
+        # Grip lines on a slider's handle: a strong border, since they are all that shows the handle can be dragged.
         grip:
-          normal: { image: grip, colors: { base: gray 1.0, offsets: light } }
+          normal: { image: grip, colors: { border: gray step 8 } }
         grip.column:
-          normal: { image: grip_column, colors: { base: gray 1.0, offsets: light } }
+          normal: { image: grip_column, colors: { border: gray step 8 } }
         arrow.up.small:
           normal: { image: arrow_small_up }
         arrow.down.small:
@@ -317,176 +381,221 @@ themes:
 
   dark:
     output: ../dark/config.yaml
+    # Radix Colors' gray scale, dark, whose steps have the same purposes as the light scale's.
+    steps: ["#111111", "#191919", "#222222", "#2a2a2a", "#313131", "#3a3a3a",
+      "#484848", "#606060", "#6e6e6e", "#7b7b7b", "#b4b4b4", "#eeeeee"]
+    # As in the light theme, raised is lighter than the background (step 2) and sunken darker, so a dark button isn't
+    # a light one inverted: its highlight is lighter than its fill, and its border and shadow are darker.
+    parts:
+      # Two steps lighter than the background, since dark steps are closer together, with a highlight two steps lighter
+      # again, a border darker than the background, and a black shadow below.
+      raised: { highlight: 6, fill: 4, border: 1, shadow: gray 0.0 }
+      # Hovered: the fill and the highlight a step lighter.
+      raised_hover: { highlight: 7, fill: 5, border: 1, shadow: gray 0.0 }
+      # Pressed in, and fields: the fill a step darker than the background, with the shadow inside at the top and the
+      # highlight inside at the bottom.
+      sunken: { highlight: 3, fill: 1, border: 1, shadow: gray 0.0 }
     config:
       variant: dark
       font_files: [Inter-Regular.ttf, Inter-SemiBold.ttf]
       texture: atlas.png
-      # Each color is as far from the background as the light theme's (in lightness), but the foreground, which can't
-      # be: it would be lighter than white.
+      # The same steps as the light theme's, but the accent: APCA rates light on dark lower than dark on light, so the
+      # first step that stands out at Lc 45 is 11.
       colors:
-        background: gray 0.25
-        foreground: gray 0.95
-        foreground.dim: gray 0.68
-        accent: blue 0.66
-        selection: blue 0.36
-        separator: gray 0.62
+        background: gray step 2
+        foreground: gray step 12
+        foreground.dim: gray step 11
+        accent: blue step 11
+        selection: blue step 5
+        separator: gray step 6
       metrics: *metrics
       fonts: *fonts
-      # Containers: drawn behind their content, with their border in layout. Panels, popups and the window's frame are
-      # flat, framed by a line in the separator color; fields are inset, with their shadow and highlight inside the
-      # border.
       surfaces:
         panel: &dark_panel
           image: flat_box
-          colors: { fill: gray 0.25, border: gray 0.62 }
+          colors: { fill: gray step 2, border: gray step 6 }
         popup: *dark_panel
         popup.tooltip: *dark_panel
         window: *dark_panel
         titlebar:
           image: titlebar
-          colors: { fill: gray 0.25, border: gray 0.62 }
+          colors: { fill: gray step 2, border: gray step 6 }
         field:
           image: panel_inset
-          colors: { fill: gray 0.2, border: gray 0.62, highlight: gray 0.45, shadow: gray 0.12 }
-      # How the looks of states that a visual doesn't define are derived from its normal (or toggled) look. Disabled
-      # looks are flat and faded.
-      states:
-        hover: { multiply: 1.1 }
-        press: { multiply: 0.9 }
-        disabled: { opacity: 0.5, flat: true }
+          colors: { hue: gray, parts: sunken, border: gray step 8 }
+      states: *states
       visuals:
-        # Buttons have inner images, so that they can be joined, as a split button's parts are.
         button:
-          normal: { image: button, inner: button_inner, colors: { base: gray 0.2, offsets: dark } }
-          hover: { image: button, inner: button_inner, colors: { base: gray 0.2, offsets: dark_hover } }
-          press: { image: button_inset, inner: button_inner_inset, colors: { base: gray 0.2, offsets: dark } }
-        # The default button, which Enter triggers: a dialog's affirmative action.
+          normal: { image: button, inner: button_inner, colors: { hue: gray, parts: raised } }
+          hover: { image: button, inner: button_inner, colors: { hue: gray, parts: raised_hover } }
+          press: { image: button_inset, inner: button_inner_inset, colors: { hue: gray, parts: sunken } }
+        # The default button and the command roles: the button in a hue, with its label in the hue at the text's step.
         button.default:
-          normal: { image: button, inner: button_inner, colors: { base: green 0.2, offsets: dark } }
-          hover: { image: button, inner: button_inner, colors: { base: green 0.2, offsets: dark_hover } }
-          press: { image: button_inset, inner: button_inner_inset, colors: { base: green 0.2, offsets: dark } }
-        # The command roles: destructive, risky, making something new, and sending something out of the app.
+          normal:
+            image: button
+            inner: button_inner
+            colors: { hue: green, parts: raised }
+            foreground: green step 12
+          hover:
+            image: button
+            inner: button_inner
+            colors: { hue: green, parts: raised_hover }
+            foreground: green step 12
+          press:
+            image: button_inset
+            inner: button_inner_inset
+            colors: { hue: green, parts: sunken }
+            foreground: green step 12
         button.delete:
-          normal: { image: button, inner: button_inner, colors: { base: red 0.2, offsets: dark } }
-          hover: { image: button, inner: button_inner, colors: { base: red 0.2, offsets: dark_hover } }
-          press: { image: button_inset, inner: button_inner_inset, colors: { base: red 0.2, offsets: dark } }
+          normal:
+            image: button
+            inner: button_inner
+            colors: { hue: red, parts: raised }
+            foreground: red step 12
+          hover:
+            image: button
+            inner: button_inner
+            colors: { hue: red, parts: raised_hover }
+            foreground: red step 12
+          press:
+            image: button_inset
+            inner: button_inner_inset
+            colors: { hue: red, parts: sunken }
+            foreground: red step 12
         button.warning:
-          normal: { image: button, inner: button_inner, colors: { base: orange 0.2, offsets: dark } }
-          hover: { image: button, inner: button_inner, colors: { base: orange 0.2, offsets: dark_hover } }
-          press: { image: button_inset, inner: button_inner_inset, colors: { base: orange 0.2, offsets: dark } }
+          normal:
+            image: button
+            inner: button_inner
+            colors: { hue: orange, parts: raised }
+            foreground: orange step 12
+          hover:
+            image: button
+            inner: button_inner
+            colors: { hue: orange, parts: raised_hover }
+            foreground: orange step 12
+          press:
+            image: button_inset
+            inner: button_inner_inset
+            colors: { hue: orange, parts: sunken }
+            foreground: orange step 12
         button.create:
-          normal: { image: button, inner: button_inner, colors: { base: teal 0.2, offsets: dark } }
-          hover: { image: button, inner: button_inner, colors: { base: teal 0.2, offsets: dark_hover } }
-          press: { image: button_inset, inner: button_inner_inset, colors: { base: teal 0.2, offsets: dark } }
+          normal:
+            image: button
+            inner: button_inner
+            colors: { hue: teal, parts: raised }
+            foreground: teal step 12
+          hover:
+            image: button
+            inner: button_inner
+            colors: { hue: teal, parts: raised_hover }
+            foreground: teal step 12
+          press:
+            image: button_inset
+            inner: button_inner_inset
+            colors: { hue: teal, parts: sunken }
+            foreground: teal step 12
         button.send:
-          normal: { image: button, inner: button_inner, colors: { base: indigo 0.2, offsets: dark } }
-          hover: { image: button, inner: button_inner, colors: { base: indigo 0.2, offsets: dark_hover } }
-          press: { image: button_inset, inner: button_inner_inset, colors: { base: indigo 0.2, offsets: dark } }
+          normal:
+            image: button
+            inner: button_inner
+            colors: { hue: indigo, parts: raised }
+            foreground: indigo step 12
+          hover:
+            image: button
+            inner: button_inner
+            colors: { hue: indigo, parts: raised_hover }
+            foreground: indigo step 12
+          press:
+            image: button_inset
+            inner: button_inner_inset
+            colors: { hue: indigo, parts: sunken }
+            foreground: indigo step 12
         button.flat:
           normal: { color: "#00000000" }
-          hover: { color: blue 0.36 }
-          press: { color: blue 0.36 }
-        button.flat.stepper:
+          hover: { color: blue step 5 }
+          press: { color: blue step 5 }
+        button.flat.stepper: &dark_flat_button
           normal: { color: "#00000000" }
-          hover: { color: gray 0.32 }
-          press: { color: gray 0.4 }
-        button.titlebar:
-          normal: { color: "#00000000" }
-          hover: { color: gray 0.32 }
-          press: { color: gray 0.4 }
+          hover: { color: gray step 4 }
+          press: { color: gray step 5 }
+        button.titlebar: *dark_flat_button
         button.tab:
           normal:
             image: tab
-            colors: { base: gray 0.2, offsets: dark }
+            colors: { hue: gray, parts: raised }
           hover:
             image: tab
-            colors: { base: gray 0.2, offsets: dark_hover }
+            colors: { hue: gray, parts: raised_hover }
           press:
             image: tab_inset
-            colors: { base: gray 0.2, offsets: dark }
+            colors: { hue: gray, parts: sunken }
           # The active tab: flat, in the panel's colors, and with no hover or press look.
           toggled: &dark_active_tab
             image: tab_active
-            colors: { fill: gray 0.25, border: gray 0.62 }
+            colors: { fill: gray step 2, border: gray step 6 }
           toggled_hover: *dark_active_tab
           toggled_press: *dark_active_tab
-        # Segments of a segmented control: the button, with the square inner image where they join. The selected
-        # segment has the selection color.
         button.segment:
-          normal: { image: button, inner: button_inner, colors: { base: gray 0.2, offsets: dark } }
-          hover: { image: button, inner: button_inner, colors: { base: gray 0.2, offsets: dark_hover } }
-          press:
-            image: button_inset
-            inner: button_inner_inset
-            colors: { base: gray 0.2, offsets: dark }
-          toggled: { image: button, inner: button_inner, colors: { fill: blue 0.36, border: gray 0.62, highlight: blue 0.5, shadow: gray 0.2 } }
+          normal: { image: button, inner: button_inner, colors: { hue: gray, parts: raised } }
+          hover: { image: button, inner: button_inner, colors: { hue: gray, parts: raised_hover } }
+          press: { image: button_inset, inner: button_inner_inset, colors: { hue: gray, parts: sunken } }
+          toggled: { image: button, inner: button_inner, colors: { hue: blue, parts: raised, fill: blue step 5 } }
           toggled_press:
             image: button_inset
             inner: button_inner_inset
-            colors: { fill: blue 0.36, border: gray 0.62, highlight: blue 0.5, shadow: gray 0.2 }
+            colors: { hue: blue, parts: sunken, fill: blue step 5 }
         track:
           normal:
             image: track
-            colors: { fill: gray 0.2 }
+            colors: { fill: gray step 1 }
         track.scrollbar:
           normal:
             image: track_square
-            colors: { fill: gray 0.2 }
-        # The bar of a progress bar, over the track: flat and outlined, in blue.
+            colors: { fill: gray step 1 }
         progress:
           normal:
             image: progress
-            colors: { fill: blue 0.32, border: blue 0.62 }
-        # Where a splitter's divider can be grabbed, behind its line: nothing until hovered, then a flat strip, a little
-        # lighter than a hovered list row, so that it shows over one.
+            colors: { fill: blue step 5, border: blue step 8 }
         splitter:
           normal: { color: "#00000000" }
-          hover: { color: gray 0.35 }
-          press: { color: gray 0.4 }
-        # A row (or cell) of a list view: flat, since the list makes clear it can be clicked. Selected, it has the
-        # selection color.
+          hover: { color: gray step 5 }
+          press: { color: gray step 6 }
         list.row:
           normal: { color: "#00000000" }
-          hover: { color: gray 0.3 }
-          toggled: { color: blue 0.36 }
+          hover: { color: gray step 4 }
+          toggled: { color: blue step 5 }
         focus:
           normal:
             image: focus
-            colors: { fill: blue 0.66 }
-        # Around something square with no border of its own, such as a list's current row: the ring is at its edge.
+            colors: { fill: blue step 11 }
         focus.square:
           normal:
             image: focus_square
-            colors: { fill: blue 0.66 }
-        # Around a text field, inside its frame.
+            colors: { fill: blue step 11 }
         focus.square.field:
           normal:
             image: focus_field
-            colors: { fill: blue 0.66 }
-        # Around what something dragged would be dropped on: the focus indicator's shapes, in green, so that it isn't
-        # mistaken for the focus.
+            colors: { fill: blue step 11 }
         drop:
           normal:
             image: focus
-            colors: { fill: green 0.66 }
+            colors: { fill: green step 11 }
         drop.square:
           normal:
             image: focus_square
-            colors: { fill: green 0.66 }
+            colors: { fill: green step 11 }
         drop.square.field:
           normal:
             image: focus_field
-            colors: { fill: green 0.66 }
-        # Icons have no colors, so they are drawn in the foreground color.
+            colors: { fill: green step 11 }
         checkmark:
           normal: { image: checkmark }
         arrow.down:
           normal: { image: dropdown_arrow }
-        # Grip lines on a slider's handle, in the button border's color.
         grip:
-          normal: { image: grip, colors: { base: gray 0.2, offsets: dark } }
+          normal: { image: grip, colors: { border: gray step 8 } }
         grip.column:
-          normal: { image: grip_column, colors: { base: gray 0.2, offsets: dark } }
+          normal: { image: grip_column, colors: { border: gray step 8 } }
         arrow.up.small:
           normal: { image: arrow_small_up }
         arrow.down.small:

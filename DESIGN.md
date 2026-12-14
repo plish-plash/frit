@@ -156,8 +156,10 @@ Borders carry meaning, so they come only from **surfaces** and **lines** (separa
 ### Color and contrast
 - **Buttons are gray; color shows what a few of them do.** Color belongs to commands, not buttons: a command's role (`button.delete`, `button.warning`, `button.create`, `button.send`, or an app's own) tints the buttons built from it, so the few actions worth telling apart at a glance stand out, and a plain push button can't be colored for decoration. Menu items look the same whatever their command's role. The **default button** (the one Enter triggers), a dialog's affirmative action, is drawn as `button.default` whatever its role, but it isn't a role: it is a property of the window, so there is one, and a dialog makes its confirming button the default while it is shown. A delete button is never the default (principle 9), and silica refuses to make one the default.
 - **The accent color is for focus, and the selection color for selection.** Check marks use the text color, not the accent.
-- Text meets WCAG's 4.5:1 contrast against its background, including on a selection.
-- **Each control as a whole stands out:** its border or its background meets 3:1 against what is around it (WCAG 1.4.11), though not necessarily both. Depth alone, in particular, doesn't have to.
+- **Contrast is measured with APCA** (the Accessible Perceptual Contrast Algorithm) as a lightness contrast, Lc. Unlike WCAG 2's ratio, it accounts for how light the colors are and for which one is darker, so a dark theme is held to the same readability as a light one.
+- **Text is readable on everything it is drawn on:** Lc 90 on the background, APCA's preferred level for body text, and Lc 75, its minimum, on controls, fields and selections. Dim text meets Lc 60 on the background.
+- **The focus indicator stands out** at Lc 45 against everything it surrounds, selections included.
+- **Controls stand out by their fill, their relief and their border together,** so a control's border can be decoration. A field, which has only its frame to show where it is, has a frame of at least Lc 15 against the background, APCA's least for anything that must be seen.
 
 ### Metrics
 - Every metric (padding, gaps, control sizes, line heights) is a multiple of a theme's **base grid unit**, so spacing stays consistent. Sizes in layout styles are in grid units, so app layouts keep to the grid too.
