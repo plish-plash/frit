@@ -174,8 +174,8 @@ enum ButtonEvent<K> {
 /// |---|---|---|
 /// | [`Button::builder`] | a push button | `build(gui, on_clicked)` |
 /// | [`Button::checkbox_builder`] | a check box | `build(gui, on_toggled)` |
-/// | [`Button::content_builder`] | a push button whose content is its children | `build(gui, on_clicked)` |
-/// | [`Button::icon_builder`] | an icon-only push button | `build(gui, on_clicked)` |
+/// | [`Button::content_builder`] | a button whose content is its children | `build(gui, on_clicked)` |
+/// | [`Button::icon_builder`] | an icon-only button | `build(gui, on_clicked)` |
 /// | [`Button::command_builder`] | a push button that runs a [`Command`] | `build(gui)` |
 ///
 /// Something that is on or off is a check box. For one of several choices, or for several related on/off settings
@@ -238,6 +238,8 @@ pub struct ButtonBuilder<K> {
     icon_only: bool,
     /// An icon before the label, or the whole content of an icon-only button. Created by `build`.
     icon: Option<IconRole>,
+    /// A content button's children, put in a padded row inside it by `build`.
+    content: Vec<NodeId>,
     button_kind: PhantomData<K>,
 }
 
@@ -245,7 +247,9 @@ pub struct ButtonBuilder<K> {
 pub struct PushButton;
 /// A [`ButtonBuilder`] for a check box: a square box that shows a check mark when on, with its label after it.
 pub struct CheckBox;
-/// A [`ButtonBuilder`] for a button whose content is its children, such as an icon, instead of a label.
+/// A [`ButtonBuilder`] for a button whose content is its children, such as an icon, instead of a label, or for an
+/// icon-only button. Its handle is a `Button<ContentButton>`, which can be [selected](WidgetId::set_selected) when the
+/// button stands for an object.
 pub struct ContentButton;
 /// A [`ButtonBuilder`] for a push button that runs a [`Command`], showing its name and icon.
 pub struct CommandButton;
@@ -286,6 +290,7 @@ impl<K> ButtonBuilder<K> {
             icon_only: false,
             joined: Sides::NONE,
             icon: None,
+            content: Vec::new(),
             button_kind: PhantomData,
         }
     }
@@ -305,9 +310,8 @@ impl<K> ButtonBuilder<K> {
             node = node.name(name);
         }
         let widget = node.build_widget(gui, button);
-        if let Some(role) = self.icon {
-            let icon = Icon::builder(role).build(gui);
-            gui.add_child(widget, icon);
+        let icon = self.icon.map(|role| Icon::builder(role).build(gui));
+        if icon.is_some() {
             // The icon, and the label after it, are centered together.
             gui.modify_style(widget, |style| style.main_align = Align::Center);
         }
@@ -323,15 +327,20 @@ impl<K> ButtonBuilder<K> {
             gui.add_child(widget, label);
         } else if let Some(text) = self.label {
             let label = Button::create_label(gui, &text);
-            if self.icon.is_some() {
+            if let Some(icon) = icon {
                 // Measured with the icon rather than after it, so it is squeezed to make room for it.
                 gui.modify_style(label, |style| {
                     style.grow = false;
                     style.shrink = Shrink::Squeeze;
                 });
-                pad_around_children(gui, widget.into(), &[label.into()]);
+                gui.set_metric_style(label, MetricStyle::new());
+                let row = content_row(gui, vec![icon.into(), label.into()], false);
+                gui.add_child(widget, row);
+            } else {
+                gui.add_child(widget, label);
             }
-            gui.add_child(widget, label);
+        } else if let Some(icon) = icon {
+            gui.add_child(widget, icon);
         }
         widget
     }
@@ -341,7 +350,9 @@ impl<K> ButtonBuilder<K> {
         F: Fn(EventContext<Button<W>>) + 'static,
     {
         let event = ButtonEvent::Normal(EventFn::new(move |context, ()| on_clicked(context)));
-        self.finish(gui, Button::new(event, false))
+        // Only a content button starts on: selected.
+        let selected = self.toggled;
+        self.finish(gui, Button::new(event, selected))
     }
     /// Creates a button of kind `W` that turns on or off each time it is activated, and calls `on_toggled`.
     fn build_toggled<W: 'static, F>(self, gui: &mut Gui, on_toggled: F) -> WidgetId<Button<W>>
@@ -367,8 +378,17 @@ impl<K> Builder for ButtonBuilder<K> {
         &mut self.node
     }
 }
-/// The children are the button's content, such as an icon.
-impl ContainerBuilder for ButtonBuilder<ContentButton> {}
+/// The children are the button's content, such as a picture and a label, in a padded row inside it.
+impl ContainerBuilder for ButtonBuilder<ContentButton> {
+    fn child(mut self, child: impl Into<NodeId>) -> Self {
+        self.content.push(child.into());
+        self
+    }
+    fn children(mut self, iter: impl IntoIterator<Item = NodeId>) -> Self {
+        self.content.extend(iter);
+        self
+    }
+}
 
 impl ButtonBuilder<PushButton> {
     /// Draws the button in `role`'s color: only for a dialog's destructive action, since a push button is otherwise
@@ -478,28 +498,37 @@ impl ButtonBuilder<CommandButton> {
         });
         // The icon, the name at the start and the shortcut at the end, all in the item's foreground.
         let icon_size = MetricStyle::square(MetricRole::ICON_SIZE);
+        let mut children: Vec<NodeId> = Vec::new();
         if let Some(role) = icon {
-            let icon = Icon::builder(role).metric_style(icon_size).build(gui);
-            gui.add_child(item, icon);
+            children.push(Icon::builder(role).metric_style(icon_size).build(gui).into());
         } else if reserve_icon {
-            let space = NodeBuilder::new().metric_style(icon_size).build(gui);
-            gui.add_child(item, space);
+            children.push(NodeBuilder::new().metric_style(icon_size).build(gui));
         }
         let label = Button::label_builder(&name).build(gui);
         hide_from_accessibility(gui, label);
-        gui.add_child(item, label);
-        let mut labels = vec![label.into()];
+        let mut labels = vec![label];
         if let Some(shortcut) = shortcut {
             let label = Button::label_builder(&shortcut.to_string())
                 .color(ColorRole::FOREGROUND_DIM)
                 .modify_style(|style| style.grow = false)
                 .build(gui);
             hide_from_accessibility(gui, label);
-            gui.add_child(item, label);
-            labels.push(label.into());
+            labels.push(label);
         }
-        if icon.is_some() || reserve_icon {
-            pad_around_children(gui, item.into(), &labels);
+        if children.is_empty() {
+            // Each label has its own padding.
+            for label in labels {
+                gui.add_child(item, label);
+            }
+        } else {
+            // The icon keeps its distance from the item's edge even when the labels are too long to leave space
+            // around them.
+            for label in labels {
+                gui.set_metric_style(label, MetricStyle::new());
+                children.push(label.into());
+            }
+            let row = content_row(gui, children, true);
+            gui.add_child(item, row);
         }
         command.add_control(gui, item);
         item
@@ -519,18 +548,25 @@ impl ButtonBuilder<CommandButton> {
     }
 }
 
-/// Moves the padding of `button`'s `labels` ([`MetricRole::BUTTON_PADDING`]) to the button, around all its children,
-/// spaced apart by [`MetricRole::SPACING_RELATED`], for a button with an icon before its labels: the icon keeps its
-/// distance from the button's edge even when the labels are too long to leave space around them.
-fn pad_around_children(gui: &mut Gui, button: NodeId, labels: &[NodeId]) {
-    for label in labels {
-        gui.set_metric_style(*label, MetricStyle::new());
-    }
-    let metric_style = gui
-        .metric_style(button)
-        .padding(MetricRole::BUTTON_PADDING)
-        .gap(MetricRole::SPACING_RELATED);
-    gui.set_metric_style(button, metric_style);
+/// A row of a button's `children`, such as an icon and a label, [`MetricRole::BUTTON_PADDING`] from the button's edges
+/// and spaced by [`MetricRole::SPACING_RELATED`], centered across the button and squeezed with it; with `grow`, it
+/// fills the button. The padding is the row's margin rather than the button's padding, as a lone label's is, so that
+/// the button's minimum width ([`MetricRole::BUTTON_MIN_WIDTH`], for its content box) is its whole width, whatever its
+/// content.
+fn content_row(gui: &mut Gui, children: Vec<NodeId>, grow: bool) -> NodeId {
+    NodeBuilder::new()
+        .modify_style(|style| {
+            style.grow = grow;
+            style.shrink = Shrink::Squeeze;
+            style.cross_align = Align::Center;
+        })
+        .metric_style(MetricStyle {
+            margin: Some(MetricRole::BUTTON_PADDING),
+            gap: Some(MetricRole::SPACING_RELATED),
+            ..Default::default()
+        })
+        .children(children)
+        .build(gui)
 }
 
 /// Hides `label` from assistive technology, which reads what it shows from its control instead.
@@ -540,12 +576,19 @@ fn hide_from_accessibility(gui: &mut Gui, label: WidgetId<Label>) {
     }
 }
 impl ButtonBuilder<ContentButton> {
-    /// Creates the push button, which calls `on_clicked` each time it is activated. It is a push button like a labeled
-    /// one, with the same handle.
-    pub fn build<F>(self, gui: &mut Gui, on_clicked: F) -> WidgetId<Button>
+    /// Sets whether the button starts selected (see [`WidgetId::set_selected`]). The default is `false`.
+    pub fn selected(self, selected: bool) -> Self {
+        self.set_toggled(selected)
+    }
+    /// Creates the button, which calls `on_clicked` each time it is activated.
+    pub fn build<F>(mut self, gui: &mut Gui, on_clicked: F) -> WidgetId<Button<ContentButton>>
     where
-        F: Fn(EventContext<Button>) + 'static,
+        F: Fn(EventContext<Button<ContentButton>>) + 'static,
     {
+        if !self.content.is_empty() {
+            let row = content_row(gui, std::mem::take(&mut self.content), true);
+            self.node = self.node.child(row);
+        }
         self.build_push(gui, on_clicked)
     }
 }
@@ -626,8 +669,9 @@ impl ButtonBuilder<MenuItem> {
 /// over it, or from the keyboard while it has the focus. A button built from a [`Command`] runs it.
 ///
 /// The type parameter is the kind of button, as on [`ButtonBuilder`], so each kind's handle has only its own methods: a
-/// push button, labeled or with content, is a `Button` ([`PushButton`]), and a check box a `Button<CheckBox>`, which
-/// can be checked. A push button can't, since there are no toggle buttons (DESIGN.md, principle 9):
+/// push button is a `Button` ([`PushButton`]), a button with content or an icon alone a `Button<ContentButton>`, which
+/// can be selected when it stands for an object, and a check box a `Button<CheckBox>`, which can be checked. A push
+/// button can be neither, since there are no toggle buttons (DESIGN.md, States):
 ///
 /// ```compile_fail,E0599
 /// # use silica_gui::*;
@@ -690,8 +734,10 @@ impl Button {
     pub fn checkbox_builder(label: &str) -> ButtonBuilder<CheckBox> {
         ButtonBuilder::new(ButtonKind::CheckBox, Some(label), None)
     }
-    /// A builder for a button whose content is its children, such as an icon, instead of a label. `name` is what
-    /// assistive technology reads for it.
+    /// A builder for a button whose content is its children, such as a picture and a label, instead of a label of its
+    /// own. `name` is what assistive technology reads for it. The children are in a row, [`MetricRole::BUTTON_PADDING`]
+    /// from the button's edges and spaced by [`MetricRole::SPACING_RELATED`], as a button's icon and label are, which
+    /// is [squeezed](Shrink::Squeeze) when the button is.
     pub fn content_builder(name: &str) -> ButtonBuilder<ContentButton> {
         ButtonBuilder::new(ButtonKind::Button, None, Some(name))
     }
@@ -843,7 +889,7 @@ impl<K: 'static> Button<K> {
         }
         rect
     }
-    /// Whether a check box is checked, a segment selected or a tab active.
+    /// Whether a check box is checked, a segment or content button selected or a tab active.
     pub(crate) fn toggled(&self) -> bool {
         self.toggled
     }
@@ -926,7 +972,8 @@ impl<K: 'static> Widget for Button<K> {
         // The border box, around the padding of a button with an icon and a label.
         let mut rect = context.area().border_rect();
         let scale = context.scale();
-        // Tabs and segments look different when on: a selected segment has the selection color, and the active tab
+        // Tabs, segments and content buttons look different when on: a selected segment or content button has the
+        // selection color, and the active tab
         // joins the panel below it, so its look extends over the panel's top border. A check box shows a check mark.
         let active_tab = self.kind == ButtonKind::Tab && self.toggled;
         if active_tab {
@@ -939,7 +986,9 @@ impl<K: 'static> Widget for Button<K> {
         if self.kind == ButtonKind::CheckBox {
             rect = Self::box_rect(context.area(), context.theme());
         }
-        let toggled_look = active_tab || (self.kind == ButtonKind::Segment && self.toggled);
+        // A selected content button has the selection color too: its look toggled on.
+        let toggled_look =
+            active_tab || (matches!(self.kind, ButtonKind::Segment | ButtonKind::Button) && self.toggled);
         let state = VisualState::new(self.state.into(), toggled_look);
         // The default button has its own look, whatever its role.
         let role = if self.is_default {
@@ -987,6 +1036,11 @@ impl<K: 'static> Widget for Button<K> {
             ButtonEvent::Normal(_) if self.kind == ButtonKind::Segment && self.toggled => {
                 node.set_aria_current(accessibility::accesskit::AriaCurrent::Location)
             }
+            // A selected content button: its object is the current one of those beside it, such as the active window.
+            // Buttons aren't selectable to assistive technology, which reads "current" instead.
+            ButtonEvent::Normal(_) if self.toggled => {
+                node.set_aria_current(accessibility::accesskit::AriaCurrent::True)
+            }
             _ => {}
         }
         if let Some(shortcut) = self.shortcut {
@@ -1028,17 +1082,35 @@ impl<K: 'static> Widget for Button<K> {
     }
 }
 impl<K: 'static> WidgetId<Button<K>> {
-    /// Whether the check box is checked, the segment selected or the tab active. `false` if the button has been
-    /// deleted.
+    /// Whether the check box is checked, the segment or content button selected or the tab active. `false` if the
+    /// button has been deleted.
     pub(crate) fn is_on(&self, gui: &Gui) -> bool {
         gui.get_widget(*self).is_some_and(|button| button.toggled())
     }
-    /// Turns the check box, segment or tab on or off, without calling its handler. Does nothing if the button has been
-    /// deleted.
+    /// Turns the check box, segment, content button or tab on or off, without calling its handler. Does nothing if the
+    /// button has been deleted.
     pub(crate) fn set_on(&self, gui: &mut Gui, on: bool) {
         if let Some(button) = gui.get_widget_mut(*self) {
             button.set_toggled(on);
         }
+    }
+}
+impl WidgetId<Button<ContentButton>> {
+    /// Whether the button is selected. `false` if it has been deleted.
+    pub fn selected(&self, gui: &Gui) -> bool {
+        self.is_on(gui)
+    }
+    /// Selects the button or not, which gives it the selection color, and tells assistive technology that its object
+    /// is the current one. Does nothing if the button has been deleted.
+    ///
+    /// This is a special case, for a button that stands for an object rather than an action, such as a desktop panel's
+    /// button for each window, selected for the active window. It doesn't make the button a toggle: activating it
+    /// calls its handler and doesn't select it, and the app selects it when its object becomes the current one, however
+    /// that happened. To let the user choose one of a few options, or turn related settings on and off, use a
+    /// [`SegmentedControl`]; for something that is on or off, a check box ([`Button::checkbox_builder`]); and to
+    /// choose items from a collection, a [`ListView`].
+    pub fn set_selected(&self, gui: &mut Gui, selected: bool) {
+        self.set_on(gui, selected);
     }
 }
 impl WidgetId<Button<CheckBox>> {

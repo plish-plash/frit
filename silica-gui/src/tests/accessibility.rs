@@ -50,6 +50,26 @@ fn column(gui: &mut Gui, children: &[NodeId]) -> NodeId {
 }
 
 #[test]
+fn a_selected_content_button_is_current() {
+    use crate::accessibility::accesskit::AriaCurrent;
+    let mut gui = test_gui();
+    let active = Button::content_builder("Terminal")
+        .selected(true)
+        .build(&mut gui, |_| {});
+    let other = Button::content_builder("Editor").build(&mut gui, |_| {});
+    column(&mut gui, &[active.into(), other.into()]);
+    let update = gui.accessibility_tree();
+    let nodes = nodes(&update);
+    let active = node(&nodes, active);
+    assert_eq!(active.role(), Role::Button);
+    assert_eq!(active.aria_current(), Some(AriaCurrent::True));
+    // Buttons aren't selectable or toggled to assistive technology.
+    assert_eq!(active.is_selected(), None);
+    assert_eq!(active.toggled(), None);
+    assert_eq!(node(&nodes, other).aria_current(), None);
+}
+
+#[test]
 fn widgets_report_roles_names_and_state() {
     let mut gui = test_gui();
     let label = Label::builder("Settings").build(&mut gui);

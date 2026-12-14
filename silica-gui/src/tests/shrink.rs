@@ -133,3 +133,39 @@ fn a_dropdown_is_squeezed_before_a_button_beside_it() {
     assert!(label_of(&gui, dropdown).is_shortened());
     assert!(!label_of(&gui, button).is_shortened());
 }
+
+#[test]
+fn squeezed_buttons_with_icons_and_content_get_as_narrow_as_labeled_ones() {
+    let mut gui = test_gui();
+    let title = "Quarterly report, final draft (2).odt — LibreOffice Writer";
+    let labeled = Button::builder(title).shrink(Shrink::Squeeze).build(&mut gui, |_| {});
+    let with_icon = Button::builder(title)
+        .icon(IconRole::DOCUMENT_OPEN)
+        .shrink(Shrink::Squeeze)
+        .build(&mut gui, |_| {});
+    let icon = Picture::decorative_builder(Bitmap::new(16, 16))
+        .size(Size::new(4, 4))
+        .build(&mut gui);
+    let label = Label::builder(title)
+        .ellipsize()
+        .shrink(Shrink::Squeeze)
+        .build(&mut gui);
+    let content = Button::content_builder(title)
+        .shrink(Shrink::Squeeze)
+        .children([icon.into(), label.into()])
+        .build(&mut gui, |_| {});
+    let row = Gui::row()
+        .gap(MetricRole::SPACING_RELATED)
+        .children([labeled.into(), with_icon.into(), content.into()])
+        .build(&mut gui);
+    // Too narrow for any of them at its minimum width: each is squeezed to it, padding included.
+    in_column(&mut gui, 100, row);
+    let width = |gui: &Gui, node: NodeId| gui.get_area(node).unwrap().border_rect().width();
+    assert_eq!(width(&gui, with_icon.into()), width(&gui, labeled.into()));
+    assert_eq!(width(&gui, content.into()), width(&gui, labeled.into()));
+    // The content is padded inside the button, and the title ends in an ellipsis.
+    let button = gui.get_area(content).unwrap().border_rect();
+    let icon = gui.get_area(icon).unwrap().border_rect();
+    assert!(icon.min_x() > button.min_x());
+    assert!(gui.get_widget(label).unwrap().is_shortened());
+}

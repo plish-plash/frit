@@ -42,7 +42,7 @@ fn a_button_built_from_a_command_shows_and_runs_it() {
     let button = Button::command_builder(command).build(&mut gui);
     column_gui(&mut gui, &[button.into()]);
     // The command's icon, then a label with its name.
-    assert_eq!(gui.children(button).len(), 2);
+    assert_eq!(button_content(&gui, button).len(), 2);
     click(&mut gui, button);
     assert_eq!(runs.get(), 1);
     // Assistive technology hears its name and shortcut.

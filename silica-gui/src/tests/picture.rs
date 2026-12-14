@@ -113,7 +113,7 @@ fn buttons_show_icons() {
         PhysicalSize::new(control, control)
     );
     // A labeled button shows the icon before the label, and is named by the label.
-    let children = gui.children(open).to_vec();
+    let children = button_content(&gui, open);
     assert!(
         gui.get_widget(WidgetId::<Icon>(children[0], std::marker::PhantomData))
             .is_some()

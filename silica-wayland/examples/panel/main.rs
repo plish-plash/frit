@@ -4,9 +4,12 @@
 //! - The panel stretches across the output, and is as tall as its GUI, which is the space it reserves
 //!   ([`ExclusiveZone::OwnSize`](silica_wayland::ExclusiveZone::OwnSize)). Its dropdown list opens below it, past the
 //!   panel, on a surface of its own.
-//! - A button for each window (made-up ones) shares the space between the dropdown and the clock: when the titles don't
-//!   fit, the buttons are squeezed ([`Shrink::Squeeze`](silica_gui::Shrink::Squeeze)), the longest first, and their
-//!   titles end in an ellipsis.
+//! - A button for each window (made-up ones), with its app's icon from the icon theme and its title, shares the space
+//!   between the dropdown and the clock: when the titles don't fit, the buttons are squeezed
+//!   ([`Shrink::Squeeze`](silica_gui::Shrink::Squeeze)), the longest first, and their titles end in an ellipsis. The
+//!   active window's button is selected
+//!   ([`set_selected`](silica_gui::WidgetId::<silica_gui::Button<silica_gui::ContentButton>>::set_selected)), and
+//!   clicking another makes it the active one.
 //! - "Notify" opens a bubble in the top right corner, sized to fit its text, which closes when clicked or after five
 //!   seconds, on a timer of the backend's.
 //! - The clock is updated every second by a timer.

@@ -1,7 +1,9 @@
 //! The example's app, on platforms with Wayland.
 
 use std::{
+    cell::RefCell,
     collections::HashMap,
+    rc::Rc,
     time::{Duration, SystemTime},
 };
 
@@ -25,13 +27,58 @@ struct Panel {
     notifications: u32,
 }
 
-/// The titles of the windows the panel shows a button for: stand-ins for the windows a real panel would list (with
-/// `wlr-foreign-toplevel-management`, for example).
-const WINDOWS: [&str; 3] = [
-    "Terminal",
-    "Quarterly report, final draft (2).odt — LibreOffice Writer",
-    "silica/silica-layout/src/layout.rs — Text Editor",
+/// The titles and app icon names of the windows the panel shows a button for: stand-ins for the windows a real panel
+/// would list (with `wlr-foreign-toplevel-management`, for example), the first of them active.
+const WINDOWS: [(&str, &[&str]); 3] = [
+    ("Terminal", &["utilities-terminal"]),
+    (
+        "Quarterly report, final draft (2).odt — LibreOffice Writer",
+        &["libreoffice-writer", "x-office-document"],
+    ),
+    (
+        "silica/silica-layout/src/layout.rs — Text Editor",
+        &["accessories-text-editor", "text-editor"],
+    ),
 ];
+
+/// The icon of a window whose app has none in the icon theme, or with no icon theme: a window, in its own colors.
+const WINDOW_SVG: &[u8] = br##"<svg width="16" height="16" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+  <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" fill="#f5f5f5" stroke="#757575"/>
+  <rect x="2" y="3" width="12" height="3" fill="#4285f4"/>
+</svg>"##;
+
+/// A button for each window in `WINDOWS`: its app's icon and its title. The active window's button is selected, and
+/// activating another's makes it the active one. Here that happens at once; a real panel would ask the compositor to
+/// activate the window, and select its button when told that it is active, however that happened.
+fn window_buttons(gui: &mut Gui) -> Vec<NodeId> {
+    let fallback = Image::from_svg(WINDOW_SVG).unwrap();
+    let buttons: Rc<RefCell<Vec<WidgetId<Button<ContentButton>>>>> = Rc::default();
+    WINDOWS
+        .iter()
+        .enumerate()
+        .map(|(index, (title, icons))| {
+            // The title names the button, so the icon is decorative.
+            let icon = Picture::decorative_builder(fallback.clone())
+                .named(icons)
+                .size(Size::new(4, 4))
+                .build(gui);
+            let label = Label::builder(title).ellipsize().shrink(Shrink::Squeeze).build(gui);
+            let others = buttons.clone();
+            let button = Button::content_builder(title)
+                .shrink(Shrink::Squeeze)
+                .selected(index == 0)
+                .children([icon.into(), label.into()])
+                .build(gui, move |mut context| {
+                    let activated = context.widget();
+                    for button in others.borrow().iter() {
+                        button.set_selected(context.gui(), *button == activated);
+                    }
+                });
+            buttons.borrow_mut().push(button);
+            button.into()
+        })
+        .collect()
+}
 
 /// The time of day in UTC, as `HH:MM:SS`.
 fn clock() -> String {
@@ -72,10 +119,11 @@ impl Panel {
             clock_label = Some(label);
             // A button for each window, in the space the rest leaves. The buttons are squeezed to share it when there
             // isn't room for every title, the longest first.
+            let buttons = window_buttons(gui);
             let windows = Gui::row()
                 .grow()
                 .gap(MetricRole::SPACING_RELATED)
-                .children(WINDOWS.map(|title| Button::builder(title).shrink(Shrink::Squeeze).build(gui, |_| {}).into()))
+                .children(buttons)
                 .build(gui);
             Gui::row()
                 .cross_align(Align::Center)

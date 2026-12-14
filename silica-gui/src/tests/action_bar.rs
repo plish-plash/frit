@@ -27,7 +27,7 @@ fn a_toolbar_has_a_labeled_button_for_each_command() {
     let buttons = gui.children(bar).to_vec();
     assert_eq!(buttons.len(), 2);
     // Each shows its command's icon and name.
-    assert!(buttons.iter().all(|button| gui.children(*button).len() == 2));
+    assert!(buttons.iter().all(|button| button_content(&gui, *button).len() == 2));
     assert_eq!(toolbars(&mut gui), 1);
     cut.set_enabled(&mut gui, false);
     assert!(!gui.enabled(buttons[0]) && gui.enabled(buttons[1]));
@@ -160,9 +160,9 @@ fn a_toolbar_shows_an_icon_alone_for_a_command_that_prefers_it() {
     let bar = ActionBar::builder().commands([cut, undo]).build(&mut gui);
     column_gui(&mut gui, &[bar.into()]);
     let buttons = gui.children(bar).to_vec();
-    assert_eq!(gui.children(buttons[0]).len(), 2);
+    assert_eq!(button_content(&gui, buttons[0]).len(), 2);
     // A square of the icon alone, named and described by the command.
-    assert_eq!(gui.children(buttons[1]).len(), 1);
+    assert_eq!(button_content(&gui, buttons[1]).len(), 1);
     let control = metric(&gui, MetricRole::CONTROL_HEIGHT);
     assert_eq!(
         gui.get_area(buttons[1]).unwrap().border_rect().size,

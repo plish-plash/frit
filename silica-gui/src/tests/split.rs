@@ -105,8 +105,8 @@ fn assistive_technology_hears_the_arrow_and_the_shortcuts() {
     assert_eq!((save_as.role(), save_as.label()), (Role::MenuItem, Some("Save As")));
     assert_eq!(save_as.keyboard_shortcut(), Some(SAVE_AS.to_string().as_str()));
     // The item shows its icon, name and shortcut; the one without a shortcut, its icon and name.
-    assert_eq!(gui.children(items[0]).len(), 3);
-    assert_eq!(gui.children(items[1]).len(), 2);
+    assert_eq!(button_content(&gui, items[0]).len(), 3);
+    assert_eq!(button_content(&gui, items[1]).len(), 2);
 }
 
 #[test]
@@ -155,7 +155,7 @@ fn an_icon_only_command_shows_its_icon_alone_on_the_button_but_not_in_the_menu()
     let split = SplitButton::builder(zoom_in).variation(zoom_fit).build(&mut gui);
     column_gui(&mut gui, &[split.into()]);
     let main = gui.children(split)[0];
-    assert_eq!(gui.children(main).len(), 1);
+    assert_eq!(button_content(&gui, main).len(), 1);
     assert_eq!(gui.name(main), Some("Zoom In"));
     let control = metric(&gui, MetricRole::CONTROL_HEIGHT);
     assert_eq!(gui.get_area(main).unwrap().border_rect().width(), control);
@@ -163,7 +163,7 @@ fn an_icon_only_command_shows_its_icon_alone_on_the_button_but_not_in_the_menu()
     let arrow = arrow(&gui, split);
     click(&mut gui, arrow);
     let item = gui.children(gui.popups[0].node)[0];
-    assert_eq!(gui.children(item).len(), 2);
+    assert_eq!(button_content(&gui, item).len(), 2);
 }
 
 #[test]

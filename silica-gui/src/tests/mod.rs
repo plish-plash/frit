@@ -201,6 +201,17 @@ pub(crate) fn anchor_at(gui: &mut Gui, x: i32, y: i32) -> PopupAnchor {
     gui.pointer = PhysicalPoint::new(x, y - 1);
     PopupAnchor::Pointer
 }
+/// What a button shows: its children, or those of the row inside it that holds an icon and a label, or a content
+/// button's children.
+pub(crate) fn button_content(gui: &Gui, button: impl Into<NodeId>) -> Vec<NodeId> {
+    let children = gui.children(button.into());
+    match children {
+        [row] if gui.nodes.get(*row).is_some_and(|node| node.widget.is_none()) && !gui.children(*row).is_empty() => {
+            gui.children(*row).to_vec()
+        }
+        _ => children.to_vec(),
+    }
+}
 /// Moves the pointer to the center of `node`, presses the primary button and releases it.
 pub(crate) fn click(gui: &mut Gui, node: impl Into<NodeId>) {
     let center = gui.get_area(node.into()).unwrap().content_rect.center();

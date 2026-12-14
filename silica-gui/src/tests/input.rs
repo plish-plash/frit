@@ -27,6 +27,53 @@ fn state(gui: &Gui, button: WidgetId<Button>) -> ButtonState {
 // Buttons
 
 #[test]
+fn a_content_button_is_selected_only_by_the_app() {
+    let mut gui = test_gui();
+    let clicks = Rc::new(Cell::new(0));
+    let window = {
+        let clicks = clicks.clone();
+        let title = Label::builder("Terminal").build(&mut gui);
+        Button::content_builder("Terminal")
+            .child(title)
+            .build(&mut gui, move |_| clicks.set(clicks.get() + 1))
+    };
+    column_gui(&mut gui, &[window.into()]);
+    assert!(!window.selected(&gui));
+
+    // Clicking calls the handler, and doesn't select the button.
+    click(&mut gui, window);
+    assert_eq!(clicks.get(), 1);
+    assert!(!window.selected(&gui));
+
+    window.set_selected(&mut gui, true);
+    assert!(window.selected(&gui));
+    assert!(gui.needs_redraw());
+    // Nor does clicking a selected button deselect it.
+    click(&mut gui, window);
+    assert_eq!(clicks.get(), 2);
+    assert!(window.selected(&gui));
+}
+
+#[test]
+fn a_content_buttons_children_are_padded_and_spaced() {
+    let mut gui = test_gui();
+    let first = Label::builder("A").build(&mut gui);
+    let second = Label::builder("B").build(&mut gui);
+    let button = Button::content_builder("AB")
+        .selected(true)
+        .children([first.into(), second.into()])
+        .build(&mut gui, |_| {});
+    column_gui(&mut gui, &[button.into()]);
+    assert!(button.selected(&gui));
+    let content = gui.get_area(button).unwrap().border_rect();
+    let first = gui.get_area(first).unwrap().border_rect();
+    let second = gui.get_area(second).unwrap().border_rect();
+    assert!(first.min_x() > content.min_x(), "padded from the start");
+    assert!(second.min_x() > first.max_x(), "spaced apart");
+    assert!(second.max_x() < content.max_x(), "padded from the end");
+}
+
+#[test]
 fn button_hover() {
     let mut gui = test_gui();
     let (button, _, (x, y)) = button_gui(&mut gui, Button::builder("OK"));

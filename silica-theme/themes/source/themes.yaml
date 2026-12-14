@@ -159,6 +159,13 @@ themes:
           normal: { image: button, inner: button_inner, colors: { hue: gray, parts: raised } }
           hover: { image: button, inner: button_inner, colors: { hue: gray, parts: raised_hover } }
           press: { image: button_inset, inner: button_inner_inset, colors: { hue: gray, parts: sunken } }
+          # A selected content button, such as a panel's button for the active window: like a selected segment, the
+          # button in blue, with the selection color.
+          toggled: { image: button, inner: button_inner, colors: { hue: blue, parts: raised, fill: blue step 5 } }
+          toggled_press:
+            image: button_inset
+            inner: button_inner_inset
+            colors: { hue: blue, parts: sunken, fill: blue step 5 }
         # The default button, which Enter triggers (a dialog's affirmative action), and the command roles:
         # destructive, risky, making something new, and sending something out of the app. Each is the button in its
         # hue, at the same steps, with its label in the hue at the text's step. Where sRGB can't show the hue, near
@@ -429,6 +436,13 @@ themes:
           normal: { image: button, inner: button_inner, colors: { hue: gray, parts: raised } }
           hover: { image: button, inner: button_inner, colors: { hue: gray, parts: raised_hover } }
           press: { image: button_inset, inner: button_inner_inset, colors: { hue: gray, parts: sunken } }
+          # A selected content button, such as a panel's button for the active window: like a selected segment, the
+          # button in blue, with the selection color.
+          toggled: { image: button, inner: button_inner, colors: { hue: blue, parts: raised, fill: blue step 5 } }
+          toggled_press:
+            image: button_inset
+            inner: button_inner_inset
+            colors: { hue: blue, parts: sunken, fill: blue step 5 }
         # The default button and the command roles: the button in a hue, with its label in the hue at the text's step.
         button.default:
           normal:

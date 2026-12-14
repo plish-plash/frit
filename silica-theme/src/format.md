@@ -102,7 +102,7 @@ All metrics except `button.padding`, `field.padding`, `segment.overlap`, `list.r
 
 | Visual role | Used for |
 |---|---|
-| `button` | Ordinary buttons. Every role below starting with `button.` falls back to it. A look with an `inner` image (see `button.segment`) can be joined, as the parts of a split button are; so can the command roles' looks. |
+| `button` | Ordinary buttons. Every role below starting with `button.` falls back to it. A look with an `inner` image (see `button.segment`) can be joined, as the parts of a split button are; so can the command roles' looks. Toggled on is a selected content button, one that stands for an object that is the current one (a panel's button for the active window), which should have the `selection` color, like a selected segment, and must not look pressed. |
 | `button.delete` | Buttons of destructive commands, such as Delete (`CommandRole::DELETE`). |
 | `button.warning` | Optional: buttons of risky commands that aren't destructive, such as Overwrite (`CommandRole::WARNING`). |
 | `button.create` | Optional: buttons of commands that make something new, such as New or Add (`CommandRole::CREATE`). |

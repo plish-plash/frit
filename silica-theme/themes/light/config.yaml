@@ -87,6 +87,16 @@ visuals:
       insets: 14
       inner: { min: [0, 34], max: [32, 66] }
       colors: { fill: "#f0f0f0", border: "#cecece", highlight: "#ffffff", shadow: "#d9d9d9" }
+    toggled:
+      rect: { min: [36, 0], max: [68, 32] }
+      insets: 14
+      inner: { min: [70, 0], max: [102, 32] }
+      colors: { fill: "#c1e6ff", border: "#9dd6fd", highlight: "#ffffff", shadow: "#8ac3e9" }
+    toggled_press:
+      rect: { min: [34, 34], max: [66, 66] }
+      insets: 14
+      inner: { min: [0, 34], max: [32, 66] }
+      colors: { fill: "#c1e6ff", border: "#9dd6fd", highlight: "#ffffff", shadow: "#b2e0ff" }
   button.default:
     normal:
       rect: { min: [36, 0], max: [68, 32] }
