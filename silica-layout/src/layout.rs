@@ -59,17 +59,6 @@ fn participating<Id: Key, Widget>(
     })
 }
 
-/// The children of `id` that are laid out: those that take part in layout and weren't dropped by the last measure.
-fn placed<Id: Key, Widget>(
-    nodes: &SlotMap<Id, Node<Id, Widget>>,
-    children: &SecondaryMap<Id, Vec<Id>>,
-    id: Id,
-) -> Vec<Id> {
-    let mut child_ids = participating(nodes, children, id);
-    child_ids.retain(|child_id| !nodes[*child_id].area.dropped);
-    child_ids
-}
-
 /// The total size of `count` gaps of `gap` pixels between children, which is zero if there are no children.
 fn gaps(gap: i32, count: usize) -> i32 {
     gap * (count as i32 - 1).max(0)
@@ -115,14 +104,14 @@ impl Placement {
     }
 }
 
-/// The rectangle, including margin, for a child placed in `space`.
+/// The rectangle, including margin, for a child `measured` pixels large placed in `space`.
 fn place_child<Id, Widget>(
     child: &Node<Id, Widget>,
+    measured: PhysicalSize,
     space: PhysicalRect,
     horizontal: Placement,
     vertical: Placement,
 ) -> PhysicalRect {
-    let measured = child.area.measured_size;
     let max = child.metrics.outer_max_size();
     let (x, width) = horizontal.place(space.min_x(), space.width(), measured.width, max.width);
     let (y, height) = vertical.place(space.min_y(), space.height(), measured.height, max.height);
@@ -146,20 +135,20 @@ fn align_run(rect: &mut PhysicalRect, direction: Direction, main_align: Align, f
     direction.layout_area(rect, offset, 0);
 }
 
-/// `children` that `priority` gives a drop priority, in the order they are dropped: the lowest priority first, and the
-/// last first among equal ones.
+/// The indices in `measured` of `candidates` that `priority` gives a drop priority, in the order they are dropped: the
+/// lowest priority first, and the last first among equal ones.
 fn by_priority<Id: Key, Widget: LayoutWidget>(
     nodes: &SlotMap<Id, Node<Id, Widget>>,
-    children: &[Id],
+    measured: &[ChildMeasurement<Id>],
+    candidates: &[usize],
     priority: impl Fn(Shrink) -> Option<u8>,
-) -> Vec<Id> {
-    let mut droppable: Vec<(u8, usize, Id)> = children
+) -> Vec<usize> {
+    let mut droppable: Vec<(u8, usize)> = candidates
         .iter()
-        .enumerate()
-        .filter_map(|(index, child_id)| Some((priority(nodes[*child_id].style.shrink)?, index, *child_id)))
+        .filter_map(|index| Some((priority(nodes[measured[*index].id].style.shrink)?, *index)))
         .collect();
-    droppable.sort_by_key(|(priority, index, _)| (*priority, std::cmp::Reverse(*index)));
-    droppable.into_iter().map(|(_, _, child_id)| child_id).collect()
+    droppable.sort_by_key(|(priority, index)| (*priority, std::cmp::Reverse(*index)));
+    droppable.into_iter().map(|(_, index)| index).collect()
 }
 
 /// The lengths that squeeze children of `natural` lengths, which can't be shorter than `floors`, into `budget`: the
@@ -212,43 +201,42 @@ impl BoxLayout {
         available_space: PhysicalSizeLimit,
         units: Units,
         context: &mut Widget::Context,
-    ) -> PhysicalSize {
+    ) -> (PhysicalSize, Vec<ChildMeasurement<Id>>) {
         let child_ids = participating(nodes, children, id);
         let style = &nodes[id].style;
         let horizontal = style.direction.horizontal();
         let gap = nodes[id].metrics.gap;
         let main_space = available_space.axis(horizontal).shrink(gaps(gap, child_ids.len()));
-        let (growing, fixed): (Vec<Id>, Vec<Id>) = child_ids
+        let natural = available_space.with_axis(horizontal, main_space);
+        // The children that don't grow are measured first, each in the whole space less the gaps.
+        let mut measured: Vec<ChildMeasurement<Id>> = child_ids
             .iter()
-            .copied()
-            .partition(|child_id| nodes[*child_id].style.grow);
-        for child_id in fixed.iter().copied() {
-            measure(
-                nodes,
-                children,
-                child_id,
-                available_space.with_axis(horizontal, main_space),
-                units,
-                context,
-            );
-        }
+            .map(|child_id| {
+                let size = if nodes[*child_id].style.grow {
+                    PhysicalSize::zero()
+                } else {
+                    measure_node(nodes, children, *child_id, natural, units, context)
+                };
+                ChildMeasurement {
+                    id: *child_id,
+                    limit: natural,
+                    size,
+                    dropped: false,
+                }
+            })
+            .collect();
         Self::shrink(
             nodes,
             children,
-            child_ids.len(),
-            &fixed,
-            available_space.with_axis(horizontal, main_space),
+            &mut measured,
             available_space,
             horizontal,
             gap,
             units,
             context,
         );
-        let child_ids: Vec<Id> = child_ids
-            .into_iter()
-            .filter(|child_id| !nodes[*child_id].area.dropped)
-            .collect();
-        let gaps = gaps(gap, child_ids.len());
+        let kept = measured.iter().filter(|child| !child.dropped).count();
+        let gaps = gaps(gap, kept);
         let mut used = 0;
         let mut cross_size = 0;
         let mut add = |child_size: PhysicalSize| {
@@ -256,34 +244,35 @@ impl BoxLayout {
             cross_size = cross_size.max(length(child_size, !horizontal));
         };
         let mut fixed_used = 0;
-        for child_id in fixed.iter().filter(|child_id| !nodes[**child_id].area.dropped) {
-            let child_size = nodes[*child_id].area.measured_size;
-            fixed_used += length(child_size, horizontal);
-            add(child_size);
+        let mut growing = 0;
+        for child in measured.iter().filter(|child| !child.dropped) {
+            if nodes[child.id].style.grow {
+                growing += 1;
+            } else {
+                fixed_used += length(child.size, horizontal);
+                add(child.size);
+            }
         }
         let main_space = available_space.axis(horizontal).shrink(gaps);
-        let mut grow_limit = GrowLimit::new(main_space.shrink(fixed_used), growing.len() as i32);
-        for child_id in growing {
-            let limit = grow_limit.next();
-            add(measure(
-                nodes,
-                children,
-                child_id,
-                available_space.with_axis(horizontal, limit),
-                units,
-                context,
-            ));
+        let mut grow_limit = GrowLimit::new(main_space.shrink(fixed_used), growing);
+        for child in measured.iter_mut() {
+            if nodes[child.id].style.grow {
+                child.limit = available_space.with_axis(horizontal, grow_limit.next());
+                child.size = measure_node(nodes, children, child.id, child.limit, units, context);
+                add(child.size);
+            }
         }
-        let main_size = if child_ids.is_empty() { 0 } else { used + gaps };
-        if horizontal {
+        let main_size = if kept == 0 { 0 } else { used + gaps };
+        let size = if horizontal {
             PhysicalSize::new(main_size, cross_size)
         } else {
             PhysicalSize::new(cross_size, main_size)
-        }
+        };
+        (size, measured)
     }
-    /// Makes room along the main axis if the measured children that don't grow, `fixed`, don't fit in the space
-    /// `available_space` offers with the gaps between all `count` children (see [`Shrink`]). They were measured in
-    /// `measured_in`, which measuring a child in again gives back its natural size.
+    /// Makes room along the main axis if the children that don't grow, as `measured`, don't fit in the space
+    /// `available_space` offers with the gaps between all of them (see [`Shrink`]). It marks the children it drops in
+    /// `measured`, and records the space each squeezed child is measured in again and its size there.
     ///
     /// First it drops [`Shrink::Drop`] children, showing the drop indicators if it does. If the rest still don't fit,
     /// and some may be squeezed or dropped ([`Shrink::SqueezeOrDrop`]), it measures each squeezable child's floor (its
@@ -293,41 +282,37 @@ impl BoxLayout {
     fn shrink<Id: Key, Widget: LayoutWidget>(
         nodes: &mut SlotMap<Id, Node<Id, Widget>>,
         children: &SecondaryMap<Id, Vec<Id>>,
-        mut count: usize,
-        fixed: &[Id],
-        measured_in: PhysicalSizeLimit,
+        measured: &mut [ChildMeasurement<Id>],
         available_space: PhysicalSizeLimit,
         horizontal: bool,
         gap: i32,
         units: Units,
         context: &mut Widget::Context,
     ) {
+        let shrinks: Vec<Shrink> = measured.iter().map(|child| nodes[child.id].style.shrink).collect();
         // Indicators are left out until something is dropped.
-        let (mut indicators, fixed): (Vec<Id>, Vec<Id>) = fixed
-            .iter()
-            .partition(|child_id| nodes[**child_id].style.shrink == Shrink::DropIndicator);
-        for child_id in &indicators {
-            nodes[*child_id].area.dropped = true;
+        let (mut indicators, fixed): (Vec<usize>, Vec<usize>) = (0..measured.len())
+            .filter(|index| !nodes[measured[*index].id].style.grow)
+            .partition(|index| shrinks[*index] == Shrink::DropIndicator);
+        let mut count = measured.len() - indicators.len();
+        for index in &indicators {
+            measured[*index].dropped = true;
         }
-        count -= indicators.len();
-        let fixed = &fixed[..];
         let Some(space) = available_space.axis(horizontal).bound() else {
             return;
         };
-        let child_length = |nodes: &SlotMap<Id, Node<Id, Widget>>, child_id: Id| {
-            length(nodes[child_id].area.measured_size, horizontal)
-        };
-        let used: i32 = fixed.iter().map(|child_id| child_length(nodes, *child_id)).sum();
+        let child_length = |measured: &[ChildMeasurement<Id>], index: usize| length(measured[index].size, horizontal);
+        let used: i32 = fixed.iter().map(|index| child_length(measured, *index)).sum();
         let mut over = used + gaps(gap, count) - space;
         if over <= 0 {
             return;
         }
         // Shows the indicators, the first time something is about to be dropped, and returns the length they take.
-        let mut show_indicators = |nodes: &mut SlotMap<Id, Node<Id, Widget>>, count: &mut usize| {
+        let mut show_indicators = |measured: &mut [ChildMeasurement<Id>], count: &mut usize| {
             let mut shown = 0;
-            for child_id in std::mem::take(&mut indicators) {
-                nodes[child_id].area.dropped = false;
-                shown += child_length(nodes, child_id) + if *count > 0 { gap } else { 0 };
+            for index in std::mem::take(&mut indicators) {
+                measured[index].dropped = false;
+                shown += child_length(measured, index) + if *count > 0 { gap } else { 0 };
                 *count += 1;
             }
             shown
@@ -335,120 +320,107 @@ impl BoxLayout {
         // The length a child frees when it is dropped, with a gap unless it is the last child left.
         let freed = |length: i32, count: usize| length + if count > 1 { gap } else { 0 };
 
-        let droppable = by_priority(nodes, fixed, |shrink| match shrink {
+        let droppable = by_priority(nodes, measured, &fixed, |shrink| match shrink {
             Shrink::Drop(priority) => Some(priority),
             _ => None,
         });
         if !droppable.is_empty() {
-            over += show_indicators(nodes, &mut count);
+            over += show_indicators(measured, &mut count);
         }
-        for child_id in droppable {
+        for index in droppable {
             if over <= 0 {
                 return;
             }
-            over -= freed(child_length(nodes, child_id), count);
+            over -= freed(child_length(measured, index), count);
             count -= 1;
-            nodes[child_id].area.dropped = true;
+            measured[index].dropped = true;
         }
         if over <= 0 {
             return;
         }
 
-        let squeezable: Vec<Id> = fixed
+        let squeezable: Vec<usize> = fixed
             .iter()
             .copied()
-            .filter(|child_id| {
-                matches!(
-                    nodes[*child_id].style.shrink,
-                    Shrink::Squeeze | Shrink::SqueezeOrDrop(_)
-                )
-            })
+            .filter(|index| matches!(shrinks[*index], Shrink::Squeeze | Shrink::SqueezeOrDrop(_)))
             .collect();
-        let natural: Vec<PhysicalSize> = squeezable
-            .iter()
-            .map(|child_id| nodes[*child_id].area.measured_size)
-            .collect();
-        let natural_lengths: Vec<i32> = natural.iter().map(|size| length(*size, horizontal)).collect();
+        let natural: Vec<i32> = squeezable.iter().map(|index| child_length(measured, *index)).collect();
         // Floors are measured only where something may be dropped for them; elsewhere a squeezed child that can't
         // shrink as far as its share overflows.
         let mut floors = vec![0; squeezable.len()];
         let floors_measured = squeezable
             .iter()
-            .any(|child_id| matches!(nodes[*child_id].style.shrink, Shrink::SqueezeOrDrop(_)));
+            .any(|index| matches!(shrinks[*index], Shrink::SqueezeOrDrop(_)));
         if floors_measured {
             let no_space = available_space.with_axis(horizontal, Limit::Max(0));
-            for (index, child_id) in squeezable.iter().enumerate() {
-                let floor = measure(nodes, children, *child_id, no_space, units, context);
-                floors[index] = length(floor, horizontal).min(natural_lengths[index]);
+            for (position, index) in squeezable.iter().enumerate() {
+                let floor = measure_node(nodes, children, measured[*index].id, no_space, units, context);
+                floors[position] = length(floor, horizontal).min(natural[position]);
             }
             let mut over_at_floors = over
-                - (natural_lengths.iter().zip(&floors))
+                - (natural.iter().zip(&floors))
                     .map(|(natural, floor)| natural - floor)
                     .sum::<i32>();
-            let droppable = by_priority(nodes, &squeezable, |shrink| match shrink {
+            let droppable = by_priority(nodes, measured, &squeezable, |shrink| match shrink {
                 Shrink::SqueezeOrDrop(priority) => Some(priority),
                 _ => None,
             });
             if over_at_floors > 0 && !droppable.is_empty() {
-                let shown = show_indicators(nodes, &mut count);
+                let shown = show_indicators(measured, &mut count);
                 over += shown;
                 over_at_floors += shown;
             }
-            for child_id in droppable {
+            for index in droppable {
                 if over_at_floors <= 0 {
                     break;
                 }
-                let index = squeezable.iter().position(|id| *id == child_id).unwrap();
-                over -= freed(natural_lengths[index], count);
-                over_at_floors -= freed(floors[index], count);
+                let position = squeezable.iter().position(|squeezed| *squeezed == index).unwrap();
+                over -= freed(natural[position], count);
+                over_at_floors -= freed(floors[position], count);
                 count -= 1;
-                // Measuring its floor left it smaller; a dropped node keeps its natural size.
-                nodes[child_id].area.measured_size = natural[index];
-                nodes[child_id].area.dropped = true;
+                measured[index].dropped = true;
             }
         }
 
         // Squeeze what is left, the longest first.
-        let (kept, (kept_natural, kept_floors)): (Vec<Id>, (Vec<i32>, Vec<i32>)) = squeezable
+        let (kept, (kept_natural, kept_floors)): (Vec<usize>, (Vec<i32>, Vec<i32>)) = squeezable
             .iter()
-            .zip(natural_lengths.iter().zip(&floors))
-            .filter(|(child_id, _)| !nodes[**child_id].area.dropped)
-            .map(|(child_id, (natural, floor))| (*child_id, (*natural, *floor)))
+            .zip(natural.iter().zip(&floors))
+            .filter(|(index, _)| !measured[**index].dropped)
+            .map(|(index, (natural, floor))| (*index, (*natural, *floor)))
             .unzip();
         let budget = kept_natural.iter().sum::<i32>() - over.max(0);
         let lengths = squeeze_lengths(&kept_natural, &kept_floors, budget);
-        // Measured again in their order in the box, so that leftover pixels go to the first, as when growing.
-        for (index, child_id) in kept.iter().enumerate() {
-            let limit = if lengths[index] < kept_natural[index] {
-                available_space.with_axis(horizontal, Limit::Max(lengths[index]))
-            } else if floors_measured {
-                measured_in
-            } else {
-                continue;
-            };
-            measure(nodes, children, *child_id, limit, units, context);
+        for (position, index) in kept.into_iter().enumerate() {
+            if lengths[position] < kept_natural[position] {
+                let child = &mut measured[index];
+                child.limit = available_space.with_axis(horizontal, Limit::Max(lengths[position]));
+                child.size = measure_node(nodes, children, child.id, child.limit, units, context);
+            }
         }
     }
+    #[allow(clippy::too_many_arguments)]
     pub fn layout<Id: Key, Widget: LayoutWidget>(
         nodes: &mut SlotMap<Id, Node<Id, Widget>>,
         children: &SecondaryMap<Id, Vec<Id>>,
         id: Id,
         mut rect: PhysicalRect,
+        measured: &[ChildMeasurement<Id>],
+        units: Units,
         context: &mut Widget::Context,
     ) -> BoolVector2D {
-        let child_ids = placed(nodes, children, id);
+        let placed: Vec<&ChildMeasurement<Id>> = measured.iter().filter(|child| !child.dropped).collect();
         let style = &nodes[id].style;
         let direction = style.direction;
         let horizontal = direction.horizontal();
         let main_align = style.main_align;
         let cross_align = style.cross_align;
         let gap = nodes[id].metrics.gap;
-        let mut used = gaps(gap, child_ids.len());
+        let mut used = gaps(gap, placed.len());
         let mut grow_count = 0;
-        for child_id in child_ids.iter() {
-            let child = &nodes[*child_id];
-            used += length(child.area.measured_size, horizontal);
-            if child.style.grow {
+        for child in &placed {
+            used += length(child.size, horizontal);
+            if nodes[child.id].style.grow {
                 grow_count += 1;
             }
         }
@@ -464,19 +436,18 @@ impl BoxLayout {
             reversed: direction.reversed(),
         };
         let mut cross_overflow = false;
-        for child_id in child_ids {
-            let child = &nodes[child_id];
-            let measured = child.area.measured_size;
-            let mut child_length = length(measured, horizontal);
-            if child.style.grow {
+        for child in placed {
+            let node = &nodes[child.id];
+            let mut child_length = length(child.size, horizontal);
+            if node.style.grow {
                 child_length += grow_space.next();
             }
             let space = direction.layout_area(&mut rect, child_length, gap);
-            let cross_placement = Placement::cross(&child.style, cross_align);
+            let cross_placement = Placement::cross(&node.style, cross_align);
             let (h, v) = by_axis(main_placement, cross_placement, horizontal);
-            let child_rect = place_child(child, space, h, v);
-            cross_overflow |= length(measured, !horizontal) > cross_size;
-            layout(nodes, children, child_id, child_rect, context);
+            let child_rect = place_child(node, child.size, space, h, v);
+            cross_overflow |= length(child.size, !horizontal) > cross_size;
+            layout_node(nodes, children, child.id, child_rect, Some(child.limit), units, context);
         }
         let (x, y) = if horizontal {
             (free < 0, cross_overflow)
@@ -497,18 +468,31 @@ impl StackLayout {
         available_space: PhysicalSizeLimit,
         units: Units,
         context: &mut Widget::Context,
-    ) -> PhysicalSize {
+    ) -> (PhysicalSize, Vec<ChildMeasurement<Id>>) {
         let mut size = PhysicalSize::zero();
-        for child_id in participating(nodes, children, id) {
-            size = size.max(measure(nodes, children, child_id, available_space, units, context));
-        }
-        size
+        let measured = participating(nodes, children, id)
+            .into_iter()
+            .map(|child_id| {
+                let child_size = measure_node(nodes, children, child_id, available_space, units, context);
+                size = size.max(child_size);
+                ChildMeasurement {
+                    id: child_id,
+                    limit: available_space,
+                    size: child_size,
+                    dropped: false,
+                }
+            })
+            .collect();
+        (size, measured)
     }
+    #[allow(clippy::too_many_arguments)]
     pub fn layout<Id: Key, Widget: LayoutWidget>(
         nodes: &mut SlotMap<Id, Node<Id, Widget>>,
         children: &SecondaryMap<Id, Vec<Id>>,
         id: Id,
         rect: PhysicalRect,
+        measured: &[ChildMeasurement<Id>],
+        units: Units,
         context: &mut Widget::Context,
     ) -> BoolVector2D {
         let style = &nodes[id].style;
@@ -516,21 +500,20 @@ impl StackLayout {
         let main_align = style.main_align;
         let cross_align = style.cross_align;
         let mut overflow = BoolVector2D { x: false, y: false };
-        for child_id in placed(nodes, children, id) {
-            let child = &nodes[child_id];
-            let align = if child.style.grow { Align::Stretch } else { main_align };
+        for child in measured {
+            let node = &nodes[child.id];
+            let align = if node.style.grow { Align::Stretch } else { main_align };
             let main_placement = Placement {
                 stretch: align == Align::Stretch,
                 align,
                 reversed: false,
             };
-            let cross_placement = Placement::cross(&child.style, cross_align);
+            let cross_placement = Placement::cross(&node.style, cross_align);
             let (h, v) = by_axis(main_placement, cross_placement, horizontal);
-            let child_rect = place_child(child, rect, h, v);
-            let measured = child.area.measured_size;
-            overflow.x |= measured.width > rect.width();
-            overflow.y |= measured.height > rect.height();
-            layout(nodes, children, child_id, child_rect, context);
+            let child_rect = place_child(node, child.size, rect, h, v);
+            overflow.x |= child.size.width > rect.width();
+            overflow.y |= child.size.height > rect.height();
+            layout_node(nodes, children, child.id, child_rect, Some(child.limit), units, context);
         }
         overflow
     }
@@ -539,6 +522,7 @@ impl StackLayout {
 pub struct GridLayout;
 
 impl GridLayout {
+    #[allow(clippy::too_many_arguments)]
     pub fn measure<Id: Key, Widget: LayoutWidget>(
         nodes: &mut SlotMap<Id, Node<Id, Widget>>,
         children: &SecondaryMap<Id, Vec<Id>>,
@@ -547,10 +531,10 @@ impl GridLayout {
         columns: Columns,
         units: Units,
         context: &mut Widget::Context,
-    ) -> PhysicalSize {
+    ) -> (PhysicalSize, Vec<ChildMeasurement<Id>>) {
         let child_ids = participating(nodes, children, id);
         if child_ids.is_empty() {
-            return PhysicalSize::zero();
+            return (PhysicalSize::zero(), Vec::new());
         }
         let style = &nodes[id].style;
         let horizontal = style.direction.horizontal();
@@ -574,22 +558,25 @@ impl GridLayout {
         let rows = child_ids.len().div_ceil(columns);
         let main_gaps = gaps(gap, columns);
         let main_space = available_space.axis(horizontal).shrink(main_gaps);
+        let mut measured: Vec<ChildMeasurement<Id>> = child_ids
+            .iter()
+            .map(|child_id| ChildMeasurement {
+                id: *child_id,
+                limit: available_space,
+                size: PhysicalSize::zero(),
+                dropped: false,
+            })
+            .collect();
         let mut used = 0;
         let mut row_sizes = vec![0; rows];
         // Measures the children in a column with `limit` on the main axis, and returns the column's size.
         let mut measure_column = |nodes: &mut SlotMap<Id, Node<Id, Widget>>, column: usize, limit: Limit| {
             let mut column_size = 0;
-            for (row, child_id) in child_ids[column..].iter().step_by(columns).enumerate() {
-                let child_size = measure(
-                    nodes,
-                    children,
-                    *child_id,
-                    available_space.with_axis(horizontal, limit),
-                    units,
-                    context,
-                );
-                column_size = column_size.max(length(child_size, horizontal));
-                row_sizes[row] = row_sizes[row].max(length(child_size, !horizontal));
+            for (row, child) in measured[column..].iter_mut().step_by(columns).enumerate() {
+                child.limit = available_space.with_axis(horizontal, limit);
+                child.size = measure_node(nodes, children, child.id, child.limit, units, context);
+                column_size = column_size.max(length(child.size, horizontal));
+                row_sizes[row] = row_sizes[row].max(length(child.size, !horizontal));
             }
             column_size
         };
@@ -605,11 +592,12 @@ impl GridLayout {
         }
         let main_size = used + main_gaps;
         let cross_size = row_sizes.iter().sum::<i32>() + gaps(gap, rows);
-        if horizontal {
+        let size = if horizontal {
             PhysicalSize::new(main_size, cross_size)
         } else {
             PhysicalSize::new(cross_size, main_size)
-        }
+        };
+        (size, measured)
     }
     /// Measures a grid of [`Columns::Fill`]: every child is offered the whole main axis, and the columns are as wide as
     /// the widest child, as many as fit.
@@ -623,35 +611,33 @@ impl GridLayout {
         gap: i32,
         units: Units,
         context: &mut Widget::Context,
-    ) -> PhysicalSize {
+    ) -> (PhysicalSize, Vec<ChildMeasurement<Id>>) {
         let mut cell = 0;
         let mut row_size = 0;
-        for child_id in child_ids {
-            let child_size = measure(nodes, children, *child_id, available_space, units, context);
-            cell = cell.max(length(child_size, horizontal));
-            row_size = row_size.max(length(child_size, !horizontal));
-        }
+        let measured: Vec<ChildMeasurement<Id>> = child_ids
+            .iter()
+            .map(|child_id| {
+                let child_size = measure_node(nodes, children, *child_id, available_space, units, context);
+                cell = cell.max(length(child_size, horizontal));
+                row_size = row_size.max(length(child_size, !horizontal));
+                ChildMeasurement {
+                    id: *child_id,
+                    limit: available_space,
+                    size: child_size,
+                    dropped: false,
+                }
+            })
+            .collect();
         let columns = Self::fill_count(available_space.axis(horizontal), cell, gap, child_ids.len());
         let rows = child_ids.len().div_ceil(columns);
         let main_size = cell * columns as i32 + gaps(gap, columns);
         let cross_size = row_size * rows as i32 + gaps(gap, rows);
-        if horizontal {
+        let size = if horizontal {
             PhysicalSize::new(main_size, cross_size)
         } else {
             PhysicalSize::new(cross_size, main_size)
-        }
-    }
-    /// The main-axis size of the widest of `child_ids`, as measured.
-    fn widest<Id: Key, Widget: LayoutWidget>(
-        nodes: &SlotMap<Id, Node<Id, Widget>>,
-        child_ids: &[Id],
-        horizontal: bool,
-    ) -> i32 {
-        child_ids
-            .iter()
-            .map(|child_id| length(nodes[*child_id].area.measured_size, horizontal))
-            .max()
-            .unwrap_or(0)
+        };
+        (size, measured)
     }
     /// How many columns `cell` pixels wide, `gap` apart, fit in `space`: at least one, at most `count`, and `count` if
     /// the space is unbounded or the columns take no space.
@@ -661,16 +647,18 @@ impl GridLayout {
             _ => count,
         }
     }
+    #[allow(clippy::too_many_arguments)]
     pub fn layout<Id: Key, Widget: LayoutWidget>(
         nodes: &mut SlotMap<Id, Node<Id, Widget>>,
         children: &SecondaryMap<Id, Vec<Id>>,
         id: Id,
         mut rect: PhysicalRect,
         columns: Columns,
+        measured: &[ChildMeasurement<Id>],
+        units: Units,
         context: &mut Widget::Context,
     ) -> BoolVector2D {
-        let child_ids = placed(nodes, children, id);
-        if child_ids.is_empty() {
+        if measured.is_empty() {
             return BoolVector2D { x: false, y: false };
         }
         let style = &nodes[id].style;
@@ -683,38 +671,42 @@ impl GridLayout {
         let fixed = matches!(columns, Columns::Fixed(_));
         let (columns, column_sizes) = match columns {
             Columns::Fixed(columns) => {
-                let columns = columns.min(child_ids.len());
+                let columns = columns.min(measured.len());
                 let mut column_sizes = vec![0; columns];
-                for (index, child_id) in child_ids.iter().enumerate() {
-                    let measured = length(nodes[*child_id].area.measured_size, horizontal);
-                    column_sizes[index % columns] = column_sizes[index % columns].max(measured);
+                for (index, child) in measured.iter().enumerate() {
+                    let length = length(child.size, horizontal);
+                    column_sizes[index % columns] = column_sizes[index % columns].max(length);
                 }
                 (columns, column_sizes)
             }
             Columns::Fill => {
                 // Worked out again from the width the grid is given, which may be more than it was measured in.
-                let cell = Self::widest(nodes, &child_ids, horizontal);
-                let columns = Self::fill_count(Limit::Max(length(rect.size, horizontal)), cell, gap, child_ids.len());
+                let cell = measured
+                    .iter()
+                    .map(|child| length(child.size, horizontal))
+                    .max()
+                    .unwrap_or(0);
+                let columns = Self::fill_count(Limit::Max(length(rect.size, horizontal)), cell, gap, measured.len());
                 (columns, vec![cell; columns])
             }
         };
-        let rows = child_ids.len().div_ceil(columns);
+        let rows = measured.len().div_ceil(columns);
         // The column and row sizes are found again from the measured sizes, rather than stored while measuring, so
         // that each child's measured size stays the size it asked for. With a fixed number of columns, each row is as
         // tall as its tallest child; filled rows are all as tall as the tallest child, like their columns.
         let mut row_sizes = vec![0; rows];
-        for (index, child_id) in child_ids.iter().enumerate() {
+        for (index, child) in measured.iter().enumerate() {
             let row = if fixed { index / columns } else { 0 };
-            row_sizes[row] = row_sizes[row].max(length(nodes[*child_id].area.measured_size, !horizontal));
+            row_sizes[row] = row_sizes[row].max(length(child.size, !horizontal));
         }
         if !fixed {
             row_sizes = vec![row_sizes[0]; rows];
         }
         let used = column_sizes.iter().sum::<i32>() + gaps(gap, columns);
         let free = length(rect.size, horizontal) - used;
-        let grow_count = child_ids[..columns]
+        let grow_count = measured[..columns]
             .iter()
-            .filter(|child_id| fixed && nodes[**child_id].style.grow)
+            .filter(|child| fixed && nodes[child.id].style.grow)
             .count() as i32;
         let mut grow_space = GrowSpace::new(free.max(0), grow_count.max(1));
         if grow_count == 0 {
@@ -728,22 +720,22 @@ impl GridLayout {
         let rows_size = row_sizes.iter().sum::<i32>() + gaps(gap, rows);
         for (column, column_size) in column_sizes.into_iter().enumerate() {
             let mut column_length = column_size;
-            if fixed && nodes[child_ids[column]].style.grow {
+            if fixed && nodes[measured[column].id].style.grow {
                 column_length += grow_space.next();
             }
             let mut cell = direction.layout_area(&mut rect, column_length, gap);
-            for (row, child_id) in child_ids[column..].iter().step_by(columns).enumerate() {
+            for (row, child) in measured[column..].iter().step_by(columns).enumerate() {
                 let row_size = row_sizes[row];
                 if horizontal {
                     cell.size.height = row_size;
                 } else {
                     cell.size.width = row_size;
                 }
-                let child = &nodes[*child_id];
-                let cross_placement = Placement::cross(&child.style, cross_align);
+                let node = &nodes[child.id];
+                let cross_placement = Placement::cross(&node.style, cross_align);
                 let (h, v) = by_axis(main_placement, cross_placement, horizontal);
-                let child_rect = place_child(child, cell, h, v);
-                layout(nodes, children, *child_id, child_rect, context);
+                let child_rect = place_child(node, child.size, cell, h, v);
+                layout_node(nodes, children, child.id, child_rect, Some(child.limit), units, context);
                 if horizontal {
                     cell.origin.y += row_size + gap;
                 } else {

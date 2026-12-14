@@ -459,8 +459,9 @@ impl Gui {
             PopupState::Pending => PhysicalRect::from_size(placement.size),
             PopupState::Placed(rect) => PhysicalRect::from_size(rect.size),
         };
+        let units = self.units();
         let mut context = LayoutContext::new(self.scale, self.theme.clone());
-        silica_layout::layout(&mut self.nodes, &self.children, node, rect, &mut context);
+        silica_layout::layout(&mut self.nodes, &self.children, node, rect, units, &mut context);
         let popup = &mut self.popups[index];
         let moved = popup.announced && placement != popup.placement;
         popup.placement = placement;

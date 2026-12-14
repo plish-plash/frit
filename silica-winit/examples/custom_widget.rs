@@ -103,8 +103,9 @@ impl Widget for Switch {
     // on every display. A switch is one control height tall, like the buttons and fields next to it, and two wide.
     //
     // The contract: return the same size for the same input, and a finite size even if an axis of
-    // `available_space` is unbounded. The layout may still give the widget more or less room than it asked for, so
-    // `draw` and `input` work from the area they are given, not from what `measure` returned.
+    // `available_space` is unbounded. `measure` may be called several times in a layout, in different spaces (a row
+    // that doesn't fit asks how small its children get), and the layout may still give the widget more or less room
+    // than it asked for, so `draw` and `input` work from the area they are given, not from what `measure` returned.
     //
     // A widget whose minimum size is just a metric doesn't need `measure`: give its node a `MetricStyle` instead, as
     // `Separator::builder` does with `MetricStyle::square`. (Nor does a switch need `layout`, which is called with the

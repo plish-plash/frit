@@ -645,7 +645,7 @@ fn a_drop_indicator_shows_only_while_children_are_dropped() {
     assert_eq!(tree.rect(middle[2]), rect(40, 0, 20, 50));
     assert_eq!(tree.rect(last), rect(65, 0, 20, 50));
     // In unbounded space, nothing is dropped, so the indicator isn't shown.
-    measure(
+    let size = measure(
         &mut tree.nodes,
         &tree.children,
         root,
@@ -653,6 +653,15 @@ fn a_drop_indicator_shows_only_while_children_are_dropped() {
         Units::identity(),
         &mut (),
     );
+    layout(
+        &mut tree.nodes,
+        &tree.children,
+        root,
+        PhysicalRect::from_size(size),
+        Units::identity(),
+        &mut (),
+    );
+    assert!(middle.iter().all(|item| !tree.area(*item).dropped));
     assert!(tree.area(indicator).dropped);
 }
 
@@ -686,8 +695,8 @@ fn squeeze_or_drop_squeezes_to_the_floors_before_dropping() {
     assert_eq!(tree.rect(a), rect(0, 0, 20, 50));
     assert_eq!(tree.rect(b), rect(25, 0, 25, 50));
     assert_eq!(tree.rect(c), rect(55, 0, 25, 50));
-    // Measured whole, at the floor, then again: the short one in its natural space, the others squeezed.
-    assert_eq!(tree.widget(a).measures, 3);
+    // Measured whole and at the floor, and the others squeezed too.
+    assert_eq!(tree.widget(a).measures, 2);
     assert_eq!(tree.widget(b).measures, 3);
     // In 59, the floors don't fit, 60 with their gaps: the last is dropped for the indicator, and the rest squeeze
     // into what is left, down to their floors.

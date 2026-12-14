@@ -10,16 +10,17 @@
 //!
 //! # How layout works
 //!
-//! Layout runs in two passes over integer physical pixels, and visits each node once in each (but see
-//! [`Style::shrink`]):
+//! Layout runs in two passes over integer physical pixels:
 //!
 //! 1. [`measure`] runs bottom-up. It first converts the node's [`Style`], whose sizes are in grid units, and its own
 //!    lengths, in logical pixels, to physical pixels (see [`Units`]). Each node is offered some space as
 //!    [`PhysicalSizeLimit`], in which an axis may be unbounded. Its size is the larger of its children's combined size
 //!    and its widget's intrinsic size, clamped to [`Style::min_size`] and [`Style::max_size`], plus its margin, border
-//!    and padding. It is stored in [`Area::measured_size`].
-//! 2. [`layout`] runs top-down. Each container gives its children rectangles according to its [`Layout`], and each node
-//!    stores its final rectangles in its [`Area`].
+//!    and padding. Measuring answers a question and changes nothing in the tree: each node keeps what it measured in
+//!    each space it was offered in the pass, and is measured once per space.
+//! 2. [`layout`] runs top-down. Each container gives its children rectangles according to its [`Layout`], placing them
+//!    by the measurement for the space it was measured in, and each node stores its measured size and final rectangles
+//!    in its [`Area`]. Each node is laid out once.
 //!
 //! Both passes follow the same rules:
 //!
@@ -31,8 +32,8 @@
 //! - In a [`Layout::Box`] whose children don't fit along its main axis, the children that may [shrink](Style::shrink)
 //!   make room before the ones that grow are measured: first children are [dropped](Shrink::Drop), then children that
 //!   may be [squeezed or dropped](Shrink::SqueezeOrDrop) are dropped until the rest fit squeezed, then children are
-//!   [squeezed](Shrink::Squeeze) and measured again in less space. These are the only nodes measured more than once in
-//!   a pass.
+//!   [squeezed](Shrink::Squeeze) and measured again in less space. These are the only nodes measured in more than one
+//!   space in a pass.
 //! - A child is never given less than its measured size, and never more than its [`Style::max_size`]. A child that is
 //!   held back by its maximum size is placed in the space it was given by its parent's alignment.
 //! - Content that doesn't fit overflows its parent's content box. The parent's [`Area::overflowed`] is set, so the
@@ -481,26 +482,30 @@ impl Layout {
         available_space: PhysicalSizeLimit,
         units: Units,
         context: &mut Widget::Context,
-    ) -> PhysicalSize {
+    ) -> (PhysicalSize, Vec<ChildMeasurement<Id>>) {
         match self {
             Layout::Box => BoxLayout::measure(nodes, children, id, available_space, units, context),
             Layout::Stack => StackLayout::measure(nodes, children, id, available_space, units, context),
             Layout::Grid(columns) => GridLayout::measure(nodes, children, id, available_space, columns, units, context),
         }
     }
-    /// Lays out the children of `id` in its content box `rect`, and returns on which axes they don't fit in it.
+    /// Lays out the children of `id` in its content box `rect`, as `measured` (the children's part of the node's
+    /// measurement), and returns on which axes they don't fit in it.
+    #[allow(clippy::too_many_arguments)]
     fn layout<Id: Key, Widget: LayoutWidget>(
         self,
         nodes: &mut SlotMap<Id, Node<Id, Widget>>,
         children: &SecondaryMap<Id, Vec<Id>>,
         id: Id,
         rect: PhysicalRect,
+        measured: &[ChildMeasurement<Id>],
+        units: Units,
         context: &mut Widget::Context,
     ) -> BoolVector2D {
         match self {
-            Layout::Box => BoxLayout::layout(nodes, children, id, rect, context),
-            Layout::Stack => StackLayout::layout(nodes, children, id, rect, context),
-            Layout::Grid(columns) => GridLayout::layout(nodes, children, id, rect, columns, context),
+            Layout::Box => BoxLayout::layout(nodes, children, id, rect, measured, units, context),
+            Layout::Stack => StackLayout::layout(nodes, children, id, rect, measured, units, context),
+            Layout::Grid(columns) => GridLayout::layout(nodes, children, id, rect, columns, measured, units, context),
         }
     }
 }
@@ -740,7 +745,8 @@ pub struct Area {
     /// don't receive input.
     ///
     /// When a node is hidden for lack of space or is collapsed, its rectangles keep their values from the previous
-    /// layout.
+    /// layout. The descendants of a hidden node aren't laid out, so their areas, measured sizes included, keep theirs
+    /// too.
     pub hidden: bool,
     /// Whether the node's parent dropped it to make room for its other children ([`Shrink::Drop`],
     /// [`Shrink::SqueezeOrDrop`]). A dropped node
@@ -798,8 +804,10 @@ pub trait LayoutWidget {
     type Context: ?Sized;
     /// Returns the size of the widget's content in physical pixels, given the space available for the content box.
     ///
-    /// - It is called once per layout pass, or more if its node or one around it is [squeezed](Shrink::Squeeze), and
-    ///   must return the same result for the same input.
+    /// - It may be called several times in a layout pass, in different spaces (a box that doesn't fit asks how small
+    ///   its [shrinking](Shrink) children get), and must return the same result for the same input. A node is measured
+    ///   once per space in a pass. Work out what depends on the final size again in [`layout`](Self::layout): the last
+    ///   call isn't necessarily for the final area.
     /// - An axis may be [`Limit::Unbounded`], and the widget must still return a finite size for it.
     /// - The final [`Area`] may be larger or smaller than the size returned here.
     fn measure(&mut self, available_space: PhysicalSizeLimit, context: &mut Self::Context) -> PhysicalSize;
@@ -844,7 +852,8 @@ pub struct Node<Id, Widget> {
     /// The widget, if any. Its measured size is combined with the children's (see [`measure`]).
     pub widget: Option<Widget>,
     metrics: Metrics,
-    _id: PhantomData<Id>,
+    /// What measuring the node found in each of the last few limits it was offered, the most recently used last.
+    measurements: Vec<Measurement<Id>>,
 }
 
 impl<Id, Widget> Node<Id, Widget> {
@@ -861,7 +870,7 @@ impl<Id, Widget> Node<Id, Widget> {
             area: Area::new(),
             widget,
             metrics: Metrics::default(),
-            _id: PhantomData,
+            measurements: Vec::new(),
         }
     }
 }
@@ -871,13 +880,45 @@ impl<Id, Widget> Default for Node<Id, Widget> {
     }
 }
 
-/// Measures `id` and its subtree bottom-up, storing each node's [`Area::measured_size`] and
-/// [`Area::children_size`], and returns `id`'s measured size.
+/// How many measurements a node keeps, each for one limit it was offered (see [`measure`]). Measuring in more limits
+/// than this in one pass forgets the least recently used, which layout then measures again.
+const MEASUREMENTS_KEPT: usize = 8;
+
+/// What measuring a node in one limit found: its size, and how each of its children was measured for it. Layout places
+/// the children by the measurement for the limit the node's parent measured it in.
+#[derive(Clone, Debug)]
+struct Measurement<Id> {
+    /// The space the node was offered, including margin, border and padding.
+    limit: PhysicalSizeLimit,
+    /// The node's size, including margin, border and padding: [`Area::measured_size`].
+    size: PhysicalSize,
+    /// [`Area::children_size`].
+    children_size: PhysicalSize,
+    /// The children that take part in layout, in order.
+    children: Vec<ChildMeasurement<Id>>,
+}
+
+/// How a child was measured for one of its parent's measurements.
+#[derive(Clone, Copy, Debug)]
+struct ChildMeasurement<Id> {
+    id: Id,
+    /// The space the child was offered, which picks its own measurement when it is laid out.
+    limit: PhysicalSizeLimit,
+    /// The child's measured size in `limit`.
+    size: PhysicalSize,
+    /// Whether the parent dropped the child to make room for the others ([`Shrink`]).
+    dropped: bool,
+}
+
+/// Measures `id` and its subtree bottom-up in `available_space`, the space the parent offers including margin, border
+/// and padding, and returns `id`'s measured size, which is also stored in its [`Area::measured_size`] (and its
+/// [`Area::children_size`]).
 ///
-/// `available_space` is the space the parent offers, including margin, border and padding. Each node's style is
-/// converted to physical pixels with `units` here, before it is measured, and [`layout`] uses the converted values. A
-/// [collapsed](Visibility::Collapsed) node measures as zero, and its subtree isn't measured. Each widget's
-/// [`LayoutWidget::measure`] gets `context`.
+/// It starts a layout pass: the measurements the subtree kept from before are forgotten, so that changes to styles,
+/// widgets or `units` count. Within the pass, each node keeps what it measured in each limit it is offered, and isn't
+/// measured again in the same one; [`layout`] uses those measurements, and stores each node's area. Each node's style
+/// is converted to physical pixels with `units` here. A [collapsed](Visibility::Collapsed) node measures as zero, and
+/// its subtree isn't measured. Each widget's [`LayoutWidget::measure`] gets `context`.
 pub fn measure<Id: Key, Widget: LayoutWidget>(
     nodes: &mut SlotMap<Id, Node<Id, Widget>>,
     children: &SecondaryMap<Id, Vec<Id>>,
@@ -886,16 +927,46 @@ pub fn measure<Id: Key, Widget: LayoutWidget>(
     units: Units,
     context: &mut Widget::Context,
 ) -> PhysicalSize {
+    let mut stack = vec![id];
+    while let Some(node_id) = stack.pop() {
+        nodes[node_id].measurements.clear();
+        stack.extend(children.get(node_id).into_iter().flatten().copied());
+    }
+    let size = measure_node(nodes, children, id, available_space, units, context);
     let node = &mut nodes[id];
+    node.area.measured_size = size;
+    node.area.children_size = node
+        .measurements
+        .last()
+        .map_or(PhysicalSize::zero(), |measurement| measurement.children_size);
+    size
+}
+/// Measures `id` in `available_space` (see [`measure`]), or returns what it measured there before in this pass.
+pub(crate) fn measure_node<Id: Key, Widget: LayoutWidget>(
+    nodes: &mut SlotMap<Id, Node<Id, Widget>>,
+    children: &SecondaryMap<Id, Vec<Id>>,
+    id: Id,
+    available_space: PhysicalSizeLimit,
+    units: Units,
+    context: &mut Widget::Context,
+) -> PhysicalSize {
+    let node = &mut nodes[id];
+    if let Some(index) = node
+        .measurements
+        .iter()
+        .position(|measurement| measurement.limit == available_space)
+    {
+        let measurement = node.measurements.remove(index);
+        let size = measurement.size;
+        node.measurements.push(measurement);
+        return size;
+    }
     node.metrics = Metrics::new(node, units);
     node.area.scale = units.scale;
-    // Only the parent's measure drops a node, after measuring it.
-    node.area.dropped = false;
     if node.style.visibility == Visibility::Collapsed {
-        node.area.measured_size = PhysicalSize::zero();
-        node.area.children_size = PhysicalSize::zero();
         return PhysicalSize::zero();
     }
+    let limit = available_space;
     let style = &node.style;
     let metrics = &node.metrics;
     let box_size = metrics.box_size();
@@ -915,38 +986,95 @@ pub fn measure<Id: Key, Widget: LayoutWidget>(
             available_space.height
         },
     );
-    let mut size = style
+    let (children_size, measured) = style
         .layout
         .measure(nodes, children, id, children_space, units, context);
     let node = &mut nodes[id];
-    node.area.children_size = size;
-    size = node.style.overflow.select_size(PhysicalSize::zero(), size);
+    let mut size = node.style.overflow.select_size(PhysicalSize::zero(), children_size);
     if let Some(widget) = node.widget.as_mut() {
         size = size.max(widget.measure(available_space, context));
     }
     size = node.metrics.apply_min_max(size) + box_size;
-    node.area.measured_size = size;
+    if node.measurements.len() == MEASUREMENTS_KEPT {
+        node.measurements.remove(0);
+    }
+    node.measurements.push(Measurement {
+        limit,
+        size,
+        children_size,
+        children: measured,
+    });
     size
 }
-/// Lays out `id` and its subtree top-down in `rect`, which includes the node's margin.
+/// Lays out `id` and its subtree top-down in `rect`, which includes the node's margin, by the measurement [`measure`]
+/// made last in this pass.
 ///
-/// The subtree must have been measured first with [`measure`]. Each node's [`Area`] is updated, and each visible
-/// widget's [`LayoutWidget::layout`] is called with `context`. If the children don't fit, [`Area::overflowed`] is set,
-/// and debug builds log a warning.
+/// Each node's [`Area`] is updated, its children are placed by the measurement for the limit it was offered, and each
+/// visible widget's [`LayoutWidget::layout`] is called with `context`. If the children don't fit,
+/// [`Area::overflowed`] is set, and debug builds log a warning. A node keeps its measurements in a few spaces only; one
+/// whose measurement was forgotten, because it was measured in more spaces in the pass, is measured again with `units`.
 pub fn layout<Id: Key, Widget: LayoutWidget>(
     nodes: &mut SlotMap<Id, Node<Id, Widget>>,
     children: &SecondaryMap<Id, Vec<Id>>,
     id: Id,
+    rect: PhysicalRect,
+    units: Units,
+    context: &mut Widget::Context,
+) {
+    layout_node(nodes, children, id, rect, None, units, context);
+}
+/// Lays out `id` in `rect` (see [`layout`]) by its measurement in `limit`, measuring it again if it was forgotten, or
+/// by its latest measurement if `limit` is `None`.
+pub(crate) fn layout_node<Id: Key, Widget: LayoutWidget>(
+    nodes: &mut SlotMap<Id, Node<Id, Widget>>,
+    children: &SecondaryMap<Id, Vec<Id>>,
+    id: Id,
     mut rect: PhysicalRect,
+    limit: Option<PhysicalSizeLimit>,
+    units: Units,
     context: &mut Widget::Context,
 ) {
     let node = &mut nodes[id];
-    let box_offsets = node.metrics.box_offsets();
-    if node.style.visibility == Visibility::Collapsed
-        || rect.width() <= box_offsets.horizontal()
-        || rect.height() <= box_offsets.vertical()
-    {
+    if node.style.visibility == Visibility::Collapsed {
+        node.area.measured_size = PhysicalSize::zero();
+        node.area.children_size = PhysicalSize::zero();
         node.area.hidden = true;
+        return;
+    }
+    let found = match limit {
+        Some(limit) => node
+            .measurements
+            .iter()
+            .position(|measurement| measurement.limit == limit),
+        None => node.measurements.len().checked_sub(1),
+    };
+    let index = match found {
+        Some(index) => index,
+        None => {
+            let limit = limit.unwrap_or(rect.size.into());
+            measure_node(nodes, children, id, limit, units, context);
+            nodes[id].measurements.len() - 1
+        }
+    };
+    // The children's measurements are taken out while they are laid out, which doesn't change this node's.
+    let measurement = &mut nodes[id].measurements[index];
+    let (size, children_size) = (measurement.size, measurement.children_size);
+    let measured = std::mem::take(&mut measurement.children);
+    for child in &measured {
+        let area = &mut nodes[child.id].area;
+        area.dropped = child.dropped;
+        // Dropped children aren't laid out, so their sizes are stored here.
+        if child.dropped {
+            area.measured_size = child.size;
+        }
+    }
+    let node = &mut nodes[id];
+    node.area.measured_size = size;
+    node.area.children_size = children_size;
+    let box_offsets = node.metrics.box_offsets();
+    if rect.width() <= box_offsets.horizontal() || rect.height() <= box_offsets.vertical() {
+        node.area.hidden = true;
+        node.measurements[index].children = measured;
         return;
     }
     rect = rect.inner_rect(box_offsets);
@@ -955,16 +1083,24 @@ pub fn layout<Id: Key, Widget: LayoutWidget>(
     node.area.background_rect = rect.outer_rect(node.metrics.padding);
     node.area.border = node.metrics.border;
     if node.area.hidden {
+        node.measurements[index].children = measured;
         return;
     }
     if let Some(widget) = node.widget.as_mut() {
         widget.layout(&node.area, context);
     }
-    let overflow = node.style.layout.layout(nodes, children, id, rect, context);
+    let overflow = node
+        .style
+        .layout
+        .layout(nodes, children, id, rect, &measured, units, context);
+    nodes[id].measurements[index].children = measured;
     // Collapsed and dropped children aren't laid out, so they are marked hidden here.
     for child_id in children.get(id).into_iter().flatten() {
         let child = &mut nodes[*child_id];
-        if child.style.visibility == Visibility::Collapsed || child.area.dropped {
+        if child.style.visibility == Visibility::Collapsed {
+            child.area.dropped = false;
+            child.area.hidden = true;
+        } else if child.area.dropped {
             child.area.hidden = true;
         }
     }
@@ -996,5 +1132,5 @@ pub fn measure_and_layout<Id: Key, Widget: LayoutWidget>(
     } else {
         nodes[id].metrics.outer_max_size().clamp(rect.size)
     };
-    layout(nodes, children, id, rect, context);
+    layout(nodes, children, id, rect, units, context);
 }

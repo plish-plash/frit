@@ -366,6 +366,7 @@ fn styles_are_in_the_themes_grid_units() {
     // In a corner, so that the window's edges don't pad it.
     let root = Gui::column().cross_align(Align::Start).child(node).build(&mut gui);
     gui.set_root(root);
+    gui.set_area(PhysicalRect::from_size(PhysicalSize::new(800, 600)));
     gui.set_scale_factor(1.5);
     gui.layout();
     let to_physical = |units: i32| ((units * grid) as f32 * 1.5).round() as i32;
@@ -384,6 +385,7 @@ fn fixed_size_comes_from_input_not_the_grid() {
     // In a corner, so that the window's edges don't pad it.
     let root = Gui::column().cross_align(Align::Start).child(node).build(&mut gui);
     gui.set_root(root);
+    gui.set_area(PhysicalRect::from_size(PhysicalSize::new(800, 600)));
     gui.set_fixed_size(node, FixedSize::new(Some(13), None));
     assert_eq!(gui.fixed_size(node), FixedSize::new(Some(13), None));
     gui.layout();
