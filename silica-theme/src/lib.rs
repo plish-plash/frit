@@ -586,6 +586,17 @@ impl Theme {
     pub fn surface(&self, role: SurfaceRole) -> Option<&Look> {
         fallbacks(role.name()).find_map(|name| self.surfaces.get(name))
     }
+    /// The padding of a container drawn as `role`: the metric named after the surface, `<surface>.padding`, for the
+    /// first of `role`'s name and the names it falls back to that has one (`panel.sidebar.padding`, then
+    /// `panel.padding`), or else [`MetricRole::PANEL_PADDING`]. A built-in surface's is `window.padding` for
+    /// [`SurfaceRole::WINDOW`] and `panel.padding` for the others; an app gives its own surface a padding with a metric
+    /// in its extension, such as `bar.padding: titlebar.padding`. `None` only if the theme has no `panel.padding`,
+    /// which a loaded theme always has.
+    pub fn surface_padding(&self, role: SurfaceRole) -> Option<Metric> {
+        fallbacks(role.name())
+            .find_map(|name| self.metrics.get(&format!("{name}.padding")).copied())
+            .or_else(|| self.metric_sides(MetricRole::PANEL_PADDING))
+    }
     /// The width of the border of `role` on each side (top, right, bottom, left), in logical pixels: its nine-slice's
     /// insets divided by [`texture_scale`](Self::texture_scale), or zero for a solid color. `None` if the role isn't
     /// defined. Containers with the surface have this border in layout.
@@ -1254,6 +1265,21 @@ surfaces:
             // The base theme is unchanged.
             assert_eq!(base.color(ColorRole::new("status.error")), None);
         }
+    }
+
+    #[test]
+    fn a_surface_is_padded_by_the_metric_named_after_it() {
+        let extension =
+            extension("surfaces: { bar: titlebar, bar.thin: bar }\nmetrics: { bar.padding: titlebar.padding }");
+        let theme = Theme::light().extend(&extension).unwrap();
+        let padding = |role: &'static str| theme.surface_padding(SurfaceRole::new(role));
+        assert_eq!(padding("window"), theme.metric_sides(MetricRole::WINDOW_PADDING));
+        assert_eq!(padding("panel"), theme.metric_sides(MetricRole::PANEL_PADDING));
+        // An app's surface, and one that falls back to it.
+        assert_eq!(padding("bar"), theme.metric_sides(MetricRole::TITLEBAR_PADDING));
+        assert_eq!(padding("bar.thin"), theme.metric_sides(MetricRole::TITLEBAR_PADDING));
+        // A surface without a padding of its own, or that of a surface it falls back to, is padded like a panel.
+        assert_eq!(padding("popup.tooltip"), theme.metric_sides(MetricRole::PANEL_PADDING));
     }
 
     #[test]

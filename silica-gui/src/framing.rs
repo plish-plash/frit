@@ -117,12 +117,7 @@ impl Gui {
     }
     /// `role`'s sides in logical pixels, rounded, or nothing if the theme lacks it.
     fn metric_offsets(&self, role: MetricRole) -> LogicalSideOffsets {
-        self.theme
-            .metric_sides(role)
-            .map_or_else(LogicalSideOffsets::zero, |metric| {
-                let [top, right, bottom, left] = metric.sides.map(|side| side.round() as i32);
-                LogicalSideOffsets::new(top, right, bottom, left)
-            })
+        offsets(self.theme.metric_sides(role))
     }
     /// Writes every node's lengths: its metric style's, its surface's border, and then the borders and padding that
     /// come from where it is, and forgets the measurements of each node whose lengths changed (and its ancestors').
@@ -168,10 +163,9 @@ impl Gui {
         }
     }
     /// Sets every node's lengths from its metric style and its surface alone, with the padding of a container with a
-    /// surface and no padding of its own from its surface: a panel's `panel.padding`, a window's `window.padding`.
+    /// surface and no padding of its own from its surface ([`Theme::surface_padding`]): a panel's `panel.padding`, a
+    /// window's `window.padding`, an app's `bar` surface's `bar.padding`.
     fn reset_lengths(&mut self) {
-        let panel_padding = self.metric_offsets(MetricRole::PANEL_PADDING);
-        let window_padding = self.metric_offsets(MetricRole::WINDOW_PADDING);
         self.tables.open_sides.clear();
         for (id, node) in &mut self.nodes {
             let metric_style = self.tables.metric_styles.get(id).copied().unwrap_or_default();
@@ -182,11 +176,7 @@ impl Gui {
                 && node.widget.is_none()
                 && metric_style.padding.is_none()
             {
-                node.padding = if surface == SurfaceRole::WINDOW {
-                    window_padding
-                } else {
-                    panel_padding
-                };
+                node.padding = offsets(self.theme.surface_padding(surface));
             }
         }
     }
@@ -483,4 +473,12 @@ fn lengths(
     LogicalSideOffsets,
 ) {
     (node.border, node.min_size, node.gap, node.margin, node.padding)
+}
+
+/// A metric's sides in logical pixels, rounded, or nothing for no metric.
+fn offsets(metric: Option<Metric>) -> LogicalSideOffsets {
+    metric.map_or_else(LogicalSideOffsets::zero, |metric| {
+        let [top, right, bottom, left] = metric.sides.map(|side| side.round() as i32);
+        LogicalSideOffsets::new(top, right, bottom, left)
+    })
 }

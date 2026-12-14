@@ -170,7 +170,7 @@ surfaces:
   track: { color: "#d7d7d7" }
 ```
 
-A container with a surface and no widget blocks pointer input to whatever is behind it.
+A container with a surface and no widget blocks pointer input to whatever is behind it, and is padded by the [metric](#metric) named after its surface, `<surface>.padding`: for the first of the surface's name and the names it falls back to that has one, or else `panel.padding`. So a `window` surface is padded by `window.padding`, and a surface an [extension](#extensions) adds by the padding the extension gives it.
 
 ## Visual
 
@@ -305,6 +305,10 @@ colors:
   status.ok: accent
 metrics:
   sidebar.width: 240
+  # A desktop panel's bar, drawn like a title bar and padded like one.
+  bar.padding: titlebar.padding
+surfaces:
+  bar: titlebar
 visuals:
   button.publish: button.send
 icons:

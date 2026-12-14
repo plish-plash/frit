@@ -196,3 +196,29 @@ fn a_tab_view_passes_the_window_edges_to_its_panel() {
         }
     );
 }
+
+#[test]
+fn a_root_with_an_apps_surface_is_padded_by_its_metric() {
+    // A desktop panel's bar: drawn like a title bar and padded like one, rather than like a window.
+    let extension = Extension::from_bytes(
+        "bar",
+        b"surfaces: { bar: titlebar }\nmetrics: { bar.padding: titlebar.padding }",
+    )
+    .unwrap();
+    let mut gui = padded_gui();
+    gui.set_theme(Rc::new(Theme::light().extend(&extension).unwrap()))
+        .unwrap();
+    let button = Button::builder("Button").build(&mut gui, |_| {});
+    let root = Gui::row()
+        .surface(SurfaceRole::new("bar"))
+        .child(button)
+        .build(&mut gui);
+    gui.set_root(root);
+    gui.layout();
+    // The bar fills the window, merging with its edges, and its content is `titlebar.padding` from them.
+    assert_eq!(gui.get_area(root).unwrap().border_rect(), window());
+    assert_eq!(open_sides(&gui, root), Sides::ALL);
+    let padding = metric(&gui, MetricRole::TITLEBAR_PADDING);
+    let button = gui.get_area(button).unwrap().border_rect();
+    assert_eq!(button.origin, PhysicalPoint::new(padding, padding));
+}

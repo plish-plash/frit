@@ -4,6 +4,9 @@
 //! - The panel stretches across the output, and is as tall as its GUI, which is the space it reserves
 //!   ([`ExclusiveZone::OwnSize`](silica_wayland::ExclusiveZone::OwnSize)). Its dropdown list opens below it, past the
 //!   panel, on a surface of its own.
+//! - Its content is a `bar` surface of the app's own, from a theme extension, drawn like a title bar and padded like
+//!   one (by its `bar.padding` metric, `titlebar.padding`) rather than by `window.padding`, which is too much for a
+//!   thin strip at the edge of the screen.
 //! - A button for each window (made-up ones), with its app's icon from the icon theme and its title, shares the space
 //!   between the dropdown and the clock: when the titles don't fit, the buttons are squeezed
 //!   ([`Shrink::Squeeze`](silica_gui::Shrink::Squeeze)), the longest first, and their titles end in an ellipsis. The

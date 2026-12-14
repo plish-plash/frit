@@ -80,6 +80,17 @@ fn window_buttons(gui: &mut Gui) -> Vec<NodeId> {
         .collect()
 }
 
+/// The surface of each panel: drawn like a title bar, and padded like one rather than like a window, since a panel is a
+/// thin strip at the edge of the screen. A surface is padded by the metric named after it.
+const BAR: SurfaceRole = SurfaceRole::new("bar");
+const BAR_PADDING: MetricRole = MetricRole::new("bar.padding");
+const ROLES: RoleSet = RoleSet {
+    surfaces: &[BAR],
+    metrics: &[BAR_PADDING],
+    ..RoleSet::EMPTY
+};
+const EXTENSION: &[u8] = b"surfaces:\n  bar: titlebar\nmetrics:\n  bar.padding: titlebar.padding\n";
+
 /// The time of day in UTC, as `HH:MM:SS`.
 fn clock() -> String {
     let seconds = SystemTime::now()
@@ -125,7 +136,9 @@ impl Panel {
                 .gap(MetricRole::SPACING_RELATED)
                 .children(buttons)
                 .build(gui);
+            // The bar fills the panel, merging with the output's edges, padded by `bar.padding`.
             Gui::row()
+                .surface(BAR)
                 .cross_align(Align::Center)
                 .gap(MetricRole::SPACING_RELATED)
                 .children([workspace.into(), windows, label.into(), notify.into(), quit.into()])
@@ -218,5 +231,11 @@ impl ShellApp for Panel {
 }
 
 pub fn main() {
-    silica_wayland::run_shell(Themes::built_in(), Panel::default());
+    let extension = Extension::from_bytes("panel extension", EXTENSION).unwrap();
+    let themes = Themes::built_in()
+        .extend(&extension)
+        .unwrap()
+        .with_roles(ROLES)
+        .unwrap();
+    silica_wayland::run_shell(themes, Panel::default());
 }
