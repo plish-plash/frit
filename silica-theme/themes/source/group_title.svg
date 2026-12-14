@@ -1,9 +1,0 @@
-<svg width="16" height="16" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
-  <!-- The title of a group box: tab_active.svg with square corners, since it isn't a button. Open at the bottom, where
-       it joins the panel below: its look is drawn over the panel's top border too, so its sides stop one unit above the
-       bottom, and the bottom row is transparent at the edges, so the panel shows there. Used as a nine-slice with
-       insets of [2, 1, 1, 1]. The colors only make the file readable; the theme's colors replace them. -->
-  <path id="border" d="M0,15 V0 H16 V15 Z" fill="#797979"/>
-  <path id="highlight" d="M1,15 V1 H15 V15 Z" fill="#fffffe"/>
-  <path id="fill" d="M1,16 V2 H15 V16 Z" fill="#e5e5e5"/>
-</svg>

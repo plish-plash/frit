@@ -84,6 +84,11 @@ pub(crate) fn padded_gui() -> Gui {
     gui
 }
 
+/// The sides of `node`'s surface that aren't drawn, since they merged with the borders around it.
+pub(crate) fn open_sides(gui: &Gui, node: impl Into<NodeId>) -> Sides {
+    gui.tables.open_sides.get(node.into()).copied().unwrap_or(Sides::NONE)
+}
+
 /// A synthetic keyboard event.
 #[derive(Debug, PartialEq)]
 pub(crate) struct Keyboard {

@@ -8,9 +8,9 @@ fn window() -> PhysicalRect {
     PhysicalRect::from_size(PhysicalSize::new(800, 600))
 }
 
-/// The sides of `node`'s surface that aren't drawn.
-fn open_sides(gui: &Gui, node: impl Into<NodeId>) -> Sides {
-    gui.tables.open_sides.get(node.into()).copied().unwrap_or(Sides::NONE)
+/// The frame around a list view's rows: the scroll area after its selection action bar, if it has one.
+fn frame<T: 'static, M: 'static>(gui: &Gui, list: WidgetId<ListView<T, M>>) -> NodeId {
+    *gui.children(list).last().unwrap()
 }
 
 /// A list view of a few names.
@@ -28,8 +28,44 @@ fn a_region_filling_the_window_merges_with_its_edges() {
     gui.set_root(list);
     gui.layout();
     // The list extends over the window's padding, and its frame is the window's edge, so none of it is drawn.
-    assert_eq!(gui.get_area(list).unwrap().border_rect(), window());
-    assert_eq!(open_sides(&gui, list), Sides::ALL);
+    let frame = frame(&gui, list);
+    assert_eq!(gui.get_area(frame).unwrap().border_rect(), window());
+    assert_eq!(open_sides(&gui, frame), Sides::ALL);
+}
+
+#[test]
+fn what_is_attached_to_a_region_lines_up_with_the_content_around_it() {
+    let mut gui = padded_gui();
+    let remove = Command::builder("Remove").build(&mut gui, |_| {});
+    let list = list().grow().build(&mut gui, |_, _| {});
+    list.set_selection_actions(&mut gui, [remove]);
+    let check = Button::checkbox_builder("Check").build(&mut gui, |_, _| {});
+    let group = GroupBox::builder("Group").child(check).build(&mut gui);
+    let root = Gui::row().child(list).child(group).build(&mut gui);
+    gui.set_root(root);
+    gui.layout();
+    let padding = gui.theme().metric_sides(MetricRole::WINDOW_PADDING).unwrap().sides;
+    let related = metric(&gui, MetricRole::SPACING_RELATED);
+    let bar = gui.children(list)[0];
+    let button = gui.get_area(gui.children(bar)[0]).unwrap().border_rect();
+    let frame = gui.get_area(frame(&gui, list)).unwrap().border_rect();
+    let [heading, panel] = gui.children(group)[..] else {
+        panic!()
+    };
+    let heading = gui.get_area(heading).unwrap().border_rect();
+    let panel = gui.get_area(panel).unwrap().border_rect();
+    // The list's bar and the group box's heading keep the window's padding from its edges, and the frames below them
+    // merge with the window's edges at the bottom and sides, sharing one line between them.
+    assert_eq!(button.origin, PhysicalPoint::new(padding[3] as i32, padding[0] as i32));
+    assert_eq!(heading.min_y(), padding[0] as i32);
+    assert_eq!(frame.min_y() - button.max_y(), related);
+    assert_eq!((frame.min_x(), frame.max_y()), (0, 600));
+    assert_eq!((panel.max_x(), panel.max_y()), (800, 600));
+    assert_eq!(panel.min_x(), frame.max_x());
+    assert!(open_sides(&gui, gui.children(group)[1]).left);
+    // The heading is in line with the group box's content.
+    let check = gui.get_area(check).unwrap().border_rect();
+    assert_eq!(heading.min_x(), check.min_x());
 }
 
 #[test]
@@ -71,6 +107,7 @@ fn a_splitter_shares_its_lines_with_the_lists_in_it() {
     let padding = metric(&gui, MetricRole::PANEL_PADDING);
     let panes = gui.children(splitter)[0];
     let line = gui.get_area(gui.children(panes)[1]).unwrap().content_rect;
+    let (places, files) = (frame(&gui, places), frame(&gui, files));
     let (places_rect, files_rect) = (
         gui.get_area(places).unwrap().border_rect(),
         gui.get_area(files).unwrap().border_rect(),

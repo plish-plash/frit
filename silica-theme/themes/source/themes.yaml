@@ -15,8 +15,6 @@ atlas:
     button_inset: { svg: button_inset.svg, insets: 7 }
     tab: { svg: tab.svg, insets: [9, 7, 5, 7] }
     tab_active: { svg: tab_active.svg, insets: [9, 7, 5, 7] }
-    # A group box's title: the active tab with square corners.
-    group_title: { svg: group_title.svg, insets: [2, 1, 1, 1] }
     # A pressed tab: the highlight becomes a shadow inside the border.
     tab_inset: { svg: tab_inset.svg, insets: [9, 7, 5, 7] }
     checkmark: { svg: checkmark.svg }
@@ -103,8 +101,6 @@ themes:
         caret.width: 1
         tab.gap: 4
         spin.min_width: 96
-        group.padding: 12
-        group.gap: 8
         list.row_padding: [4, 8]
         # How far to either side of its 1-pixel line a splitter's divider can be grabbed.
         splitter.grab: 4
@@ -204,12 +200,6 @@ themes:
             colors: { fill: gray 0.95, border: gray 0.58, highlight: gray 1.0 }
           toggled_hover: *light_active_tab
           toggled_press: *light_active_tab
-        # The title of a group box: a small panel joined to the panel below, with square corners, since it isn't a
-        # button.
-        group.title:
-          normal:
-            image: group_title
-            colors: { fill: gray 0.95, border: gray 0.58, highlight: gray 1.0 }
         # Segments of a segmented control: the button, with the square inner image where they join. The selected
         # segment has the selection color.
         button.segment:
@@ -411,12 +401,6 @@ themes:
             colors: { fill: gray 0.25, border: gray 0.62, highlight: gray 0.45 }
           toggled_hover: *dark_active_tab
           toggled_press: *dark_active_tab
-        # The title of a group box: a small panel joined to the panel below, with square corners, since it isn't a
-        # button.
-        group.title:
-          normal:
-            image: group_title
-            colors: { fill: gray 0.25, border: gray 0.62, highlight: gray 0.45 }
         # Segments of a segmented control: the button, with the square inner image where they join. The selected
         # segment has the selection color.
         button.segment:

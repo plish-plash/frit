@@ -42,7 +42,6 @@ This file has a short history of the work done so far, and the open items, by ca
 
 DESIGN.md (Visual guidelines), the built-in themes' document (`silica-theme/themes/DESIGN.md`) and ARCHITECTURE.md (Style and layout, Borders and padding, and the decision log) already describe it.
 
-- [ ] Attached nodes: rename `Framing::Titled` to `Framing::Attached`; a list view's selection action bar attached above the frame of its rows' scroll area, `spacing.related` from it, which has the `panel` frame again; a group box's title as a `font.heading` heading above its panel, `spacing.related` from it, without the `group.title` visual or its image; the group box's panel padded by `panel.padding` and spaced by `spacing.related`, without `group.padding` and `group.gap`.
 - [ ] The built-in themes: flat containers (panels, popups, the window frame) framed by a 1-pixel line in the separator color, the title bar's groove a line, the active tab flat in the panel's fill, `list.row_padding` 16 at the sides, and a gray hover for a spin box's steppers. Regenerate the atlas.
 
 ### Linux desktop integration

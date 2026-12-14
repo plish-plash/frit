@@ -52,7 +52,7 @@ fn show(gui: &mut Gui, tabs: &[WidgetId<Button<Tab>>], pages: &[NodeId], index: 
 impl Widget for TabView {
     fn draw(&mut self, _context: &mut DrawContext) {}
     fn framing(&self) -> Framing {
-        Framing::Titled
+        Framing::Attached
     }
 }
 impl WidgetId<TabView> {

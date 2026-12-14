@@ -92,8 +92,6 @@ impl ScrollState {
 /// [`set_scroll`](WidgetId::<ScrollArea>::set_scroll).
 pub struct ScrollArea {
     scroll: Rc<ScrollState>,
-    /// Whether it is a list view's, inside the list's frame, with none of its own.
-    for_list: bool,
 }
 
 impl ScrollArea {
@@ -112,12 +110,7 @@ impl ScrollArea {
 }
 impl Widget for ScrollArea {
     fn framing(&self) -> Framing {
-        // A list's rows fill the list's frame, which is the region.
-        if self.for_list {
-            Framing::Content
-        } else {
-            Framing::Region
-        }
+        Framing::Region
     }
     fn input(&mut self, input: &GuiInput, context: &mut InputContext) -> InputAction {
         // The viewport and the scrollbars cover the frame, so clicks don't fall through it to what is behind.
@@ -485,12 +478,7 @@ impl ScrollAreaBuilder {
         };
         // At least as long as a scrollbar's shortest handle along each scrolled axis, whether its scrollbar is shown or
         // not, so that one always fits.
-        let frame = if self.for_list {
-            self.node
-        } else {
-            self.node.surface(SurfaceRole::PANEL)
-        };
-        let frame = frame.metric_style(MetricStyle {
+        let frame = self.node.surface(SurfaceRole::PANEL).metric_style(MetricStyle {
             min_width: horizontal.then_some(MetricRole::CONTROL_HEIGHT),
             min_height: vertical.then_some(MetricRole::CONTROL_HEIGHT),
             ..MetricStyle::new()
@@ -520,13 +508,7 @@ impl ScrollAreaBuilder {
             }
             (false, false) => unreachable!(),
         };
-        let frame = frame.build_widget(
-            gui,
-            ScrollArea {
-                scroll: scroll.clone(),
-                for_list: self.for_list,
-            },
-        );
+        let frame = frame.build_widget(gui, ScrollArea { scroll: scroll.clone() });
         if let Some(parent) = parent {
             gui.add_child(parent, frame);
         }

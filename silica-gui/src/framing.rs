@@ -28,10 +28,11 @@ pub enum Framing {
     /// A container that passes the borders it reaches on to its children, as a plain container does: it extends to
     /// them and takes the padding on itself, so that its children meet them as if they were the container's own.
     Transparent,
-    /// Like [`Transparent`](Self::Transparent), for a region with a title joined to it, such as a tab view's panel and
-    /// its tabs: the title and the region aren't spaced apart, and what is beside it is padded from it as from a
-    /// region.
-    Titled,
+    /// Like [`Transparent`](Self::Transparent), for a widget made of a region and what is attached to it: a tab view
+    /// (its tabs above its panel), a group box (its heading above its panel) or a list view (its selection action bar
+    /// above the frame of its rows). What is attached is spaced from the region by the widget's own gap, not padded
+    /// from it as content beside a region is, and what is beside the widget is padded from it as from a region.
+    Attached,
 }
 
 impl Framing {
@@ -41,7 +42,7 @@ impl Framing {
     }
     /// Whether it passes borders on to its children.
     fn passes(self) -> bool {
-        matches!(self, Framing::Transparent | Framing::Titled)
+        matches!(self, Framing::Transparent | Framing::Attached)
     }
 }
 
@@ -203,7 +204,7 @@ impl Gui {
                     side.set(&mut open);
                 }
                 Framing::Line => *side.get_mut(&mut entry.margin) -= edge.cross,
-                Framing::Transparent | Framing::Titled => {
+                Framing::Transparent | Framing::Attached => {
                     *side.get_mut(&mut entry.margin) -= edge.cross;
                     *side.get_mut(&mut entry.padding) += edge.pad;
                 }
@@ -223,7 +224,7 @@ impl Gui {
                 };
                 self.frame_children(node, Side::ALL.map(|side| Some(side.get(&padding))), framing, context);
             }
-            Framing::Transparent | Framing::Titled => {
+            Framing::Transparent | Framing::Attached => {
                 let padding = self.nodes[node].padding;
                 let borders = Side::ALL.map(|side| edges[side as usize].map(|_| side.get(&padding)));
                 self.frame_children(node, borders, framing, context);
@@ -291,8 +292,8 @@ impl Gui {
             })
             .collect();
         // Beside a region or a line, a gap is a border: a region or line shares the line, and content keeps the
-        // padding from it. A title and its region are joined.
-        if matches!(style.layout, Layout::Box) && framing != Framing::Titled {
+        // padding from it. What is attached to a region is spaced from it by the gap alone.
+        if matches!(style.layout, Layout::Box) && framing != Framing::Attached {
             let (start, end) = Side::along(horizontal);
             let pad = start.get(&context);
             let beside = Edge {
@@ -314,9 +315,11 @@ impl Gui {
                     edges[index][start as usize] = Some(beside);
                 } else if b.is_line() && (a == Framing::Content || a.passes()) {
                     edges[index - 1][end as usize] = Some(beside);
-                } else if a == Framing::Titled && b == Framing::Content {
+                } else if a == Framing::Attached && matches!(b, Framing::Content | Framing::Attached) {
+                    // Two regions with what is attached to them: the later one extends to the earlier one's line and
+                    // shares it, and what is attached to it keeps the padding from it.
                     edges[index][start as usize] = Some(beside);
-                } else if b == Framing::Titled && a == Framing::Content {
+                } else if b == Framing::Attached && a == Framing::Content {
                     edges[index - 1][end as usize] = Some(beside);
                 }
             }

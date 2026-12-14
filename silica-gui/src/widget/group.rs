@@ -1,11 +1,12 @@
 use crate::*;
 
-/// A titled panel around related widgets: like a tab view with one tab, whose title is a small panel with square
-/// corners, which joins the panel below it (DESIGN.md, Surfaces and borders).
+/// A panel around related widgets, with a heading above it that names them (DESIGN.md, Surfaces and borders).
 ///
-/// Its widgets are stacked in a column inside the panel, [`MetricRole::GROUP_PADDING`] from its border and
-/// [`MetricRole::GROUP_GAP`] apart. The title is in [`FontRole::HEADING`]. Assistive technology sees a group named by
-/// the title. Create one with [`GroupBox::builder`].
+/// The heading is its title in [`FontRole::HEADING`], [`MetricRole::SPACING_RELATED`] above the panel. Its widgets are
+/// stacked in a column inside the panel, padded by it ([`MetricRole::PANEL_PADDING`]) and
+/// [`MetricRole::SPACING_RELATED`] apart. Where the panel merges with the borders around it, the heading stays in line
+/// with the content around the group box. Assistive technology sees a group named by the title. Create one with
+/// [`GroupBox::builder`].
 pub struct GroupBox {
     label: Option<WidgetId<Label>>,
 }
@@ -22,7 +23,7 @@ impl GroupBox {
 impl Widget for GroupBox {
     fn draw(&mut self, _context: &mut DrawContext) {}
     fn framing(&self) -> Framing {
-        Framing::Titled
+        Framing::Attached
     }
     fn accessibility(
         &self,
@@ -46,23 +47,10 @@ impl WidgetId<GroupBox> {
     }
 }
 
-/// The title of a [`GroupBox`]: a small panel, drawn over the panel's top border so that it joins it.
-struct GroupTitle;
-
-impl Widget for GroupTitle {
-    fn draw(&mut self, context: &mut DrawContext) {
-        let mut rect = context.area().content_rect;
-        let border = context.theme().surface_border(SurfaceRole::PANEL).unwrap_or_default()[0];
-        rect.size.height += border.to_physical(context.scale());
-        let foreground = context.draw_visual(VisualRole::GROUP_TITLE, VisualState::default(), rect);
-        context.set_foreground(foreground);
-    }
-}
-
 /// Builds a [`GroupBox`]. Create one with [`GroupBox::builder`].
 ///
-/// The builder's style is the group box's, the node placed in the parent. The builder arranges the title and the panel
-/// inside it, so the style's direction is replaced. The children are the widgets inside the panel.
+/// The builder's style is the group box's, the node placed in the parent. The builder arranges the heading and the
+/// panel inside it, so the style's direction is replaced. The children are the widgets inside the panel.
 ///
 /// ```no_run
 /// # use silica_gui::*;
@@ -87,44 +75,32 @@ impl GroupBoxBuilder {
     /// Panics if a child already has a parent.
     pub fn build(mut self, gui: &mut Gui) -> WidgetId<GroupBox> {
         let content = self.node.take_children();
-        // The title comes after the panel in a reversed column, so it is on top and drawn after the panel's border.
         let group = self
             .node
-            .modify_style(|style| style.direction = Direction::ColumnReverse)
+            .modify_style(|style| style.direction = Direction::Column)
+            .metric_style(MetricStyle::new().gap(MetricRole::SPACING_RELATED))
             .build_widget(gui, GroupBox { label: None });
+        // The heading, at the start of its row, as the group box's widgets are in the panel.
+        let label = Label::builder(&self.title)
+            .font(FontRole::HEADING)
+            .align_self(Align::Start)
+            .build(gui);
+        // The group box is named by the title, so the label would only repeat it.
+        if let Some(label) = gui.get_widget_mut(label) {
+            label.accessibility_hidden = true;
+        }
+        // Padded by `panel.padding`, as any panel is.
         let panel = NodeBuilder::new()
             .surface(SurfaceRole::PANEL)
             .modify_style(|style| {
                 style.direction = Direction::Column;
                 style.grow = true;
             })
-            .metric_style(MetricStyle {
-                padding: Some(MetricRole::GROUP_PADDING),
-                gap: Some(MetricRole::GROUP_GAP),
-                ..Default::default()
-            })
+            .metric_style(MetricStyle::new().gap(MetricRole::SPACING_RELATED))
             .children(content)
             .build(gui);
-        let label = Button::label_builder(&self.title).font(FontRole::HEADING).build(gui);
-        // The group box is named by the title, so the label would only repeat it.
-        if let Some(label) = gui.get_widget_mut(label) {
-            label.accessibility_hidden = true;
-        }
-        let title = NodeBuilder::new()
-            .modify_style(|style| style.cross_align = Align::Center)
-            .metric_style(MetricStyle {
-                min_height: Some(MetricRole::CONTROL_HEIGHT),
-                ..Default::default()
-            })
-            .child(label)
-            .build_widget(gui, GroupTitle);
-        // The title sits at the start of its row, as the first tab of a tab view does.
-        let title_row = NodeBuilder::new()
-            .modify_style(|style| style.main_align = Align::Start)
-            .child(title)
-            .build(gui);
+        gui.add_child(group, label);
         gui.add_child(group, panel);
-        gui.add_child(group, title_row);
         if let Some(group) = gui.get_widget_mut(group) {
             group.label = Some(label);
         }

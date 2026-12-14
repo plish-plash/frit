@@ -64,7 +64,7 @@ fn the_selection_action_bar_follows_the_selection() {
 }
 
 #[test]
-fn the_selection_action_bar_is_a_header_inside_the_list() {
+fn the_selection_action_bar_is_attached_above_the_list() {
     let mut gui = padded_gui();
     let remove = command(&mut gui, "Remove");
     let list = ListView::builder("Items", |gui: &mut Gui, name: &String| {
@@ -74,26 +74,19 @@ fn the_selection_action_bar_is_a_header_inside_the_list() {
     .build(&mut gui, |_, _| {});
     list.set_selection_actions(&mut gui, [remove]);
     column_gui(&mut gui, &[list.into()]);
-    let [top, _, bottom, left] = gui
-        .theme()
-        .metric_sides(MetricRole::LIST_ROW_PADDING)
-        .unwrap()
-        .sides
-        .map(|side| side as i32);
-    let inside = gui.get_area(list).unwrap().background_rect;
+    let list_rect = gui.get_area(list).unwrap().content_rect;
     let bar = gui.children(list)[0];
     let button = gui.get_area(gui.children(bar)[0]).unwrap().border_rect();
     let frame = gui.children(list)[1];
-    let rows = gui.get_area(frame).unwrap().border_rect();
-    let row = gui.get_widget(list).unwrap().row(0);
-    let label = gui.get_area(gui.children(row)[0]).unwrap().content_rect;
-    // Like a header, inside the list's frame: padded like a row, so that the button lines up with the rows' content,
-    // and the rows start right below it, with no frame of their own to draw a line between them.
-    assert_eq!(button.origin, inside.origin + PhysicalVector::new(left, top));
-    assert_eq!(button.min_x(), label.min_x());
-    assert_eq!(rows.min_y(), button.max_y() + bottom);
-    assert_eq!(rows.min_x(), inside.min_x());
-    assert!(!gui.tables.surfaces.contains_key(frame));
+    let frame_rect = gui.get_area(frame).unwrap().border_rect();
+    // The bar is at the list's start, and the frame around the rows below it, as close as related controls are.
+    assert_eq!(button.origin, list_rect.origin);
+    assert_eq!(
+        frame_rect.min_y() - button.max_y(),
+        metric(&gui, MetricRole::SPACING_RELATED)
+    );
+    assert_eq!(frame_rect.min_x(), list_rect.min_x());
+    assert_eq!(gui.tables.surfaces.get(frame), Some(&SurfaceRole::PANEL));
 }
 
 #[test]

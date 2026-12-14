@@ -210,7 +210,8 @@ pub trait Widget: Upcast + 'static {
     }
     /// What the widget is for borders and padding (DESIGN.md, Surfaces and borders): content, a region with a frame of
     /// its own that merges with the borders it reaches, a line that divides its container, or a container made of
-    /// other widgets that passes the borders it reaches on to them. `Gui` works out the node's margin, padding and
+    /// other widgets that passes the borders it reaches on to them, as a plain container or as a region with something
+    /// attached to it. `Gui` works out the node's margin, padding and
     /// border from it, and from where the node is, before every layout. The default is [`Framing::Content`].
     fn framing(&self) -> Framing {
         Framing::Content

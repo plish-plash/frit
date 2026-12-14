@@ -455,12 +455,7 @@ impl MetricRole {
     pub const SPIN_MIN_WIDTH: MetricRole = MetricRole("spin.min_width");
     /// The width of a spin box's up and down buttons.
     pub const SPIN_BUTTON_WIDTH: MetricRole = MetricRole("spin.button_width");
-    /// The space between a group box's panel and its content.
-    pub const GROUP_PADDING: MetricRole = MetricRole("group.padding");
-    /// The space between the widgets in a group box.
-    pub const GROUP_GAP: MetricRole = MetricRole("group.gap");
-    /// The space between a list view's row (or grid cell) and its content, and around its selection action bar: side
-    /// offsets.
+    /// The space between a list view's row (or grid cell) and its content: side offsets.
     pub const LIST_ROW_PADDING: MetricRole = MetricRole("list.row_padding");
     /// How far to either side of a splitter's divider it can be grabbed, over the panes. The divider itself is a line
     /// [`SEPARATOR_WIDTH`](Self::SEPARATOR_WIDTH) thick, which would be hard to hit alone.
@@ -501,8 +496,6 @@ impl MetricRole {
         Self::SEGMENT_OVERLAP,
         Self::SPIN_MIN_WIDTH,
         Self::SPIN_BUTTON_WIDTH,
-        Self::GROUP_PADDING,
-        Self::GROUP_GAP,
         Self::LIST_ROW_PADDING,
         Self::SPLITTER_GRAB,
         Self::SCROLLBAR_WIDTH,
@@ -612,11 +605,6 @@ impl VisualRole {
     /// The track of a scrollbar, behind the handle, over the whole scrollbar. Square, since it isn't something to press
     /// and sits at the edge of the scrolled content. Falls back to [`TRACK`](Self::TRACK).
     pub const TRACK_SCROLLBAR: VisualRole = VisualRole("track.scrollbar");
-    /// The title of a group box: a small panel with square corners, joined to the panel below it. Like the active tab
-    /// ([`BUTTON_TAB`](Self::BUTTON_TAB) toggled on), its look is drawn over the panel's top border too, so it must be
-    /// open at the bottom, with the panel's fill. It isn't a button, so it has square corners and no hover or press
-    /// look.
-    pub const GROUP_TITLE: VisualRole = VisualRole("group.title");
     /// The background of a progress bar, over the whole bar. Falls back to [`TRACK`](Self::TRACK).
     pub const TRACK_PROGRESS: VisualRole = VisualRole("track.progress");
     /// The bar of a progress bar, drawn over its track from the start, as long as the progress.
@@ -656,7 +644,6 @@ impl VisualRole {
         Self::GRIP,
         Self::TRACK,
         Self::PROGRESS,
-        Self::GROUP_TITLE,
         Self::LIST_ROW,
         Self::SPLITTER,
         Self::FOCUS,
