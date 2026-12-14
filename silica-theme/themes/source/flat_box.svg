@@ -1,7 +1,7 @@
 <svg width="3" height="3" viewBox="0 0 3 3" xmlns="http://www.w3.org/2000/svg">
-  <!-- A flat box: a 1-unit border around the fill, with no highlight or shadow, for what is shown but not pressed or
-       grouped, such as a tooltip. Used as a nine-slice with insets of 1, which are its border in layout. The colors
-       only make the file readable; the theme's colors replace them. -->
+  <!-- A flat box: a 1-unit border around the fill, with no highlight or shadow, for containers: panels, popups,
+       tooltips and the window's frame. Used as a nine-slice with insets of 1, which are its border in layout. The
+       colors only make the file readable; the theme's colors replace them. -->
   <rect id="border" x="0" y="0" width="3" height="3" fill="#797979"/>
   <rect id="fill" x="1" y="1" width="1" height="1" fill="#e5e5e5"/>
 </svg>

@@ -14,19 +14,19 @@ atlas:
     # Pressed in: the shadow inside at the top and the highlight inside at the bottom, with the border in place.
     button_inset: { svg: button_inset.svg, insets: 7 }
     tab: { svg: tab.svg, insets: [9, 7, 5, 7] }
-    tab_active: { svg: tab_active.svg, insets: [9, 7, 5, 7] }
+    # The active tab: flat, framed like a panel, with the tabs' rounded top corners, and open at the bottom.
+    tab_active: { svg: tab_active.svg, insets: [7, 7, 1, 7] }
     # A pressed tab: the highlight becomes a shadow inside the border.
     tab_inset: { svg: tab_inset.svg, insets: [9, 7, 5, 7] }
     checkmark: { svg: checkmark.svg }
     dropdown_arrow: { svg: dropdown_arrow.svg }
     arrow_small_down: { svg: arrow_small.svg }
     arrow_small_up: { svg: arrow_small.svg, flip: true }
-    # Raised panels, and the inset frame of text fields. The insets are their border in layout.
-    panel: { svg: panel.svg, insets: [2, 1, 2, 1] }
+    # The inset frame of text fields. The insets are its border in layout.
     panel_inset: { svg: panel_inset.svg, insets: [2, 1, 2, 1] }
-    # A window's title bar, when silica draws it: flat, with a groove at the bottom. The insets are its border.
-    titlebar: { svg: titlebar.svg, insets: [0, 0, 2, 0] }
-    # Tooltips: an outlined box, flat since it is only shown. The insets are its border.
+    # A window's title bar, when silica draws it: flat, with a line at the bottom. The insets are its border.
+    titlebar: { svg: titlebar.svg, insets: [0, 0, 1, 0] }
+    # Containers (panels, popups, tooltips, the window's frame): flat, framed by a line. The insets are their border.
     flat_box: { svg: flat_box.svg, insets: 1 }
     # The square inner image of segments, where they join their neighbors, and pressed.
     button_inner: { svg: button_inner.svg, insets: 7 }
@@ -101,7 +101,8 @@ themes:
         caret.width: 1
         tab.gap: 4
         spin.min_width: 96
-        list.row_padding: [4, 8]
+        # The sides are `panel.padding`, so that a row's content lines up with the content around the list.
+        list.row_padding: [4, 16]
         # How far to either side of its 1-pixel line a splitter's divider can be grabbed.
         splitter.grab: 4
         scrollbar.width: 16
@@ -112,7 +113,7 @@ themes:
         segment.overlap: [1, 1, 2, 1]
         separator.width: 1
         # The title bar silica draws when the desktop doesn't: 28-pixel buttons, 4 from its edges, with the title
-        # centered between them. With its groove, it is 38 tall.
+        # centered between them. With its line, it is 37 tall.
         titlebar.padding: 4
         titlebar.button_size: 28
         window.resize_border: 8
@@ -122,21 +123,20 @@ themes:
         font.body: { size: 14, line_height: 20 }
         font.heading: { size: 16, line_height: 24, weight: 600 }
         font.title: { size: 20, line_height: 28, weight: 600 }
-      # Containers: drawn behind their content, with their border in layout. Panels and popups are raised; fields are
-      # inset, with their shadow and highlight inside the border.
+      # Containers: drawn behind their content, with their border in layout. Panels, popups and the window's frame are
+      # flat, framed by a line in the separator color; fields are inset, with their shadow and highlight inside the
+      # border.
       surfaces:
         panel: &light_panel
-          image: panel
-          colors: { fill: gray 0.95, border: gray 0.58, highlight: gray 1.0, shadow: gray 0.38 }
-        popup: *light_panel
-        popup.tooltip:
           image: flat_box
           colors: { fill: gray 0.95, border: gray 0.58 }
+        popup: *light_panel
+        popup.tooltip: *light_panel
         # The frame of a window that silica decorates: a panel around the title bar and the content.
         window: *light_panel
         titlebar:
           image: titlebar
-          colors: { fill: gray 0.95, border: gray 0.58, highlight: gray 1.0 }
+          colors: { fill: gray 0.95, border: gray 0.58 }
         field:
           image: panel_inset
           colors: { fill: gray 0.9, border: gray 0.58, highlight: gray 1.0, shadow: gray 0.72 }
@@ -174,10 +174,16 @@ themes:
           normal: { image: button, inner: button_inner, colors: { base: indigo 1.0, offsets: light } }
           hover: { image: button, inner: button_inner, colors: { base: indigo 1.0, offsets: light_hover } }
           press: { image: button_inset, inner: button_inner_inset, colors: { base: indigo 1.0, offsets: light_inset } }
+        # Menu items: the selection color when hovered, since hovering chooses.
         button.flat:
           normal: { color: "#00000000" }
           hover: { color: blue 0.84 }
           press: { color: blue 0.84 }
+        # A spin box's steppers: gray when hovered, as the title bar's buttons, since they act rather than choose.
+        button.flat.stepper:
+          normal: { color: "#00000000" }
+          hover: { color: gray 0.88 }
+          press: { color: gray 0.8 }
         # The minimize, maximize and close buttons on a title bar: flat, and gray rather than the selection color when
         # hovered, since they aren't a choice in a menu.
         button.titlebar:
@@ -194,10 +200,10 @@ themes:
           press:
             image: tab_inset
             colors: { base: gray 1.0, offsets: light_inset }
-          # The active tab: the panel's colors, and no hover or press look.
+          # The active tab: flat, in the panel's colors, and with no hover or press look.
           toggled: &light_active_tab
             image: tab_active
-            colors: { fill: gray 0.95, border: gray 0.58, highlight: gray 1.0 }
+            colors: { fill: gray 0.95, border: gray 0.58 }
           toggled_hover: *light_active_tab
           toggled_press: *light_active_tab
         # Segments of a segmented control: the button, with the square inner image where they join. The selected
@@ -326,20 +332,19 @@ themes:
         separator: gray 0.62
       metrics: *metrics
       fonts: *fonts
-      # Containers: drawn behind their content, with their border in layout. Panels and popups are raised; fields are
-      # inset, with their shadow and highlight inside the border.
+      # Containers: drawn behind their content, with their border in layout. Panels, popups and the window's frame are
+      # flat, framed by a line in the separator color; fields are inset, with their shadow and highlight inside the
+      # border.
       surfaces:
         panel: &dark_panel
-          image: panel
-          colors: { fill: gray 0.25, border: gray 0.62, highlight: gray 0.45, shadow: gray 0.12 }
-        popup: *dark_panel
-        popup.tooltip:
           image: flat_box
           colors: { fill: gray 0.25, border: gray 0.62 }
+        popup: *dark_panel
+        popup.tooltip: *dark_panel
         window: *dark_panel
         titlebar:
           image: titlebar
-          colors: { fill: gray 0.25, border: gray 0.62, highlight: gray 0.45 }
+          colors: { fill: gray 0.25, border: gray 0.62 }
         field:
           image: panel_inset
           colors: { fill: gray 0.2, border: gray 0.62, highlight: gray 0.45, shadow: gray 0.12 }
@@ -381,6 +386,10 @@ themes:
           normal: { color: "#00000000" }
           hover: { color: blue 0.36 }
           press: { color: blue 0.36 }
+        button.flat.stepper:
+          normal: { color: "#00000000" }
+          hover: { color: gray 0.32 }
+          press: { color: gray 0.4 }
         button.titlebar:
           normal: { color: "#00000000" }
           hover: { color: gray 0.32 }
@@ -395,10 +404,10 @@ themes:
           press:
             image: tab_inset
             colors: { base: gray 0.2, offsets: dark }
-          # The active tab: the panel's colors, and no hover or press look.
+          # The active tab: flat, in the panel's colors, and with no hover or press look.
           toggled: &dark_active_tab
             image: tab_active
-            colors: { fill: gray 0.25, border: gray 0.62, highlight: gray 0.45 }
+            colors: { fill: gray 0.25, border: gray 0.62 }
           toggled_hover: *dark_active_tab
           toggled_press: *dark_active_tab
         # Segments of a segmented control: the button, with the square inner image where they join. The selected

@@ -1,10 +1,8 @@
 <svg width="16" height="16" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
-  <!-- The active tab: the top of button.svg, open at the bottom, where it joins the panel below. Its look is drawn over
-       the panel's top border (a border row and a highlight row) too, so its sides stop one unit above the bottom, to
-       meet the panel's border, and the bottom row is transparent at the edges, so the panel shows there: its
-       highlight, or its side border under a tab at the panel's edge. The colors only make the file readable; the
-       theme's colors replace them. -->
-  <path id="border" d="M0,15 V6 A6,6 0 0 1 6,0 H10 A6,6 0 0 1 16,6 V15 Z" fill="#797979"/>
-  <path id="highlight" d="M1,15 V6 A5,5 0 0 1 6,1 H10 A5,5 0 0 1 15,6 V15 Z" fill="#fffffe"/>
-  <path id="fill" d="M1,16 V7 A5,5 0 0 1 6,2 H10 A5,5 0 0 1 15,7 V16 Z" fill="#e5e5e5"/>
+  <!-- The active tab: flat, framed like a panel along its top and sides, with the inactive tabs' rounded top corners so
+       that the tabs look alike, and open at the bottom, where it joins the panel below. Its look is drawn over the
+       panel's top border (one row) too, so its sides run down to the bottom to meet the panel's border, and its fill
+       covers the border under it. The colors only make the file readable; the theme's colors replace them. -->
+  <path id="border" d="M0,16 V6 A6,6 0 0 1 6,0 H10 A6,6 0 0 1 16,6 V16 Z" fill="#797979"/>
+  <path id="fill" d="M1,16 V6 A5,5 0 0 1 6,1 H10 A5,5 0 0 1 15,6 V16 Z" fill="#e5e5e5"/>
 </svg>

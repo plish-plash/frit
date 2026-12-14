@@ -32,17 +32,11 @@ This file has a short history of the work done so far, and the open items, by ca
 
 **Phase 8: Linux desktop integration** (in progress). Icons moved out of the atlas into SVGs, with an `IconProvider` that hosts put in front of the theme, and `silica-wayland` gives every window the user's freedesktop icon theme, followed when it changes.
 
-**Since then:** tooltips; parley for text layout and editing, with silica's own glyph rasterizer and atlas; scrollbars shown only while content doesn't fit; a better slider; the input method told about password fields, and password text cleared from memory; color SVG pictures, and pictures named from the icon theme; a context menu for text fields; the app action bar at the start of the title bar; rows whose children shrink to fit, with ellipsized labels, squeezed tabs and dropdowns, and breadcrumbs that drop the items that don't fit into a menu; splitters whose divider is a thin line, grabbed beside it over the panes; framed scroll areas and list views whose borders merge with the borders they reach, and padding from containers rather than apps.
+**Since then:** tooltips; parley for text layout and editing, with silica's own glyph rasterizer and atlas; scrollbars shown only while content doesn't fit; a better slider; the input method told about password fields, and password text cleared from memory; color SVG pictures, and pictures named from the icon theme; a context menu for text fields; the app action bar at the start of the title bar; rows whose children shrink to fit, with ellipsized labels, squeezed tabs and dropdowns, and breadcrumbs that drop the items that don't fit into a menu; splitters whose divider is a thin line, grabbed beside it over the panes; framed scroll areas and list views whose borders merge with the borders they reach, and padding from containers rather than apps; visual guidelines in place of a fixed visual language, with flat containers in the built-in themes, group boxes titled by headings, and a list's selection action bar attached above it.
 
 ---
 
 ## Open items
-
-### Visual guidelines (in progress)
-
-DESIGN.md (Visual guidelines), the built-in themes' document (`silica-theme/themes/DESIGN.md`) and ARCHITECTURE.md (Style and layout, Borders and padding, and the decision log) already describe it.
-
-- [ ] The built-in themes: flat containers (panels, popups, the window frame) framed by a 1-pixel line in the separator color, the title bar's groove a line, the active tab flat in the panel's fill, `list.row_padding` 16 at the sides, and a gray hover for a spin box's steppers. Regenerate the atlas.
 
 ### Linux desktop integration
 

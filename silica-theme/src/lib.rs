@@ -952,7 +952,8 @@ mod tests {
     #[test]
     fn surface_borders_are_logical() {
         let theme = Theme::light();
-        assert_eq!(theme.surface_border(SurfaceRole::PANEL), Some([2, 1, 2, 1]));
+        assert_eq!(theme.surface_border(SurfaceRole::PANEL), Some([1, 1, 1, 1]));
+        assert_eq!(theme.surface_border(SurfaceRole::FIELD), Some([2, 1, 2, 1]));
         assert_eq!(theme.surface_border(SurfaceRole::new("unknown")), None);
     }
 

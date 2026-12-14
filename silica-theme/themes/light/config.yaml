@@ -26,7 +26,7 @@ metrics:
   caret.width: 1
   tab.gap: 4
   spin.min_width: 96
-  list.row_padding: [4, 8]
+  list.row_padding: [4, 16]
   splitter.grab: 4
   scrollbar.width: 16
   icon.size: 16
@@ -43,27 +43,27 @@ fonts:
   font.title: { size: 20, line_height: 28, weight: 600 }
 surfaces:
   panel:
-    rect: { min: [18, 102], max: [30, 114] }
-    insets: [4, 2]
-    colors: { fill: "#eeeeee", border: "#7a7a7a", highlight: "#ffffff", shadow: "#424242" }
+    rect: { min: [34, 68], max: [40, 74] }
+    insets: 2
+    colors: { fill: "#eeeeee", border: "#7a7a7a" }
   popup:
-    rect: { min: [18, 102], max: [30, 114] }
-    insets: [4, 2]
-    colors: { fill: "#eeeeee", border: "#7a7a7a", highlight: "#ffffff", shadow: "#424242" }
+    rect: { min: [34, 68], max: [40, 74] }
+    insets: 2
+    colors: { fill: "#eeeeee", border: "#7a7a7a" }
   popup.tooltip:
     rect: { min: [34, 68], max: [40, 74] }
     insets: 2
     colors: { fill: "#eeeeee", border: "#7a7a7a" }
   window:
-    rect: { min: [18, 102], max: [30, 114] }
-    insets: [4, 2]
-    colors: { fill: "#eeeeee", border: "#7a7a7a", highlight: "#ffffff", shadow: "#424242" }
+    rect: { min: [34, 68], max: [40, 74] }
+    insets: 2
+    colors: { fill: "#eeeeee", border: "#7a7a7a" }
   titlebar:
-    rect: { min: [68, 136], max: [76, 144] }
-    insets: [0, 0, 4, 0]
-    colors: { fill: "#eeeeee", border: "#7a7a7a", highlight: "#ffffff" }
+    rect: { min: [68, 136], max: [74, 142] }
+    insets: [0, 0, 2, 0]
+    colors: { fill: "#eeeeee", border: "#7a7a7a" }
   field:
-    rect: { min: [32, 102], max: [44, 114] }
+    rect: { min: [18, 102], max: [30, 114] }
     insets: [4, 2]
     colors: { fill: "#dedede", border: "#7a7a7a", highlight: "#ffffff", shadow: "#a4a4a4" }
 states:
@@ -171,17 +171,21 @@ visuals:
     normal: { color: "#00000000" }
     hover: { color: "#99d3f9" }
     press: { color: "#99d3f9" }
+  button.flat.stepper:
+    normal: { color: "#00000000" }
+    hover: { color: "#d7d7d7" }
+    press: { color: "#bebebe" }
   button.titlebar:
     normal: { color: "#00000000" }
     hover: { color: "#d7d7d7" }
     press: { color: "#bebebe" }
   button.tab:
     normal:
-      rect: { min: [80, 102], max: [112, 134] }
+      rect: { min: [66, 102], max: [98, 134] }
       insets: [18, 14, 10, 14]
       colors: { fill: "#d7d7d7", border: "#7a7a7a", highlight: "#ffffff", shadow: "#424242" }
     hover:
-      rect: { min: [80, 102], max: [112, 134] }
+      rect: { min: [66, 102], max: [98, 134] }
       insets: [18, 14, 10, 14]
       colors: { fill: "#e4e4e4", border: "#7a7a7a", highlight: "#ffffff", shadow: "#424242" }
     press:
@@ -190,16 +194,16 @@ visuals:
       colors: { fill: "#d7d7d7", border: "#7a7a7a", highlight: "#ffffff", shadow: "#a4a4a4" }
     toggled:
       rect: { min: [0, 136], max: [32, 168] }
-      insets: [18, 14, 10, 14]
-      colors: { fill: "#eeeeee", border: "#7a7a7a", highlight: "#ffffff" }
+      insets: [14, 14, 2, 14]
+      colors: { fill: "#eeeeee", border: "#7a7a7a" }
     toggled_hover:
       rect: { min: [0, 136], max: [32, 168] }
-      insets: [18, 14, 10, 14]
-      colors: { fill: "#eeeeee", border: "#7a7a7a", highlight: "#ffffff" }
+      insets: [14, 14, 2, 14]
+      colors: { fill: "#eeeeee", border: "#7a7a7a" }
     toggled_press:
       rect: { min: [0, 136], max: [32, 168] }
-      insets: [18, 14, 10, 14]
-      colors: { fill: "#eeeeee", border: "#7a7a7a", highlight: "#ffffff" }
+      insets: [14, 14, 2, 14]
+      colors: { fill: "#eeeeee", border: "#7a7a7a" }
   button.segment:
     normal:
       rect: { min: [36, 0], max: [68, 32] }
@@ -228,17 +232,17 @@ visuals:
       colors: { fill: "#99d3f9", border: "#7a7a7a", highlight: "#ffffff", shadow: "#a4a4a4" }
   track:
     normal:
-      rect: { min: [78, 136], max: [110, 168] }
+      rect: { min: [76, 136], max: [108, 168] }
       insets: 14
       colors: { fill: "#dedede" }
   track.scrollbar:
     normal:
-      rect: { min: [112, 136], max: [118, 142] }
+      rect: { min: [110, 136], max: [116, 142] }
       insets: 2
       colors: { fill: "#dedede" }
   progress:
     normal:
-      rect: { min: [46, 102], max: [78, 134] }
+      rect: { min: [32, 102], max: [64, 134] }
       insets: 14
       colors: { fill: "#a6e0ff", border: "#4a81a4" }
   splitter:

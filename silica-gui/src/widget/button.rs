@@ -17,8 +17,8 @@ pub(crate) enum ButtonKind {
     Segment,
     /// An item in a menu, drawn as [`VisualRole::BUTTON_FLAT`].
     MenuItem,
-    /// One of a spin box's up and down buttons, drawn as [`VisualRole::BUTTON_FLAT`]. It isn't focusable, and it is
-    /// hidden from assistive technology: the spin box handles the keys and actions that step its value.
+    /// One of a spin box's up and down buttons, drawn as [`VisualRole::BUTTON_FLAT_STEPPER`]. It isn't focusable, and
+    /// it is hidden from assistive technology: the spin box handles the keys and actions that step its value.
     Stepper,
     /// A button on a window's title bar, drawn as [`VisualRole::BUTTON_TITLEBAR`]. It isn't focusable: the desktop's
     /// own keys close and maximize windows.
@@ -32,7 +32,8 @@ impl ButtonKind {
             ButtonKind::Button => VisualRole::BUTTON,
             ButtonKind::CheckBox => VisualRole::BUTTON_CHECKBOX,
             ButtonKind::Tab => VisualRole::BUTTON_TAB,
-            ButtonKind::MenuItem | ButtonKind::Stepper => VisualRole::BUTTON_FLAT,
+            ButtonKind::MenuItem => VisualRole::BUTTON_FLAT,
+            ButtonKind::Stepper => VisualRole::BUTTON_FLAT_STEPPER,
             ButtonKind::Segment => VisualRole::BUTTON_SEGMENT,
             ButtonKind::WindowControl => VisualRole::BUTTON_TITLEBAR,
         }

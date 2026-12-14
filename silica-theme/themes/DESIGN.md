@@ -29,10 +29,10 @@ Depth is a convention for how the edges of controls are drawn. It suggests a sli
 
 ## Shapes
 
-- **Rounded corners mark what can be pressed:** buttons, check boxes, dropdown buttons, the outer corners of segmented controls, inactive tabs, and slider handles. A slider's track has its handle's rounded ends.
-- **Everything else is square:** the window, panels, popups, menus, tooltips, text fields, spin boxes, the active tab and scrollbars.
+- **Rounded corners mark what can be pressed:** buttons, check boxes, dropdown buttons, the outer corners of segmented controls, tabs, and slider handles. A slider's track has its handle's rounded ends. The active tab is the one exception: it can't be pressed, but it keeps the tabs' rounded top corners, so that the active and inactive tabs look like one row of tabs.
+- **Everything else is square:** the window, panels, popups, menus, tooltips, text fields, spin boxes and scrollbars.
 - **Containers are framed by a 1-pixel line** in the separator color, the same line as a separator or a splitter's divider, so a merged border, a divider and a frame look alike. The title bar silica draws is flat, with that line along its bottom.
-- **Tabs:** an inactive tab is a button with a square bottom, standing on its panel. The active tab is flat, in the panel's fill, framed on its top and sides by the panel's line and open at the bottom, so it reads as part of the panel.
+- **Tabs:** an inactive tab is a button with a square bottom, standing on its panel. The active tab has the same rounded top corners, but it is flat, in the panel's fill, framed on its top and sides by the panel's line and open at the bottom, so it reads as part of the panel.
 
 ## States
 

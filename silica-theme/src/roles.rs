@@ -544,7 +544,7 @@ impl SurfaceRole {
     /// the window's content. Its nine-slice's insets are the frame's border.
     pub const WINDOW: SurfaceRole = SurfaceRole("window");
     /// A window's title bar, when silica draws it, inside the [`WINDOW`](Self::WINDOW) frame. Its nine-slice's insets are
-    /// the title bar's border, such as a groove along the bottom that separates it from the content.
+    /// the title bar's border, such as a line along the bottom that separates it from the content.
     pub const TITLEBAR: SurfaceRole = SurfaceRole("titlebar");
     /// The surface roles every theme must define.
     pub const BUILT_IN: &[SurfaceRole] = &[Self::PANEL, Self::POPUP, Self::FIELD, Self::WINDOW, Self::TITLEBAR];
@@ -570,6 +570,9 @@ impl VisualRole {
     pub const BUTTON_DEFAULT: VisualRole = VisualRole("button.default");
     /// A button without a frame until it is hovered, such as an item in a menu.
     pub const BUTTON_FLAT: VisualRole = VisualRole("button.flat");
+    /// One of a spin box's up and down buttons: flat until hovered. Optional: it falls back to
+    /// [`BUTTON_FLAT`](Self::BUTTON_FLAT).
+    pub const BUTTON_FLAT_STEPPER: VisualRole = VisualRole("button.flat.stepper");
     /// A tab. Toggled on, it is the active tab, which joins the panel below it: its look is drawn over the panel's
     /// top border too, so it must be open at the bottom, with the panel's fill.
     pub const BUTTON_TAB: VisualRole = VisualRole("button.tab");

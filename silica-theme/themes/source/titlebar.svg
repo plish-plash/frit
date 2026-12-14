@@ -1,9 +1,7 @@
-<svg width="4" height="4" viewBox="0 0 4 4" xmlns="http://www.w3.org/2000/svg">
-  <!-- A window's title bar: flat, with a groove along the bottom that separates it from the content, as between the
-       segments of a vertical segmented control: a border row, with a highlight row below it. Used as a nine-slice with
-       insets of [0, 0, 2, 0], which are the title bar's border in layout. The colors only make the file readable; the
-       theme's colors replace them. -->
-  <rect id="fill" x="0" y="0" width="4" height="2" fill="#e5e5e5"/>
-  <rect id="border" x="0" y="2" width="4" height="1" fill="#797979"/>
-  <rect id="highlight" x="0" y="3" width="4" height="1" fill="#ffffff"/>
+<svg width="3" height="3" viewBox="0 0 3 3" xmlns="http://www.w3.org/2000/svg">
+  <!-- A window's title bar: flat, with a line along the bottom that separates it from the content, as a panel's border
+       does. Used as a nine-slice with insets of [0, 0, 1, 0], which are the title bar's border in layout. The colors
+       only make the file readable; the theme's colors replace them. -->
+  <rect id="fill" x="0" y="0" width="3" height="2" fill="#e5e5e5"/>
+  <rect id="border" x="0" y="2" width="3" height="1" fill="#797979"/>
 </svg>

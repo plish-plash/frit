@@ -93,12 +93,12 @@ All metrics except `button.padding`, `field.padding`, `segment.overlap`, `list.r
 
 | Surface role | Used for |
 |---|---|
-| `panel` | A group of related controls: the page of a tab view, or any container an app gives it, such as one around a scroll area that needs a border. |
+| `panel` | The frame of part of a window: a tab view's page, a group box's panel, a splitter, a scroll area, a list view, or any container an app gives it. Where it reaches the borders around it, those sides aren't drawn, so it should be flat, framed by a line that looks like a separator's (DESIGN.md, Containers are flat). |
 | `popup` | Something shown above the rest of the window: a dropdown's menu. |
 | `popup.tooltip` | Optional. A tooltip, around its text (with `field.padding` between them): a short description of a widget, shown while the pointer rests on it. Without it, `popup`. |
 | `field` | Where the user enters a value: text fields. |
 | `window` | The frame of a window, around its title bar and content, when silica draws the window's decorations because the desktop doesn't. |
-| `titlebar` | A window's title bar, when silica draws it, inside the `window` frame. Its border separates it from the content, such as a groove along the bottom. |
+| `titlebar` | A window's title bar, when silica draws it, inside the `window` frame. Its border separates it from the content, such as a line along the bottom. |
 
 | Visual role | Used for |
 |---|---|
@@ -109,6 +109,7 @@ All metrics except `button.padding`, `field.padding`, `segment.overlap`, `list.r
 | `button.send` | Optional: buttons of commands that send something out of the app, such as Send or Publish (`CommandRole::SEND`). |
 | `button.default` | The default button, which Enter triggers: a dialog's affirmative action, such as OK or Save. It is drawn for whichever button is the default, whatever its own role. |
 | `button.flat` | Buttons without a frame until hovered: menu items. |
+| `button.flat.stepper` | Optional: a spin box's up and down buttons, without a frame until hovered. Falls back to `button.flat`. |
 | `button.tab` | Tabs. Toggled on is the active tab, which joins the panel below: its look is drawn over the panel's top border too, so it must be open at the bottom, with the panel's fill. |
 | `button.checkbox` | The box of a check box, which shows `checkmark` when on rather than a toggled look. |
 | `button.dropdown` | Dropdown buttons. |
