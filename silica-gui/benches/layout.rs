@@ -1,9 +1,11 @@
-//! Times a full layout of a few trees that stress different parts of layout, without a GPU device or a window.
+//! Times layout of a few trees that stress different parts of layout, without a GPU device or a window.
 //!
 //! Run it with `cargo bench -p silica-gui --bench layout`, optionally followed by part of a case's name to run only the
-//! cases that contain it. Each case is laid out once to settle (a scroll area may ask for a second pass), then timed
-//! over many layouts of the whole tree; the mean and the fastest are printed per layout. Cases whose leaves count their
-//! measures also print how many times a leaf was measured per layout, which doesn't depend on the machine.
+//! cases that contain it. Each case is laid out once to settle, then timed over many layouts after two kinds of change:
+//! a resize, which offers every node a new space and so measures the whole tree, and a change to one leaf, which
+//! measures only the leaf and its ancestors again (and whatever they offer a new space). The mean and the fastest are
+//! printed per layout. Cases whose leaves count their measures also print how many times a leaf was measured per
+//! layout, which doesn't depend on the machine.
 
 use std::{
     cell::Cell,
@@ -34,29 +36,63 @@ impl Widget for Probe {
     fn draw(&mut self, _context: &mut DrawContext) {}
 }
 
-/// A tree to lay out, and the counter its probes share, if it has any.
+/// A tree to lay out, one of its leaves to change, and the counter its probes share, if it has any.
 struct Case {
     name: &'static str,
     gui: Gui,
+    width: i32,
+    leaf: NodeId,
     measures: Option<(Rc<Cell<usize>>, usize)>,
+}
+
+/// A change to time a layout after.
+#[derive(Clone, Copy)]
+enum Change {
+    /// A new width for the window, from 16 that take turns: more than a node keeps measurements for.
+    Resize,
+    /// [`Gui::request_layout`] on the case's leaf.
+    Leaf,
+}
+
+impl Change {
+    fn apply(self, case: &mut Case, iteration: usize) {
+        match self {
+            Change::Resize => {
+                let width = case.width - (iteration % 16) as i32;
+                case.gui.set_area(area(width));
+            }
+            Change::Leaf => case.gui.request_layout(case.leaf),
+        }
+    }
+    fn name(self) -> &'static str {
+        match self {
+            Change::Resize => "resized",
+            Change::Leaf => "one leaf changed",
+        }
+    }
+}
+
+fn area(width: i32) -> PhysicalRect {
+    PhysicalRect::new(PhysicalPoint::origin(), PhysicalSize::new(width, 600))
 }
 
 fn gui(theme: &Rc<Theme>, width: i32) -> Gui {
     let mut gui = Gui::new(theme.clone());
-    gui.set_area(PhysicalRect::new(
-        PhysicalPoint::origin(),
-        PhysicalSize::new(width, 600),
-    ));
+    gui.set_area(area(width));
     gui
 }
 
 /// A list of 2000 rows of text in a scroll area: many nodes, each measured once.
 fn list(theme: &Rc<Theme>) -> Case {
     let mut gui = gui(theme, 800);
-    let list = ListView::builder("Items", |gui, item: &usize| {
-        Label::builder(&format!("Item number {item}, with some text after it"))
-            .build(gui)
-            .into()
+    let leaf = Rc::new(Cell::new(None));
+    let middle = leaf.clone();
+    let list = ListView::builder("Items", move |gui, item: &usize| {
+        let label = Label::builder(&format!("Item number {item}, with some text after it")).build(gui);
+        if *item == 1000 {
+            middle.set(Some(label.into()));
+        }
+        label.into()
     })
     .items(0..2000)
     .grow()
@@ -66,6 +102,8 @@ fn list(theme: &Rc<Theme>) -> Case {
     Case {
         name: "list of 2000 rows",
         gui,
+        width: 800,
+        leaf: leaf.get().unwrap(),
         measures: None,
     }
 }
@@ -87,6 +125,7 @@ fn window_buttons(theme: &Rc<Theme>) -> Case {
             .build(&mut gui, |_| {})
             .into(),
     );
+    let leaf = buttons[20];
     let row = Gui::row()
         .gap(MetricRole::SPACING_RELATED)
         .children(buttons)
@@ -96,6 +135,8 @@ fn window_buttons(theme: &Rc<Theme>) -> Case {
     Case {
         name: "40 window buttons, squeezed or dropped",
         gui,
+        width: 800,
+        leaf,
         measures: None,
     }
 }
@@ -120,11 +161,17 @@ fn nested_rows(theme: &Rc<Theme>, depth: u32, breadth: usize) -> Case {
         Gui::row().shrink(Shrink::Squeeze).children(children).build(gui)
     }
     let row = build(&mut gui, depth, breadth, &measures);
+    let mut leaf = row;
+    while let Some(&first) = gui.children(leaf).first() {
+        leaf = first;
+    }
     let root = gui.root();
     gui.add_child(root, row);
     Case {
         name: "rows squeezed in rows, 3 deep",
         gui,
+        width: 400,
+        leaf,
         measures: Some((measures, breadth.pow(depth))),
     }
 }
@@ -140,34 +187,39 @@ fn main() {
         {
             continue;
         }
-        let root = case.gui.root();
         case.gui.layout();
-        let measures = case.measures.as_ref().map(|(counter, leaves)| {
-            counter.set(0);
-            case.gui.request_layout(root);
-            case.gui.layout();
-            counter.get() as f64 / *leaves as f64
-        });
-        let mut times = Vec::new();
-        let start = Instant::now();
-        while start.elapsed() < Duration::from_secs(2) || times.len() < 10 {
-            let before = Instant::now();
-            case.gui.request_layout(root);
-            case.gui.layout();
-            black_box(&case.gui);
-            times.push(before.elapsed());
+        for change in [Change::Resize, Change::Leaf] {
+            let mut iteration = 0;
+            let mut times = Vec::new();
+            let mut measured = 0;
+            let start = Instant::now();
+            while start.elapsed() < Duration::from_secs(2) || times.len() < 10 {
+                iteration += 1;
+                change.apply(&mut case, iteration);
+                if let Some((counter, _)) = &case.measures {
+                    counter.set(0);
+                }
+                let before = Instant::now();
+                case.gui.layout();
+                black_box(&case.gui);
+                times.push(before.elapsed());
+                if let Some((counter, _)) = &case.measures {
+                    measured += counter.get();
+                }
+            }
+            let mean = times.iter().sum::<Duration>() / times.len() as u32;
+            let fastest = times.iter().min().unwrap();
+            print!(
+                "{:<58} mean {:>9.1} µs   fastest {:>9.1} µs",
+                format!("{}, {}", case.name, change.name()),
+                mean.as_secs_f64() * 1e6,
+                fastest.as_secs_f64() * 1e6
+            );
+            if let Some((_, leaves)) = &case.measures {
+                let per_leaf = measured as f64 / times.len() as f64 / *leaves as f64;
+                print!("   {per_leaf:.2} measures per leaf");
+            }
+            println!();
         }
-        let mean = times.iter().sum::<Duration>() / times.len() as u32;
-        let fastest = times.iter().min().unwrap();
-        print!(
-            "{:<42} mean {:>9.1} µs   fastest {:>9.1} µs",
-            case.name,
-            mean.as_secs_f64() * 1e6,
-            fastest.as_secs_f64() * 1e6
-        );
-        if let Some(measures) = measures {
-            print!("   {measures:.1} measures per leaf");
-        }
-        println!();
     }
 }

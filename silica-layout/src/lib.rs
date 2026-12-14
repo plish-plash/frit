@@ -751,7 +751,7 @@ impl Default for Style {
 }
 
 /// The layout outputs of a node, written by [`measure`] and [`layout`], in physical pixels.
-#[derive(Clone)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Area {
     /// The combined size of the children, as measured by this node's [`Layout`]. Unlike
     /// [`measured_size`](Self::measured_size), this includes the full size on axes with [`Style::overflow`], so
@@ -893,6 +893,11 @@ impl<Id, Widget> Node<Id, Widget> {
             measurements: Vec::new(),
         }
     }
+    /// Forgets what the node measured (see [`measure`]), so that it is measured again: for a change that can change
+    /// its size. Its ancestors' measurements hold its size too, so forget theirs as well.
+    pub fn forget_measurements(&mut self) {
+        self.measurements.clear();
+    }
 }
 impl<Id, Widget> Default for Node<Id, Widget> {
     fn default() -> Self {
@@ -934,11 +939,13 @@ struct ChildMeasurement<Id> {
 /// and padding, and returns `id`'s measured size, which is also stored in its [`Area::measured_size`] (and its
 /// [`Area::children_size`]).
 ///
-/// It starts a layout pass: the measurements the subtree kept from before are forgotten, so that changes to styles,
-/// widgets or `units` count. Within the pass, each node keeps what it measured in each limit it is offered, and isn't
-/// measured again in the same one; [`layout`] uses those measurements, and stores each node's area. Each node's style
-/// is converted to physical pixels with `units` here. A [collapsed](Visibility::Collapsed) node measures as zero, and
-/// its subtree isn't measured. Each widget's [`LayoutWidget::measure`] gets `context`.
+/// Each node keeps what it measured in each of the last few limits it was offered, and isn't measured again in one of
+/// them, in this pass or a later one, until its measurements are forgotten: call [`Node::forget_measurements`] on each
+/// node that changed in a way that can change its size (its style, its own lengths, its children, or what its widget
+/// measures) and on its ancestors, and [`forget_measurements`] on the whole tree when `units` change. [`layout`] uses
+/// the measurements, and stores each node's area. Each node's style is converted to physical pixels with `units` when
+/// it is measured. A [collapsed](Visibility::Collapsed) node measures as zero, and its subtree isn't measured. Each
+/// widget's [`LayoutWidget::measure`] gets `context`.
 pub fn measure<Id: Key, Widget: LayoutWidget>(
     nodes: &mut SlotMap<Id, Node<Id, Widget>>,
     children: &SecondaryMap<Id, Vec<Id>>,
@@ -947,11 +954,6 @@ pub fn measure<Id: Key, Widget: LayoutWidget>(
     units: Units,
     context: &mut Widget::Context,
 ) -> PhysicalSize {
-    let mut stack = vec![id];
-    while let Some(node_id) = stack.pop() {
-        nodes[node_id].measurements.clear();
-        stack.extend(children.get(node_id).into_iter().flatten().copied());
-    }
     let size = measure_node(nodes, children, id, available_space, units, context);
     let node = &mut nodes[id];
     node.area.measured_size = size;
@@ -961,7 +963,19 @@ pub fn measure<Id: Key, Widget: LayoutWidget>(
         .map_or(PhysicalSize::zero(), |measurement| measurement.children_size);
     size
 }
-/// Measures `id` in `available_space` (see [`measure`]), or returns what it measured there before in this pass.
+/// Forgets the measurements of `id` and its subtree (see [`measure`]), so that they are measured again.
+pub fn forget_measurements<Id: Key, Widget>(
+    nodes: &mut SlotMap<Id, Node<Id, Widget>>,
+    children: &SecondaryMap<Id, Vec<Id>>,
+    id: Id,
+) {
+    let mut stack = vec![id];
+    while let Some(node_id) = stack.pop() {
+        nodes[node_id].forget_measurements();
+        stack.extend(children.get(node_id).into_iter().flatten().copied());
+    }
+}
+/// Measures `id` in `available_space` (see [`measure`]), or returns what it measured there before.
 pub(crate) fn measure_node<Id: Key, Widget: LayoutWidget>(
     nodes: &mut SlotMap<Id, Node<Id, Widget>>,
     children: &SecondaryMap<Id, Vec<Id>>,

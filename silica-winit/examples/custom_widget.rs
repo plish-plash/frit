@@ -106,6 +106,8 @@ impl Widget for Switch {
     // `available_space` is unbounded. `measure` may be called several times in a layout, in different spaces (a row
     // that doesn't fit asks how small its children get), and the layout may still give the widget more or less room
     // than it asked for, so `draw` and `input` work from the area they are given, not from what `measure` returned.
+    // What it returns is kept for later layouts until the widget requests layout, so request it whenever that may
+    // change.
     //
     // A widget whose minimum size is just a metric doesn't need `measure`: give its node a `MetricStyle` instead, as
     // `Separator::builder` does with `MetricStyle::square`. (Nor does a switch need `layout`, which is called with the

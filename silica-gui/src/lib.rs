@@ -21,7 +21,8 @@
 //!   The methods every builder shares, such as `grow` and `parent`, come from the [`Builder`] and [`ContainerBuilder`]
 //!   traits.
 //! - **Layout** is constraint-based, with no absolute positioning: see `silica_layout` for [`Style`] and [`Layout`].
-//!   The whole tree is laid out again before rendering whenever something changed.
+//!   The tree is laid out again before rendering whenever something changed, measuring again only the nodes that
+//!   changed, their ancestors, and those offered a different space.
 //! - **Input.** [`Gui::handle_input`] routes an event to the widgets, topmost first. Each returns an [`InputAction`].
 //!   Events no widget consumed are given back to the host.
 //! - **Deferred events.** Widgets never call app code while input is being routed. They queue [`EventFn`]s through
@@ -479,7 +480,8 @@ impl Gui {
         for (node, role) in surfaces {
             self.set_surface(node, Some(role));
         }
-        self.needs_layout = true;
+        // Fonts, metrics and the grid unit may all have changed.
+        self.forget_all_measurements();
         self.needs_redraw = true;
         Ok(())
     }
@@ -545,10 +547,25 @@ impl Gui {
     /// call this, so apps only need it after changing a widget directly (through
     /// [`get_widget_mut`](Self::get_widget_mut)).
     ///
-    /// The whole tree is laid out again for now. Naming the node lets a later version lay out only what changed
-    /// (ROADMAP, Performance).
+    /// What `node` and its ancestors measured is forgotten, since their sizes depend on it; the rest of the tree keeps
+    /// its measurements, and is only measured again where it is offered a different space. Changes `Gui` makes itself
+    /// (to styles, children, surfaces and metric styles) need no request.
     pub fn request_layout(&mut self, node: impl Into<NodeId>) {
-        let _ = node.into();
+        let mut next = Some(node.into());
+        while let Some(id) = next {
+            if let Some(entry) = self.nodes.get_mut(id) {
+                entry.forget_measurements();
+            }
+            next = self.parents.get(id).copied();
+        }
+        self.needs_layout = true;
+    }
+    /// Forgets what every node measured and requests layout, for a change to what every measurement depends on: the
+    /// scale, the theme's fonts and metrics.
+    pub(crate) fn forget_all_measurements(&mut self) {
+        for node in self.nodes.values_mut() {
+            node.forget_measurements();
+        }
         self.needs_layout = true;
     }
     /// Whether [`request_exit`](Self::request_exit) has been called.
@@ -577,7 +594,7 @@ impl Gui {
         );
         if self.scale.get() != scale {
             self.scale = ScaleFactor::new(scale);
-            self.needs_layout = true;
+            self.forget_all_measurements();
         }
     }
     /// Sets the rectangle the root is laid out in, usually the whole window in physical pixels.
@@ -596,25 +613,45 @@ impl Gui {
     pub fn layout(&mut self) {
         if self.needs_layout {
             self.apply_lengths();
-            let units = self.units();
-            let mut context = LayoutContext::new(self.scale, self.theme.clone());
-            measure_and_layout(
-                &mut self.nodes,
-                &self.children,
-                self.root,
-                self.layout_area,
-                false,
-                units,
-                &mut context,
-            );
-            for index in 0..self.popups.len() {
-                self.layout_popup(index);
-            }
+            self.measure_and_layout_all();
+            #[cfg(test)]
+            self.check_kept_measurements();
             self.needs_layout = false;
             self.needs_redraw = true;
         }
         if let Some(node) = self.reveal.take() {
             self.scroll_into_view(node);
+        }
+    }
+    /// Measures and lays out the root and the popups, with the lengths [`apply_lengths`](Self::apply_lengths) wrote.
+    fn measure_and_layout_all(&mut self) {
+        let units = self.units();
+        let mut context = LayoutContext::new(self.scale, self.theme.clone());
+        measure_and_layout(
+            &mut self.nodes,
+            &self.children,
+            self.root,
+            self.layout_area,
+            false,
+            units,
+            &mut context,
+        );
+        for index in 0..self.popups.len() {
+            self.layout_popup(index);
+        }
+    }
+    /// Checks, in tests, that the measurements kept from earlier passes laid the tree out as measuring everything again
+    /// does: that every change that can change a size forgot what it affects.
+    #[cfg(test)]
+    fn check_kept_measurements(&mut self) {
+        let areas: Vec<_> = self.nodes.iter().map(|(id, node)| (id, node.area.clone())).collect();
+        self.forget_all_measurements();
+        self.measure_and_layout_all();
+        for (id, area) in areas {
+            assert_eq!(
+                area, self.nodes[id].area,
+                "kept measurements laid out {id:?} differently"
+            );
         }
     }
     /// The size the root takes when it is offered `limit`, in physical pixels: for hosts that size a surface to fit its

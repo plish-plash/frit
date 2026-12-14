@@ -143,7 +143,7 @@ impl Gui {
                 self.parents.insert(*child, node);
             }
             self.children.insert(node, children);
-            self.needs_layout = true;
+            self.request_layout(node);
         }
     }
     /// Destroys `node` and its whole subtree, detaching it from its parent first. A deleted popup stops being shown,
@@ -171,14 +171,15 @@ impl Gui {
     }
     /// Destroys every child of `parent`, and their subtrees.
     pub fn delete_children(&mut self, parent: impl Into<NodeId>) {
-        if let Some(children) = self.children.remove(parent.into()) {
+        let parent = parent.into();
+        if let Some(children) = self.children.remove(parent) {
             for child in children {
                 self.delete_children(child);
                 self.parents.remove(child);
                 self.nodes.remove(child);
                 self.tables.remove(child);
             }
-            self.needs_layout = true;
+            self.request_layout(parent);
             self.forget_hidden_nodes();
         }
     }
@@ -228,21 +229,23 @@ impl Gui {
             && let Some(siblings) = self.children.get_mut(prev_parent)
         {
             siblings.retain(|c| *c != child);
+            self.request_layout(prev_parent);
         }
         self.parents.insert(child, parent);
         let siblings = self.children.entry(parent).unwrap().or_default();
         siblings.insert(index, child);
-        self.needs_layout = true;
+        self.request_layout(parent);
         self.forget_hidden_nodes();
     }
     /// Detaches `child` from `parent`. The child stays allocated and can be attached again. If the child or one of its
     /// descendants had captured the pointer, the capture is released.
     pub fn remove_child(&mut self, parent: impl Into<NodeId>, child: impl Into<NodeId>) {
-        if let Some(children) = self.children.get_mut(parent.into()) {
+        let parent = parent.into();
+        if let Some(children) = self.children.get_mut(parent) {
             let child = child.into();
             children.retain(|c| *c != child);
             self.parents.remove(child);
-            self.needs_layout = true;
+            self.request_layout(parent);
             self.forget_hidden_nodes();
         }
     }
@@ -280,7 +283,7 @@ impl Gui {
             Some(role) => self.tables.surfaces.insert(node, role),
             None => self.tables.surfaces.remove(node),
         };
-        self.needs_layout = true;
+        self.request_layout(node);
     }
     /// Whether `node` is shown, and whether it takes up space when it isn't. `None` if it has been deleted.
     pub fn visibility(&self, node: impl Into<NodeId>) -> Option<Visibility> {
@@ -298,9 +301,10 @@ impl Gui {
     where
         F: FnOnce(&mut Style),
     {
-        if let Some(node) = self.nodes.get_mut(node.into()) {
-            f(&mut node.style);
-            self.needs_layout = true;
+        let node = node.into();
+        if let Some(entry) = self.nodes.get_mut(node) {
+            f(&mut entry.style);
+            self.request_layout(node);
         }
     }
     /// The area computed for `node` by the last layout, or `None` if it has been deleted.

@@ -123,7 +123,7 @@ impl Gui {
         } else {
             self.tables.metric_styles.insert(node, metric_style);
         }
-        self.needs_layout = true;
+        self.request_layout(node);
     }
 }
 
@@ -144,9 +144,10 @@ impl Gui {
     /// splitter setting its first pane's size from where the divider was dragged. Lay out with [`Style`] and
     /// [`MetricStyle`] instead.
     pub fn set_fixed_size(&mut self, node: impl Into<NodeId>, size: FixedSize) {
-        if let Some(entry) = self.nodes.get_mut(node.into()) {
+        let node = node.into();
+        if let Some(entry) = self.nodes.get_mut(node) {
             entry.fixed_size = size;
-            self.needs_layout = true;
+            self.request_layout(node);
         }
     }
 }

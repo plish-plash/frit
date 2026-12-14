@@ -134,7 +134,10 @@ pub struct EventExecutor {
     pub(crate) current: Option<CurrentWidget>,
     events: Vec<QueuedEvent>,
     redraw: bool,
-    layout: bool,
+    /// The widgets whose measured size may have changed.
+    layout: Vec<NodeId>,
+    /// Whether a measured size may have changed outside a widget, so that every measurement is forgotten.
+    layout_all: bool,
     reveal: Option<NodeId>,
     window_requests: Vec<WindowRequest>,
     /// The timers widgets asked for: when each widget's [`timer`](Widget::timer) is due.
@@ -258,7 +261,10 @@ impl EventExecutor {
     /// Asks for layout, because the current widget's measured size may have changed. Widgets call this through
     /// [`InputContext::request_layout`], and handlers call [`Gui::request_layout`]. Layout implies a redraw.
     pub(crate) fn request_layout(&mut self) {
-        self.layout = true;
+        match self.current {
+            Some(current) => self.layout.push(current.node),
+            None => self.layout_all = true,
+        }
     }
     /// Asks for the current widget's [`reveal_rect`](Widget::reveal_rect), such as a text field's caret, to be scrolled
     /// into view in the scroll areas around it, after the next layout. Widgets call this through
@@ -294,8 +300,11 @@ impl EventExecutor {
         if let Some((alternative, data)) = self.drag.take() {
             gui.start_drag(alternative, data);
         }
-        if std::mem::take(&mut self.layout) {
-            gui.needs_layout = true;
+        for node in self.layout.drain(..) {
+            gui.request_layout(node);
+        }
+        if std::mem::take(&mut self.layout_all) {
+            gui.forget_all_measurements();
         }
         if let Some(node) = self.reveal.take() {
             gui.reveal = Some(node);

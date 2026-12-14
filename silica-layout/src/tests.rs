@@ -805,8 +805,9 @@ fn scroll_shows_a_scrollbar_beside_content_that_overflows() {
     assert_eq!(tree.rect(vertical), rect(90, 0, 10, 50));
     assert_eq!(tree.widget(child).available.unwrap().width, Limit::Max(90));
     assert_eq!(tree.area(content).children_size, PhysicalSize::new(80, 100));
-    // Laid out again, the scrollbar shown last time is still needed, so the content is measured only beside it.
+    // Measured again, the scrollbar shown last time is still needed, so the content is measured only beside it.
     tree.nodes[child].widget.as_mut().unwrap().measures = 0;
+    forget_measurements(&mut tree.nodes, &tree.children, root);
     tree.layout(root, 100, 50);
     assert_eq!(tree.widget(child).measures, 1);
     assert_eq!(tree.rect(content), rect(0, 0, 90, 50));
@@ -861,6 +862,49 @@ fn scroll_decides_again_in_the_size_it_is_given() {
     );
     assert!(!tree.area(vertical.unwrap()).hidden);
     assert_eq!(tree.rect(content), rect(0, 0, 90, 50));
+}
+
+// Measurements kept between passes
+
+#[test]
+fn measurements_are_kept_until_forgotten() {
+    let mut tree = Tree::default();
+    let a = tree.leaf(20, 10);
+    let b = tree.leaf(30, 10);
+    let row = tree.container(TestStyle::default(), &[a, b]);
+    let root = tree.container(style(|s| s.direction = Direction::Column), &[row]);
+    tree.layout(root, 100, 50);
+    assert_eq!((tree.widget(a).measures, tree.widget(b).measures), (1, 1));
+    // Laid out again in the same space, nothing is measured; in another, everything is.
+    tree.layout(root, 100, 50);
+    assert_eq!((tree.widget(a).measures, tree.widget(b).measures), (1, 1));
+    tree.layout(root, 90, 50);
+    assert_eq!((tree.widget(a).measures, tree.widget(b).measures), (2, 2));
+    // A changed node and its ancestors are measured again, and only they.
+    tree.nodes[a].widget.as_mut().unwrap().size.width = 40;
+    for id in [a, row, root] {
+        tree.nodes[id].forget_measurements();
+    }
+    tree.layout(root, 90, 50);
+    assert_eq!((tree.widget(a).measures, tree.widget(b).measures), (3, 2));
+    assert_eq!(tree.rect(b), rect(40, 0, 30, 10));
+}
+
+#[test]
+fn a_kept_measurement_still_places_dropped_and_squeezed_children() {
+    // The children's part of a kept measurement places them as when it was made.
+    let mut tree = Tree::default();
+    let squeezed = tree.shrinking_leaf(Shrink::Squeeze, 60, 0);
+    let dropped = tree.shrinking_leaf(Shrink::Drop(0), 30, 30);
+    let root = tree.container(TestStyle::default(), &[squeezed, dropped]);
+    tree.layout(root, 50, 50);
+    tree.layout(root, 100, 50);
+    assert!(!tree.area(dropped).dropped);
+    tree.layout(root, 50, 50);
+    assert!(tree.area(dropped).dropped && tree.area(dropped).hidden);
+    assert_eq!(tree.rect(squeezed), rect(0, 0, 50, 50));
+    // Measured once in each of the two widths: the third layout measured nothing.
+    assert_eq!(tree.widget(squeezed).measures, 2);
 }
 
 // Hidden nodes
@@ -1511,6 +1555,8 @@ fn fixed_size_overrides_min_and_max() {
     // The fixed size includes the margin and padding, and the content box gets what they leave.
     tree.nodes[a].margin = LogicalSideOffsets::new(0, 2, 0, 3);
     tree.nodes[a].padding = LogicalSideOffsets::new(0, 4, 0, 1);
+    tree.nodes[a].forget_measurements();
+    tree.nodes[root].forget_measurements();
     tree.layout_at(root, 200, 200, 2.0);
     assert_eq!(tree.rect(a), rect(8, 0, 30, 80));
     assert_eq!(tree.rect(b), rect(50, 0, 10, 10));

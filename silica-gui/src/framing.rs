@@ -125,8 +125,19 @@ impl Gui {
             })
     }
     /// Writes every node's lengths: its metric style's, its surface's border, and then the borders and padding that
-    /// come from where it is. [`layout`](Self::layout) calls this before measuring.
+    /// come from where it is, and forgets the measurements of each node whose lengths changed (and its ancestors').
+    /// [`layout`](Self::layout) calls this before measuring.
     pub(crate) fn apply_lengths(&mut self) {
+        let before: Vec<_> = self.nodes.iter().map(|(id, node)| (id, lengths(node))).collect();
+        self.write_lengths();
+        for (id, lengths_before) in before {
+            if self.nodes.get(id).is_some_and(|node| lengths(node) != lengths_before) {
+                self.request_layout(id);
+            }
+        }
+    }
+    /// Writes every node's lengths, from scratch.
+    fn write_lengths(&mut self) {
         self.reset_lengths();
         let window_padding = self.metric_offsets(MetricRole::WINDOW_PADDING);
         let root = self.root;
@@ -459,4 +470,17 @@ pub(crate) fn surface_border(theme: &Theme, role: SurfaceRole) -> LogicalSideOff
         [0; 4]
     });
     LogicalSideOffsets::new(top, right, bottom, left)
+}
+
+/// A node's lengths that [`Gui::apply_lengths`] writes, to tell which changed.
+fn lengths(
+    node: &silica_layout::Node<NodeId, Box<dyn Widget>>,
+) -> (
+    LogicalSideOffsets,
+    LogicalSize,
+    u32,
+    LogicalSideOffsets,
+    LogicalSideOffsets,
+) {
+    (node.border, node.min_size, node.gap, node.margin, node.padding)
 }

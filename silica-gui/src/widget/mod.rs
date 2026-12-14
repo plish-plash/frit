@@ -59,6 +59,8 @@ pub trait Widget: Upcast + 'static {
     /// - It may be called several times in a layout pass, in different spaces (a row that doesn't fit asks how small
     ///   its [shrinking](Shrink) children get), and must return the same result for the same input. Work out what
     ///   drawing needs again in [`layout`](Self::layout): the last call isn't necessarily for the final area.
+    /// - What it returns is kept for later layouts too, until the widget requests layout
+    ///   ([`InputContext::request_layout`], [`Gui::request_layout`]): request it whenever the result may change.
     /// - An axis may be [`Limit::Unbounded`], and the widget must still return a finite size for it.
     /// - The final area may be larger or smaller than the size returned here.
     ///
