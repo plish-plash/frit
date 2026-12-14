@@ -886,8 +886,8 @@ pub struct Tint {
     /// The opacity of every color, including the foreground, is multiplied by this.
     #[serde(default = "one")]
     pub opacity: f32,
-    /// Makes the look flat: the highlight takes the fill's color, and the shadow isn't drawn. Disabled controls are
-    /// flat (DESIGN.md, States).
+    /// Makes the look flat: the highlight takes the fill's color, and the shadow isn't drawn. The built-in themes'
+    /// disabled controls are flat (`silica-theme/themes/DESIGN.md`, States).
     #[serde(default)]
     pub flat: bool,
 }

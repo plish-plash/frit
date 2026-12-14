@@ -13,7 +13,7 @@ Most toolkits make every kind of interface possible and leave good design to the
 - **Layout by constraints.** Rows, columns, stacks and grids, with no absolute positioning. Layout runs in whole physical pixels, so edges stay sharp at every display scale, and rows that don't fit shrink in ways the app chooses (squeezing tabs, dropping breadcrumbs into a menu).
 - **Deferred, typed events.** Widgets never call app code while input is dispatched: typed handlers are queued and run afterwards, with access to the whole GUI and the app's state. The app holds typed handles to widgets, never references.
 
-The reasoning behind each rule, and the visual design language the built-in themes follow, are in [DESIGN.md](DESIGN.md).
+The reasoning behind each rule, and the visual guidelines every theme follows, are in [DESIGN.md](DESIGN.md), and the built-in themes' own visual language is in [silica-theme/themes/DESIGN.md](silica-theme/themes/DESIGN.md).
 
 ## A small example
 
@@ -87,7 +87,8 @@ Set `SILICA_THEME=light` or `SILICA_THEME=dark` to run any example in one theme 
 
 ## Documentation
 
-- [DESIGN.md](DESIGN.md): what silica is for, the principles it enforces, and the visual design language.
+- [DESIGN.md](DESIGN.md): what silica is for, the principles it enforces, and the visual guidelines.
+- [silica-theme/themes/DESIGN.md](silica-theme/themes/DESIGN.md): the built-in themes' visual language.
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the parts work, the contracts for widgets and hosts, and the decision log.
 - [ROADMAP.md](ROADMAP.md): the work done so far, and what remains.
 - The API documentation: `cargo doc --workspace --no-deps --open`. The theme file format is in the docs of `silica_theme::Theme` ([source](silica-theme/src/format.md)).

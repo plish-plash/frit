@@ -1,6 +1,6 @@
 # Silica Roadmap
 
-Silica is a small, retained-mode GUI library for native desktop apps that can also be embedded in a game engine. It deliberately covers less than Qt or GTK, and in exchange it enforces good UI practice. See [DESIGN.md](DESIGN.md) for the principles and the visual design language, and [ARCHITECTURE.md](ARCHITECTURE.md) for how the parts work.
+Silica is a small, retained-mode GUI library for native desktop apps that can also be embedded in a game engine. It deliberately covers less than Qt or GTK, and in exchange it enforces good UI practice. See [DESIGN.md](DESIGN.md) for the principles and the visual guidelines, and [ARCHITECTURE.md](ARCHITECTURE.md) for how the parts work.
 
 This file has a short history of the work done so far, and the open items, by category. The git history has the details of each change.
 
@@ -38,6 +38,13 @@ This file has a short history of the work done so far, and the open items, by ca
 
 ## Open items
 
+### Visual guidelines (in progress)
+
+DESIGN.md (Visual guidelines), the built-in themes' document (`silica-theme/themes/DESIGN.md`) and ARCHITECTURE.md (Style and layout, Borders and padding, and the decision log) already describe it.
+
+- [ ] Attached nodes: rename `Framing::Titled` to `Framing::Attached`; a list view's selection action bar attached above the frame of its rows' scroll area, `spacing.related` from it, which has the `panel` frame again; a group box's title as a `font.heading` heading above its panel, `spacing.related` from it, without the `group.title` visual or its image; the group box's panel padded by `panel.padding` and spaced by `spacing.related`, without `group.padding` and `group.gap`.
+- [ ] The built-in themes: flat containers (panels, popups, the window frame) framed by a 1-pixel line in the separator color, the title bar's groove a line, the active tab flat in the panel's fill, `list.row_padding` 16 at the sides, and a gray hover for a spin box's steppers. Regenerate the atlas.
+
 ### Linux desktop integration
 
 Behind the `system` feature of `silica-theme`, or in `silica-wayland`, so embedded apps never touch the system.
@@ -50,7 +57,6 @@ Behind the `system` feature of `silica-theme`, or in `silica-wayland`, so embedd
 
 ### Theming
 
-- [ ] Review the visual design language, and the built-in themes against it, once borders merge. For example, a list row's horizontal padding (`list.row_padding`, 8) could equal `panel.padding` (16), so that the rows' content lines up with the content around the list, such as a breadcrumbs bar above it.
 - [ ] High contrast themes, as a variant beside light and dark.
 - [ ] An app that declares no role set draws nothing, with a warning, for a role the theme lacks, so a missing role can still reach the running UI. Consider requiring a role set, for example from the backends' `run`.
 - [ ] COLRv1 color glyphs with gradients are drawn in the average color of their stops.
