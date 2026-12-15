@@ -7,7 +7,9 @@
 //! [`VisualState`], and the theme derives the states it doesn't define from the normal look (see [`StateRules`]).
 //!
 //! An app adds roles of its own with an [`Extension`], and lists the roles it uses in a [`RoleSet`], which its themes
-//! are checked against before it starts ([`Themes::with_roles`]), so that a role can never be missing while it runs.
+//! are checked against before it starts ([`Themes::with_roles`]), so that a role can never be missing while it runs. A
+//! theme checked against the set panics when it is asked for a role that is neither built in nor in the set, so a role
+//! left out of it fails the first time it is used, in every theme.
 //!
 //! This crate has no GPU types, so a theme can be loaded (and a `silica_gui::Gui` built with it) without a wgpu
 //! device, for example in tests. `silica-gui` uploads the atlas when it first renders and draws the roles. It depends
@@ -226,6 +228,9 @@ pub struct Theme {
     states: StateRules,
     visuals: HashMap<String, Visual>,
     icons: HashMap<String, Image>,
+    /// The app's roles, once the theme has been checked to define them ([`with_roles`](Self::with_roles)). The theme
+    /// then panics when it is asked for a role that is neither built in nor one of them.
+    roles: Option<RoleSet>,
 }
 
 /// The fonts of the built-in themes, Inter in two weights, embedded once for both.
@@ -387,6 +392,7 @@ impl Theme {
             states: config.states,
             visuals,
             icons,
+            roles: None,
         };
         theme.check().map_err(|message| invalid(asset_source, message))?;
         Ok(theme)
@@ -546,17 +552,38 @@ impl Theme {
     }
     /// The color for `role`, falling back along its name, or `None` if neither it nor any role it falls back to is
     /// defined. Every built-in role is defined.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the theme was given the app's roles ([`with_roles`](Self::with_roles)) and `role` is neither built in
+    /// nor one of them, nor falls back to one.
     pub fn color(&self, role: ColorRole) -> Option<Rgba> {
+        self.expect_declared("color", role.name(), ColorRole::BUILT_IN, |roles| roles.colors);
+        self.find_color(role)
+    }
+    fn find_color(&self, role: ColorRole) -> Option<Rgba> {
         fallbacks(role.name()).find_map(|name| self.colors.get(name).copied())
     }
     /// The font for `role`, falling back along its name, or `None` if neither it nor any role it falls back to is
     /// defined. Every built-in role is defined.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `role` isn't declared, as for [`color`](Self::color).
     pub fn font(&self, role: FontRole) -> Option<Font> {
+        self.expect_declared("font", role.name(), FontRole::BUILT_IN, |roles| roles.fonts);
+        self.find_font(role)
+    }
+    fn find_font(&self, role: FontRole) -> Option<Font> {
         fallbacks(role.name()).find_map(|name| self.fonts.get(name).copied())
     }
     /// The metric for `role` as one number, in logical pixels, falling back along its name, or `None` if neither it
     /// nor any role it falls back to is defined, or its sides differ. Every built-in role that isn't side offsets
     /// ([`MetricRole::BUILT_IN_SIDES`]) is one number.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `role` isn't declared, as for [`color`](Self::color).
     pub fn metric(&self, role: MetricRole) -> Option<f32> {
         self.metric_sides(role)?.value()
     }
@@ -567,7 +594,15 @@ impl Theme {
     }
     /// The metric for `role`, falling back along its name, or `None` if neither it nor any role it falls back to is
     /// defined. Every built-in role is defined.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `role` isn't declared, as for [`color`](Self::color).
     pub fn metric_sides(&self, role: MetricRole) -> Option<Metric> {
+        self.expect_declared("metric", role.name(), MetricRole::BUILT_IN, |roles| roles.metrics);
+        self.find_metric(role)
+    }
+    fn find_metric(&self, role: MetricRole) -> Option<Metric> {
         fallbacks(role.name()).find_map(|name| self.metrics.get(name).copied())
     }
     /// The icon for `role`, falling back along its dash-separated name ([`IconRole::fallbacks`]), or `None` if neither
@@ -583,7 +618,15 @@ impl Theme {
     }
     /// The look for `role`, falling back along its name, or `None` if neither it nor any role it falls back to is
     /// defined. Every built-in role is defined.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `role` isn't declared, as for [`color`](Self::color).
     pub fn surface(&self, role: SurfaceRole) -> Option<&Look> {
+        self.expect_declared("surface", role.name(), SurfaceRole::BUILT_IN, |roles| roles.surfaces);
+        self.find_surface(role)
+    }
+    fn find_surface(&self, role: SurfaceRole) -> Option<&Look> {
         fallbacks(role.name()).find_map(|name| self.surfaces.get(name))
     }
     /// The padding of a container drawn as `role`: the metric named after the surface, `<surface>.padding`, for the
@@ -612,12 +655,66 @@ impl Theme {
     }
     /// The looks for `role`, falling back along its name, or `None` if neither it nor any role it falls back to is
     /// defined. Every built-in role is defined.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `role` isn't declared, as for [`color`](Self::color).
     pub fn visual(&self, role: VisualRole) -> Option<&Visual> {
+        self.expect_declared("visual", role.name(), VisualRole::BUILT_IN, |roles| roles.visuals);
+        self.find_visual(role)
+    }
+    fn find_visual(&self, role: VisualRole) -> Option<&Visual> {
         fallbacks(role.name()).find_map(|name| self.visuals.get(name))
     }
     /// How states that visuals don't define are derived.
     pub fn states(&self) -> &StateRules {
         &self.states
+    }
+    /// The app's roles, which the theme has been checked to define ([`with_roles`](Self::with_roles)), or `None` if
+    /// it hasn't been given them.
+    pub fn roles(&self) -> Option<RoleSet> {
+        self.roles
+    }
+    /// The theme, checked to define every role in `roles`, the app's own roles. From then on, asking the theme for a
+    /// role that is neither built in nor in `roles`, nor falls back to one of them, panics, whether the theme defines
+    /// it or not: the app uses a role it didn't declare, which another theme may lack. Icons are the exception, since
+    /// the host's icon provider may have them ([`IconRole`]).
+    ///
+    /// [`Themes::with_roles`] does this for every theme an app uses, and a GUI for its theme.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error naming every role in `roles` the theme lacks.
+    pub fn with_roles(mut self, roles: RoleSet) -> Result<Self, MissingRoles> {
+        self.check_roles(&roles)?;
+        self.roles = Some(roles);
+        Ok(self)
+    }
+    /// Panics if the theme has the app's roles and `name`, a role of `kind`, is neither built in nor one of them, nor
+    /// falls back to one. This goes by the name alone, so that it fails in every theme, not only in one that lacks the
+    /// role.
+    fn expect_declared<R: RoleName>(
+        &self,
+        kind: &str,
+        name: &str,
+        built_in: &[R],
+        declared: impl Fn(&RoleSet) -> &[R],
+    ) {
+        let Some(roles) = &self.roles else {
+            return;
+        };
+        let known = |name: &str| {
+            built_in
+                .iter()
+                .chain(declared(roles))
+                .any(|role| role.role_name() == name)
+        };
+        if !fallbacks(name).any(known) {
+            panic!(
+                "the {kind} role `{name}` isn't in the app's RoleSet, and doesn't fall back to a built-in role: add it \
+                 to the RoleSet the themes are checked against (Themes::with_roles, Gui::set_roles)"
+            );
+        }
     }
     /// The look for `role` in `state`, and the tint to draw it with (see [`Visual::look`]), or `None` if the role isn't
     /// defined.
@@ -660,7 +757,9 @@ pub enum Variant {
 /// The roles an app uses, beyond the built-in ones, which a theme (with its extensions) must define.
 ///
 /// Declare it as a constant, and check themes against it with [`Themes::with_roles`] before the app starts, so that a
-/// role can never be missing while the UI runs:
+/// role can never be missing while the UI runs. A role that falls back to a built-in one, such as `button.publish`,
+/// needs no declaring; any other role must be in the set, or the theme panics when the role is used
+/// ([`Theme::with_roles`]):
 ///
 /// ```
 /// use silica_theme::{ColorRole, RoleSet, VisualRole};
@@ -737,19 +836,19 @@ impl Theme {
             }
         };
         for role in roles.colors {
-            check("color", role.name(), self.color(*role).is_some());
+            check("color", role.name(), self.find_color(*role).is_some());
         }
         for role in roles.fonts {
-            check("font", role.name(), self.font(*role).is_some());
+            check("font", role.name(), self.find_font(*role).is_some());
         }
         for role in roles.metrics {
-            check("metric", role.name(), self.metric_sides(*role).is_some());
+            check("metric", role.name(), self.find_metric(*role).is_some());
         }
         for role in roles.surfaces {
-            check("surface", role.name(), self.surface(*role).is_some());
+            check("surface", role.name(), self.find_surface(*role).is_some());
         }
         for role in roles.visuals {
-            check("visual", role.name(), self.visual(*role).is_some());
+            check("visual", role.name(), self.find_visual(*role).is_some());
         }
         for role in roles.icons {
             check("icon", role.name(), self.icon(*role).is_some());
@@ -810,8 +909,8 @@ impl Themes {
             }
         }
         Ok(Themes {
-            light: Rc::new(light),
-            dark: Some(Rc::new(dark)),
+            light: declaring(Rc::new(light)),
+            dark: Some(declaring(Rc::new(dark))),
             roles: RoleSet::EMPTY,
         })
     }
@@ -823,8 +922,8 @@ impl Themes {
     /// ([`Theme::light_with`], [`Theme::dark_with`]). With `None`, the same as [`built_in`](Self::built_in).
     pub fn built_in_with(system_fonts: Option<&SystemFonts>) -> Self {
         Themes {
-            light: Rc::new(Theme::light_with(system_fonts)),
-            dark: Some(Rc::new(Theme::dark_with(system_fonts))),
+            light: declaring(Rc::new(Theme::light_with(system_fonts))),
+            dark: Some(declaring(Rc::new(Theme::dark_with(system_fonts)))),
             roles: RoleSet::EMPTY,
         }
     }
@@ -863,15 +962,16 @@ impl Themes {
         })
     }
     /// The themes, checked to define every role in `roles`, which they keep, so that the GUI they are used for checks
-    /// any other theme against them too.
+    /// any other theme against them too. Each theme is given them ([`Theme::with_roles`]), so that using a role that
+    /// isn't declared panics.
     ///
     /// # Errors
     ///
     /// Returns an error naming every missing role, for the first theme that lacks any.
     pub fn with_roles(mut self, roles: RoleSet) -> Result<Self, MissingRoles> {
-        for theme in self.iter() {
-            theme.check_roles(&roles)?;
-        }
+        let with = |theme: Rc<Theme>| Ok::<_, MissingRoles>(Rc::new(Rc::unwrap_or_clone(theme).with_roles(roles)?));
+        self.light = with(self.light)?;
+        self.dark = self.dark.map(with).transpose()?;
         self.roles = roles;
         Ok(self)
     }
@@ -887,12 +987,23 @@ impl From<Theme> for Themes {
 }
 impl From<Rc<Theme>> for Themes {
     fn from(theme: Rc<Theme>) -> Self {
+        let theme = declaring(theme);
         Themes {
+            roles: theme.roles().unwrap_or(RoleSet::EMPTY),
             light: theme,
             dark: None,
-            roles: RoleSet::EMPTY,
         }
     }
+}
+
+/// `theme`, given no roles of the app's own if it has none yet, so that it panics on a role that isn't built in.
+fn declaring(theme: Rc<Theme>) -> Rc<Theme> {
+    if theme.roles.is_some() {
+        return theme;
+    }
+    let mut theme = Rc::unwrap_or_clone(theme);
+    theme.roles = Some(RoleSet::EMPTY);
+    Rc::new(theme)
 }
 
 #[cfg(test)]
@@ -1329,6 +1440,34 @@ surfaces:
         );
         let cycle = Theme::light().extend(&extension("colors: { a: b, b: a }"));
         assert!(cycle.err().unwrap().to_string().contains("cycle"));
+    }
+
+    #[test]
+    fn a_theme_with_the_apps_roles_refuses_roles_it_didnt_declare() {
+        const STATUS: ColorRole = ColorRole::new("status.error");
+        let theme = Theme::light()
+            .extend(&extension("colors: { status.error: accent }"))
+            .unwrap();
+        // Until it has the app's roles, a theme answers for any role.
+        assert!(theme.color(STATUS).is_some());
+        let declared = theme
+            .clone()
+            .with_roles(RoleSet {
+                colors: &[STATUS],
+                ..RoleSet::EMPTY
+            })
+            .unwrap();
+        assert!(declared.color(STATUS).is_some());
+        // A role that falls back to a built-in one needs no declaring, nor does one that falls back to a declared one.
+        assert!(declared.visual(VisualRole::new("button.publish")).is_some());
+        assert!(declared.color(ColorRole::new("status.error.strong")).is_some());
+        // Undeclared, the role panics even in a theme that defines it, so that it fails in every theme.
+        let undeclared = theme.with_roles(RoleSet::EMPTY).unwrap();
+        let error = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| undeclared.color(STATUS))).unwrap_err();
+        let message = error.downcast_ref::<String>().unwrap();
+        assert!(message.contains("color role `status.error`"), "{message}");
+        // Themes give their themes the app's roles, or none.
+        assert_eq!(Themes::built_in().get(Variant::Dark).roles(), Some(RoleSet::EMPTY));
     }
 
     #[test]

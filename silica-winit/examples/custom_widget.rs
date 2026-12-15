@@ -59,8 +59,8 @@ pub struct Switch {
 // the switch's own roles, so a theme (or the app's theme extension) can give switches a look of their own, but no theme
 // has to: roles fall back along their dot-separated names, so `track.switch` is drawn as `track` and
 // `button.handle.switch` as `button.handle` until a theme defines them. A widget whose roles have no built-in role to
-// fall back to (`status.ok` in the settings example) adds them with a theme extension, and lists them in the app's
-// `RoleSet` so that every theme is checked for them before the app starts.
+// fall back to (`status.ok` in the settings example) adds them with a theme extension, and must list them in the app's
+// `RoleSet`, so that every theme is checked for them before the app starts: using one that isn't listed panics.
 
 /// The switch's track.
 const TRACK: VisualRole = VisualRole::new("track.switch");

@@ -488,6 +488,15 @@ fn set_theme_checks_the_roles() {
         .unwrap();
 }
 
+#[test]
+#[should_panic(expected = "surface role `sidebar` isn't in the app's RoleSet")]
+fn a_role_the_app_didnt_declare_panics() {
+    let mut gui = Gui::new(Rc::new(Theme::light()));
+    // Falling back to a built-in role, it needs no declaring.
+    Gui::column().surface(SurfaceRole::new("panel.sidebar")).build(&mut gui);
+    Gui::column().surface(SurfaceRole::new("sidebar")).build(&mut gui);
+}
+
 /// Takes `gui`'s host requests, and keeps those `f` picks.
 fn host_requests<T>(gui: &mut Gui, f: impl FnMut(HostRequest) -> Option<T>) -> Vec<T> {
     gui.take_host_requests().into_iter().filter_map(f).collect()

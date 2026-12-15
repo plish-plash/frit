@@ -38,10 +38,6 @@ This file has a short history of the work done so far, and the open items, by ca
 
 ## Open items
 
-### Theming
-
-- [ ] An app that declares no role set draws nothing, with a warning, for a role the theme lacks, so a missing role can still reach the running UI. Consider requiring a role set, for example from the backends' `run`.
-
 ### Widgets
 
 - [ ] A "…" menu for action bars: the commands that don't fit in a toolbar or a list's selection action bar go into a menu at its end, rather than overflowing. Each command button would be `Shrink::Drop`, the last first (or by a priority the app gives a command), with a `Shrink::DropIndicator` button at the end that opens a `PopupMenu` of the dropped commands, as breadcrumbs do. Before dropping, a labeled command button could first become icon-only, if its command has an icon. Command buttons are never squeezed: a command's name is shown whole or not at all.

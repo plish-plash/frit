@@ -272,6 +272,14 @@ impl<T> From<WidgetId<T>> for NodeId {
     }
 }
 
+/// `theme` given the app's `roles` ([`Theme::with_roles`]): itself if it has them already, or a copy.
+fn requiring(theme: Rc<Theme>, roles: RoleSet) -> Result<Rc<Theme>, MissingRoles> {
+    if theme.roles() == Some(roles) {
+        return Ok(theme);
+    }
+    Ok(Rc::new(Rc::unwrap_or_clone(theme).with_roles(roles)?))
+}
+
 /// A node in a [`Gui`]'s tree, holding a boxed [`Widget`].
 pub type Node = silica_layout::Node<NodeId, Box<dyn Widget>>;
 
@@ -376,11 +384,13 @@ impl Gui {
     /// This needs no GPU device: the theme's atlas is uploaded the first time the GUI [renders](Self::render). So a
     /// `Gui` can be built, laid out and sent input in tests.
     pub fn new(theme: Rc<Theme>) -> Self {
+        let roles = theme.roles().unwrap_or(RoleSet::EMPTY);
+        let theme = requiring(theme, roles).expect("a theme defines its own roles, and every theme defines no roles");
         let mut nodes = SlotMap::with_key();
         let root = nodes.insert(Node::default());
         Gui {
             theme,
-            roles: RoleSet::EMPTY,
+            roles,
             nodes,
             parents: SecondaryMap::new(),
             children: SecondaryMap::new(),
@@ -445,7 +455,8 @@ impl Gui {
     pub fn theme(&self) -> &Rc<Theme> {
         &self.theme
     }
-    /// The app's roles, which every theme the GUI is drawn with must define. Empty unless set.
+    /// The app's roles, which every theme the GUI is drawn with must define: the theme's own ([`Theme::roles`]) when
+    /// the GUI was created, or those set later. Empty unless set.
     pub fn roles(&self) -> RoleSet {
         self.roles
     }
@@ -456,8 +467,11 @@ impl Gui {
     /// # Errors
     ///
     /// Returns an error naming every role the current theme lacks, and keeps the previous roles.
+    ///
+    /// The theme is given the roles ([`Theme::with_roles`]): from then on, using a role that is neither built in nor
+    /// one of them, nor falls back to one, panics.
     pub fn set_roles(&mut self, roles: RoleSet) -> Result<(), MissingRoles> {
-        self.theme.check_roles(&roles)?;
+        self.theme = requiring(self.theme.clone(), roles)?;
         self.roles = roles;
         Ok(())
     }
@@ -476,8 +490,7 @@ impl Gui {
         if Rc::ptr_eq(&theme, &self.theme) {
             return Ok(());
         }
-        theme.check_roles(&self.roles)?;
-        self.theme = theme;
+        self.theme = requiring(theme, self.roles)?;
         self.theme_texture = None;
         self.icons.clear();
         for node in self.nodes.values_mut() {

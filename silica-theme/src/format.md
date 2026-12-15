@@ -315,5 +315,5 @@ icons:
   myapp-frobnicate: icons/frobnicate.svg
 ```
 
-Extending fails, naming the role, if a reference names no role or references form a cycle. To make sure every role an app uses is defined, the app lists them in a `RoleSet` and checks its themes with `Themes::with_roles`, which names every missing role.
+Extending fails, naming the role, if a reference names no role or references form a cycle. To make sure every role an app uses is defined, the app lists them in a `RoleSet` and checks its themes with `Themes::with_roles`, which names every missing role. A theme checked this way panics when asked for a role that is neither built in nor in the set, nor falls back to one.
 

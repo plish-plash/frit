@@ -35,7 +35,17 @@ macro_rules! role_type {
                 write!(f, "{}({:?})", stringify!($name), self.0)
             }
         }
+        impl RoleName for $name {
+            fn role_name(&self) -> &'static str {
+                self.0
+            }
+        }
     };
+}
+
+/// A role's name, for code that handles every kind of role alike.
+pub(crate) trait RoleName {
+    fn role_name(&self) -> &'static str;
 }
 
 role_type! {

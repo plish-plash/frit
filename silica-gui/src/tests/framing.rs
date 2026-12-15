@@ -205,14 +205,17 @@ fn a_root_with_an_apps_surface_is_padded_by_its_metric() {
         b"surfaces: { bar: titlebar }\nmetrics: { bar.padding: titlebar.padding }",
     )
     .unwrap();
+    const BAR: SurfaceRole = SurfaceRole::new("bar");
     let mut gui = padded_gui();
     gui.set_theme(Rc::new(Theme::light().extend(&extension).unwrap()))
         .unwrap();
+    gui.set_roles(RoleSet {
+        surfaces: &[BAR],
+        ..RoleSet::EMPTY
+    })
+    .unwrap();
     let button = Button::builder("Button").build(&mut gui, |_| {});
-    let root = Gui::row()
-        .surface(SurfaceRole::new("bar"))
-        .child(button)
-        .build(&mut gui);
+    let root = Gui::row().surface(BAR).child(button).build(&mut gui);
     gui.set_root(root);
     gui.layout();
     // The bar fills the window, merging with its edges, and its content is `titlebar.padding` from them.
