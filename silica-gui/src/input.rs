@@ -307,6 +307,8 @@ struct Dispatch<'a> {
     surfaces: &'a SecondaryMap<NodeId, SurfaceRole>,
     /// The nodes disabled themselves, whose subtrees don't take input.
     disabled: &'a SecondaryMap<NodeId, ()>,
+    /// The tooltips set on nodes.
+    tooltips: &'a SecondaryMap<NodeId, String>,
     input: GuiInput,
     executor: EventExecutor,
     /// The focused node and its ancestors, for [`InputContext::focus_within`].
@@ -317,6 +319,9 @@ struct Dispatch<'a> {
     hit: Option<NodeId>,
     /// The cursor chosen by the hit node.
     cursor: Option<CursorIcon>,
+    /// For a pointer event, the node whose tooltip shows: that of the topmost node under the pointer, down to the hit
+    /// node, that has a tooltip or is inside a node with one, whether or not it takes input.
+    tooltip_owner: Option<NodeId>,
 }
 
 impl Dispatch<'_> {
@@ -350,6 +355,11 @@ impl Dispatch<'_> {
         // which widgets already handle for blocked events.
         let pointer = self.input.pointer;
         let blocked = self.input.blocked;
+        // Under the pointer, before anything above it took the event.
+        let under = self.input.event.is_pointer()
+            && !blocked
+            && region.contains(pointer)
+            && node.area.border_rect().contains(pointer - region.offset);
         self.input.pointer = pointer - region.offset;
         if self.input.event.is_pointer() {
             self.input.blocked |= !region.contains(pointer);
@@ -406,6 +416,9 @@ impl Dispatch<'_> {
         }
         self.input.pointer = pointer;
         self.input.blocked = blocked || action == InputAction::Block;
+        if under && self.tooltip_owner.is_none() {
+            self.tooltip_owner = Gui::tooltip_owner_in(self.nodes, self.parents, self.tooltips, id);
+        }
     }
     /// Offers a wheel event to the hit node and then its ancestors, until one scrolls, skipping disabled ones.
     /// Returns whether one did.
@@ -524,6 +537,8 @@ struct Dispatched {
     hit: Option<NodeId>,
     /// The cursor the hit node chose.
     cursor: Option<CursorIcon>,
+    /// For a pointer event, the node whose tooltip shows.
+    tooltip_owner: Option<NodeId>,
     /// Whether something consumed the event.
     handled: bool,
     /// The focus moves forward (`true`) or back, for Tab and Shift+Tab.
@@ -696,6 +711,7 @@ impl Gui {
             mut executor,
             hit,
             cursor,
+            tooltip_owner,
             mut handled,
             move_focus,
         } = self.dispatch(&kind, &route);
@@ -712,7 +728,7 @@ impl Gui {
         }
         // A modal popup consumes everything.
         handled |= route.modal;
-        self.update_tooltip(&kind, hit, captured);
+        self.update_tooltip(&kind, tooltip_owner, captured);
         executor.current = None;
         executor.take_events(&mut self.deferred);
         executor.apply_requests(self);
@@ -819,6 +835,7 @@ impl Gui {
             children: &self.children,
             surfaces: &self.tables.surfaces,
             disabled: &self.tables.disabled,
+            tooltips: &self.tables.tooltips,
             input: GuiInput {
                 event,
                 pointer: self.pointer,
@@ -833,6 +850,7 @@ impl Gui {
             skip: Vec::new(),
             hit: None,
             cursor: None,
+            tooltip_owner: None,
         }
     }
     /// Routes `kind` along `route`: to the captured widget, then the focus chain, then, if nothing used it, as a key
@@ -870,6 +888,7 @@ impl Gui {
             executor: dispatch.executor,
             hit: dispatch.hit,
             cursor: dispatch.cursor,
+            tooltip_owner: dispatch.tooltip_owner,
             handled,
             move_focus,
         }

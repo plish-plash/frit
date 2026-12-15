@@ -126,3 +126,66 @@ fn command_buttons_with_a_shortcut_or_only_an_icon_get_one() {
         .1;
     assert_eq!(node.description(), Some("Open"));
 }
+
+#[test]
+fn a_tooltip_shows_on_a_node_that_takes_no_input() {
+    let mut gui = test_gui();
+    // A status indicator: a row holding an icon, neither of which takes the pointer.
+    let icon = Icon::builder(IconRole::EDIT_DELETE).build(&mut gui);
+    let indicator = Gui::row()
+        .tooltip("Home: Wi-Fi, signal 72%")
+        .child(icon)
+        .build(&mut gui);
+    column_gui(&mut gui, &[indicator]);
+    hover(&mut gui, icon);
+    wait(&mut gui);
+    assert_eq!(
+        shown(&gui).map(|(_, text)| text).as_deref(),
+        Some("Home: Wi-Fi, signal 72%")
+    );
+    // It doesn't become a click target or focusable: a press goes through it, and focuses nothing.
+    send(&mut gui, press());
+    send(&mut gui, release());
+    assert_eq!(gui.focused(), None);
+}
+
+#[test]
+fn a_node_over_a_widget_that_takes_no_input_there_doesnt_hide_its_tooltip() {
+    let mut gui = test_gui();
+    // A splitter's grip lies over both panes, but takes the pointer only beside the divider.
+    let button = Button::builder("Pane").tooltip("In a pane").build(&mut gui, |_| {});
+    let first = Gui::column().child(button).build(&mut gui);
+    let second = Gui::column().build(&mut gui);
+    let splitter = Splitter::builder("Panes", first, second)
+        .position(150)
+        .min_width(100)
+        .min_height(50)
+        .build(&mut gui);
+    column_gui(&mut gui, &[splitter.into()]);
+    hover(&mut gui, button);
+    wait(&mut gui);
+    assert_eq!(shown(&gui).map(|(_, text)| text).as_deref(), Some("In a pane"));
+}
+
+#[test]
+fn a_shortened_label_shows_its_whole_text() {
+    let mut gui = test_gui();
+    let text = "A label much too long for the narrow row it is in";
+    let label = Label::builder(text).ellipsize().build(&mut gui);
+    let row = Gui::row().max_width(20).child(label).build(&mut gui);
+    let whole = Label::builder("Short").ellipsize().build(&mut gui);
+    column_gui(&mut gui, &[row, whole.into()]);
+    assert!(gui.get_widget(label).unwrap().is_shortened());
+    hover(&mut gui, label);
+    wait(&mut gui);
+    assert_eq!(shown(&gui).map(|(_, text)| text).as_deref(), Some(text));
+    // Shown whole, a label has none.
+    hover(&mut gui, whole);
+    wait(&mut gui);
+    assert_eq!(shown(&gui), None);
+    // A tooltip set around a shortened label replaces its text.
+    gui.set_tooltip(row, Some("The row"));
+    hover(&mut gui, label);
+    wait(&mut gui);
+    assert_eq!(shown(&gui).map(|(_, text)| text).as_deref(), Some("The row"));
+}

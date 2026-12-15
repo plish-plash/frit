@@ -165,6 +165,10 @@ impl Widget for Label {
             node.set_hidden();
         }
     }
+    /// While the text is shortened, the whole text.
+    fn tooltip(&self) -> Option<String> {
+        self.is_shortened().then(|| self.text())
+    }
     fn layout(&mut self, area: &Area, _context: &mut LayoutContext) {
         // Break lines at the final width, as `measure` did. The measured width is rounded up, so text laid out at its
         // measured size breaks the same way it was measured.

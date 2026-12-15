@@ -41,8 +41,11 @@ impl Gui {
     /// a moment, and hides when the pointer leaves it or the user presses a button or a key. `None` removes it. Does
     /// nothing if the node has been deleted. Builders set it with [`Builder::tooltip`].
     ///
-    /// The tooltip shows while the pointer is on the widget that takes pointer input there, such as a button, or a
-    /// node inside the node with the tooltip. Assistive technology reads it as the node's description. A tooltip
+    /// The tooltip shows while the pointer is on the node, or a node inside it, whether or not it takes input: a
+    /// button, but also a container, a label or an icon, which doesn't become focusable or clickable for it. A tooltip
+    /// set on a node inside it shows there instead, and so does one over it, such as on a widget drawn above it. It
+    /// replaces a widget's own tooltip ([`Widget::tooltip`]), such as a shortened label's whole text, of the node or
+    /// any node inside it. Assistive technology reads it as the node's description. A tooltip
     /// describes; it never holds the only way to learn something needed to use the window, since touch and keyboard
     /// users don't see it. The buttons of commands that show only an icon, as in the app action bar, get the command's
     /// name and shortcut as their tooltip.
@@ -69,26 +72,40 @@ impl Gui {
     pub fn popup_takes_input(&self, popup: impl Into<NodeId>) -> bool {
         !matches!(self.tooltip_state, TooltipState::Shown { popup: shown, .. } if shown == popup.into())
     }
-    /// `node`'s tooltip, if it has one (see [`set_tooltip`](Self::set_tooltip)).
+    /// `node`'s tooltip, if it has one (see [`set_tooltip`](Self::set_tooltip)). A widget's own tooltip
+    /// ([`Widget::tooltip`]) isn't included.
     pub fn tooltip(&self, node: impl Into<NodeId>) -> Option<&str> {
         self.tables.tooltips.get(node.into()).map(String::as_str)
     }
-    /// The node whose tooltip the pointer on `hit` shows: `hit` or its nearest ancestor with a tooltip.
-    fn tooltip_owner(&self, hit: NodeId) -> Option<NodeId> {
-        let mut node = Some(hit);
-        while let Some(id) = node {
-            if self.tables.tooltips.contains_key(id) {
-                return Some(id);
-            }
-            node = self.parents.get(id).copied();
-        }
-        None
+    /// The node whose tooltip shows over `node`: `node` or its nearest ancestor with a tooltip set on it, or if none
+    /// has one, `node` or its nearest ancestor whose widget has a tooltip of its own ([`Widget::tooltip`]).
+    pub(crate) fn tooltip_owner_in(
+        nodes: &SlotMap<NodeId, Node>,
+        parents: &SecondaryMap<NodeId, NodeId>,
+        tooltips: &SecondaryMap<NodeId, String>,
+        node: NodeId,
+    ) -> Option<NodeId> {
+        let chain = || std::iter::successors(Some(node), |id| parents.get(*id).copied());
+        chain().find(|id| tooltips.contains_key(*id)).or_else(|| {
+            chain().find(|id| {
+                nodes
+                    .get(*id)
+                    .and_then(|node| node.widget.as_ref())
+                    .is_some_and(|widget| widget.tooltip().is_some())
+            })
+        })
     }
-    /// Follows an input event that the widgets saw, whose pointer events hit `hit`: the tooltip waits while the pointer
-    /// is on a node with one, and hides when it leaves or the user presses something. Called with `captured` while a
-    /// widget has captured the pointer, as in a drag, when no tooltip shows.
-    pub(crate) fn update_tooltip(&mut self, kind: &InputKind, hit: Option<NodeId>, captured: bool) {
-        let owner = hit.and_then(|id| self.tooltip_owner(id));
+    /// The text of `owner`'s tooltip: the one set on it, or its widget's own.
+    fn tooltip_text(&self, owner: NodeId) -> Option<String> {
+        self.tables.tooltips.get(owner).cloned().or_else(|| {
+            let widget = self.nodes.get(owner)?.widget.as_ref()?;
+            widget.tooltip()
+        })
+    }
+    /// Follows an input event that the widgets saw: the tooltip waits while the pointer is on a node with one (the
+    /// pointer event's tooltip `owner`), and hides when it leaves or the user presses something. Called with
+    /// `captured` while a widget has captured the pointer, as in a drag, when no tooltip shows.
+    pub(crate) fn update_tooltip(&mut self, kind: &InputKind, owner: Option<NodeId>, captured: bool) {
         let state = self.tooltip_state;
         match kind {
             InputKind::PointerMove if captured => self.hide_tooltip(),
@@ -138,7 +155,7 @@ impl Gui {
     /// Shows `owner`'s tooltip below it, at the pointer, unless a dialog or file dialog is shown.
     fn show_tooltip(&mut self, owner: NodeId) {
         self.tooltip_state = TooltipState::Idle;
-        let Some(text) = self.tables.tooltips.get(owner).cloned() else {
+        let Some(text) = self.tooltip_text(owner) else {
             return;
         };
         if self.file_dialog_shown()

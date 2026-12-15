@@ -218,6 +218,14 @@ pub trait Widget: Upcast + 'static {
     fn framing(&self) -> Framing {
         Framing::Content
     }
+    /// A tooltip from the widget's own state, such as a shortened label's whole text, shown as one set with
+    /// [`Gui::set_tooltip`] is, when the pointer rests on the widget or a node inside it. A tooltip set on the node or
+    /// a node around it replaces it. Asked when the pointer moves onto the widget, and again when the tooltip shows.
+    ///
+    /// The default is `None`.
+    fn tooltip(&self) -> Option<String> {
+        None
+    }
     /// The cursor to show while the pointer is over the widget at `pointer` (in the same coordinates as `area`), or
     /// while the widget has captured the pointer. Asked after each pointer event the widget consumes.
     ///
