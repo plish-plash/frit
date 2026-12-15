@@ -6,17 +6,21 @@ use crate::*;
 ///
 /// The splitter is a region with a panel's frame (DESIGN.md, Surfaces and borders). The divider is a line as thin as a
 /// separator, and it can be grabbed anywhere along it, a few pixels to either side ([`MetricRole::SPLITTER_GRAB`]),
-/// over the panes, which show the [`VisualRole::SPLITTER`] look while the pointer is there. Its position is the size of
-/// the first pane in logical pixels, so the first pane keeps its size when the splitter is
-/// resized, as a sidebar does, and the second pane takes the rest. Without a position, the first pane has its natural
-/// size until the divider is moved. The splitter gives the first pane a fixed size along its axis
-/// ([`Gui::set_fixed_size`]), and sets whether each pane grows.
+/// over the panes, which show the [`VisualRole::SPLITTER`] look while the pointer is there. One pane keeps its size
+/// when the splitter is resized, as a sidebar does, and the other takes the rest: the first by default, or the second
+/// ([`SplitterBuilder::sized_pane`]), as a preview pane on the right does. The splitter's position is the size of that
+/// pane in logical pixels. Without a position, the pane has its natural size until the divider is moved. The splitter
+/// gives it a fixed size along its axis ([`Gui::set_fixed_size`]), and sets whether each pane grows.
 ///
 /// The divider is focusable, after both panes in Tab order, since it is over them: the arrow keys along its axis move
-/// it by [`Splitter::KEY_STEP`], and Home and End to either end. Assistive technology sees a splitter with its
-/// position. Create one with [`Splitter::builder`].
+/// it by [`Splitter::KEY_STEP`], and Home and End to either end. Assistive technology sees a splitter whose
+/// value is the first pane's size, whichever pane keeps its size, so that increasing it moves the divider right or
+/// down. Create one with [`Splitter::builder`].
 pub struct Splitter {
-    first: NodeId,
+    /// The pane that keeps its size, whose size is the position.
+    sized: NodeId,
+    /// Which pane that is.
+    sized_pane: SplitPane,
     position: Option<i32>,
     state: Rc<SplitState>,
     on_moved: Option<EventFn<i32, Splitter>>,
@@ -70,7 +74,19 @@ impl SplitState {
     }
 }
 
-/// A move of a splitter's divider, queued by its grip.
+/// One of a [`Splitter`]'s two panes: the one that keeps its size when the splitter is resized
+/// ([`SplitterBuilder::sized_pane`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SplitPane {
+    /// The first pane: on the left, or at the top.
+    #[default]
+    First,
+    /// The second pane: on the right, or at the bottom.
+    Second,
+}
+
+/// A move of a splitter's divider, queued by its grip. Moves are along the splitter's axis, whichever pane keeps its
+/// size: a positive one moves the divider right or down.
 #[derive(Clone, Copy, Debug)]
 enum Move {
     /// Dragged so that the first pane is this many physical pixels.
@@ -79,7 +95,7 @@ enum Move {
     By(i32),
     /// Moved to make the first pane this many logical pixels.
     To(i32),
-    /// Moved as far as it goes.
+    /// Moved as far right or down as it goes.
     End,
     /// A drag ended.
     Done,
@@ -98,6 +114,7 @@ impl Splitter {
             first: first.into(),
             second: second.into(),
             vertical: false,
+            sized_pane: SplitPane::First,
             position: None,
             on_moved: None,
         }
@@ -114,42 +131,49 @@ impl Widget for Splitter {
     fn draw(&mut self, _context: &mut DrawContext) {}
 }
 impl WidgetId<Splitter> {
-    /// The size of the first pane in logical pixels, or `None` if the divider hasn't been moved or placed and the pane
-    /// has its natural size. `None` if the splitter has been deleted.
+    /// The size of the pane that keeps its size (the first, unless the builder chose the
+    /// [second](SplitterBuilder::sized_pane)) in logical pixels, or `None` if the divider hasn't been moved or placed and
+    /// the pane has its natural size. `None` if the splitter has been deleted.
     pub fn position(&self, gui: &Gui) -> Option<i32> {
         gui.get_widget(*self)?.position
     }
-    /// Moves the divider so that the first pane is `position` logical pixels, without calling the handler. Does
-    /// nothing if the splitter has been deleted.
+    /// Moves the divider so that the pane that keeps its size is `position` logical pixels, without calling the
+    /// handler. Does nothing if the splitter has been deleted.
     pub fn set_position(&self, gui: &mut Gui, position: i32) {
         let Some(splitter) = gui.get_widget_mut(*self) else {
             return;
         };
         let position = position.max(0);
         splitter.position = Some(position);
-        let (first, vertical) = (splitter.first, splitter.state.vertical);
+        let (sized, vertical) = (splitter.sized, splitter.state.vertical);
         let size = if vertical {
             FixedSize::new(None, Some(position))
         } else {
             FixedSize::new(Some(position), None)
         };
-        gui.set_fixed_size(first, size);
+        gui.set_fixed_size(sized, size);
     }
     /// Applies `movement`, clamped so that both panes fit, and returns the new position and the handler to call if the
     /// move is finished.
     fn apply(&self, gui: &mut Gui, movement: Move) -> Option<(i32, Option<EventFn<i32, Splitter>>)> {
         let splitter = gui.get_widget(*self)?;
         let state = splitter.state.clone();
-        let current = splitter.position.unwrap_or_else(|| state.first_size());
+        let max = state.max_size();
+        // Moves are of the first pane's size, which the position is, or the rest of the splitter.
+        let flip = |size: i32| match splitter.sized_pane {
+            SplitPane::First => size,
+            SplitPane::Second => max - size,
+        };
+        let current = splitter.position.map_or_else(|| state.first_size(), flip);
         let on_moved = splitter.on_moved.clone();
         let target = match movement {
             Move::Drag(pixels) => state.to_logical(pixels),
             Move::By(delta) => current + delta,
-            Move::To(position) => position,
-            Move::End => state.max_size(),
+            Move::To(first) => first,
+            Move::End => max,
             Move::Done => current,
         };
-        let position = target.clamp(0, state.max_size());
+        let position = flip(target.clamp(0, max));
         self.set_position(gui, position);
         let finished = !matches!(movement, Move::Drag(_));
         Some((position, on_moved.filter(|_| finished)))
@@ -314,14 +338,27 @@ impl Widget for Grip {
 /// Builds a [`Splitter`]. Create one with [`Splitter::builder`].
 ///
 /// The builder's style is the splitter's. The builder arranges the panes and the divider, so the style's layout is
-/// replaced; the first pane doesn't grow and the second does. Give the splitter a size, or [`Style::grow`], so that
-/// there is space to share.
+/// replaced; the pane that keeps its size doesn't grow and the other does. Give the splitter a size, or
+/// [`Style::grow`], so that there is space to share.
 ///
 /// ```no_run
 /// # use silica_gui::*;
 /// # fn example(gui: &mut Gui, sidebar: NodeId, content: NodeId) -> WidgetId<Splitter> {
 /// Splitter::builder("Sidebar", sidebar, content)
 ///     .position(200)
+///     .grow()
+///     .build(gui)
+/// # }
+/// ```
+///
+/// A preview pane on the right keeps its width, and the content on the left takes the rest:
+///
+/// ```no_run
+/// # use silica_gui::*;
+/// # fn example(gui: &mut Gui, content: NodeId, preview: NodeId) -> WidgetId<Splitter> {
+/// Splitter::builder("Preview", content, preview)
+///     .sized_pane(SplitPane::Second)
+///     .position(240)
 ///     .grow()
 ///     .build(gui)
 /// # }
@@ -333,6 +370,7 @@ pub struct SplitterBuilder {
     first: NodeId,
     second: NodeId,
     vertical: bool,
+    sized_pane: SplitPane,
     position: Option<i32>,
     on_moved: Option<EventFn<i32, Splitter>>,
 }
@@ -344,14 +382,21 @@ impl SplitterBuilder {
         self.vertical = vertical;
         self
     }
-    /// Places the divider so that the first pane is `position` logical pixels. The default is the first pane's natural
-    /// size.
+    /// Chooses the pane that keeps its size when the splitter is resized, whose size is the position. The default is
+    /// the first, as for a sidebar on the left; the second suits a preview pane on the right or a pane at the bottom.
+    pub fn sized_pane(mut self, pane: SplitPane) -> Self {
+        self.sized_pane = pane;
+        self
+    }
+    /// Places the divider so that the pane that keeps its size ([`sized_pane`](Self::sized_pane)) is `position`
+    /// logical pixels. The default is that pane's natural size.
     pub fn position(mut self, position: i32) -> Self {
         self.position = Some(position);
         self
     }
-    /// Calls `on_moved` with the new position, in logical pixels, each time the user finishes moving the divider: at
-    /// the end of a drag, or after each key. Use it to remember the position, for example.
+    /// Calls `on_moved` with the new position (the size of the pane that keeps its size), in logical pixels, each time
+    /// the user finishes moving the divider: at the end of a drag, or after each key. Use it to remember the position,
+    /// for example.
     pub fn on_moved<F>(mut self, on_moved: F) -> Self
     where
         F: Fn(EventContext<Splitter>, i32) + 'static,
@@ -366,6 +411,10 @@ impl SplitterBuilder {
     /// Panics if a pane already has a parent.
     pub fn build(self, gui: &mut Gui) -> WidgetId<Splitter> {
         let vertical = self.vertical;
+        let (sized, rest) = match self.sized_pane {
+            SplitPane::First => (self.first, self.second),
+            SplitPane::Second => (self.second, self.first),
+        };
         let state = Rc::new(SplitState {
             vertical,
             content: Cell::new(PhysicalRect::zero()),
@@ -381,7 +430,8 @@ impl SplitterBuilder {
             .build_widget(
                 gui,
                 Splitter {
-                    first: self.first,
+                    sized,
+                    sized_pane: self.sized_pane,
                     position: None,
                     state: state.clone(),
                     on_moved: self.on_moved,
@@ -395,9 +445,9 @@ impl SplitterBuilder {
         let divider = NodeBuilder::new()
             .metric_style(MetricStyle::square(MetricRole::SEPARATOR_WIDTH))
             .build_widget(gui, Divider { state: state.clone() });
-        // The splitter decides the first pane's size, and the second takes the rest.
-        gui.modify_style(self.first, |style| style.grow = false);
-        gui.modify_style(self.second, |style| style.grow = true);
+        // The splitter decides one pane's size, and the other takes the rest.
+        gui.modify_style(sized, |style| style.grow = false);
+        gui.modify_style(rest, |style| style.grow = true);
         let panes = NodeBuilder::new()
             .modify_style(|style| style.direction = if vertical { Direction::Column } else { Direction::Row })
             .child(self.first)

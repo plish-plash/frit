@@ -146,14 +146,16 @@ fn build_gui(gui: &mut Gui) -> NodeId {
         .grow()
         .build(gui);
     // Below the lists, a field for notes, in a splitter whose panes are stacked: drag its divider to share the height.
-    // Text fields take dropped text, such as planets dragged from the list.
+    // The notes keep their height when the window is resized, and the lists take the change. Text fields take dropped
+    // text, such as planets dragged from the list.
     let notes = TextField::builder("Notes")
         .multi_line(3)
         .text("Notes about the planets")
         .build(gui, |_, _| {});
     let panes = Splitter::builder("Notes", lists, notes)
         .vertical(true)
-        .position(264)
+        .sized_pane(SplitPane::Second)
+        .position(120)
         .grow()
         .build(gui);
     Gui::column()

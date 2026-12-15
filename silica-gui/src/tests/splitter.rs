@@ -174,6 +174,42 @@ fn vertical_splitters_stack_the_panes() {
 }
 
 #[test]
+fn the_second_pane_can_keep_its_size() {
+    let mut gui = test_gui();
+    let (splitter, first, second, _, moved) = splitter_gui(&mut gui, |first, second| {
+        Splitter::builder("Preview", first, second)
+            .sized_pane(SplitPane::Second)
+            .position(100)
+    });
+    assert_eq!(gui.get_area(second).unwrap().border_rect().width(), 100);
+    let width = metric(&gui, MetricRole::SEPARATOR_WIDTH);
+    // Resized, the splitter keeps the second pane's size, and the first takes the change.
+    gui.modify_style(splitter, |style| {
+        style.min_size = Size::new(300, 200);
+        style.max_size = Size::new(300, 200).into();
+    });
+    gui.layout();
+    let length = length(&gui, splitter, false);
+    assert_eq!(gui.get_area(second).unwrap().border_rect().width(), 100);
+    assert_eq!(gui.get_area(first).unwrap().border_rect().width(), length - 100 - width);
+    // Dragged right, the divider makes the second pane smaller.
+    let center = line(&gui, splitter).center();
+    send(&mut gui, InputEvent::MouseMotion(center));
+    send(&mut gui, press());
+    send(&mut gui, motion(center.x + 30, center.y));
+    send(&mut gui, release());
+    assert_eq!(*moved.borrow(), [70]);
+    // The arrow keys move the divider, and End takes it to the right, where the second pane is empty.
+    send(&mut gui, tap(Key::Tab));
+    send(&mut gui, tap(Key::ArrowLeft));
+    assert_eq!(splitter.position(&gui), Some(70 + Splitter::KEY_STEP));
+    send(&mut gui, tap(Key::End));
+    assert_eq!(splitter.position(&gui), Some(0));
+    send(&mut gui, tap(Key::Home));
+    assert_eq!(splitter.position(&gui), Some(length - width));
+}
+
+#[test]
 fn assistive_technology_sees_a_splitter() {
     let mut gui = test_gui();
     let (_, _, _, grip, moved) = splitter_gui(&mut gui, |first, second| {
