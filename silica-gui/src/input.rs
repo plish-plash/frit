@@ -773,8 +773,8 @@ impl Gui {
             _ => None,
         };
         Route {
-            root: self.root,
-            root_region: self.base_region(self.root),
+            root: self.top_node(),
+            root_region: self.base_region(self.top_node()),
             popups,
             modal: modal.is_some(),
             captured,
@@ -925,7 +925,7 @@ impl Gui {
                 modal: false,
             })
             .collect();
-        let (root, root_region) = (self.root, self.base_region(self.root));
+        let (root, root_region) = (self.top_node(), self.base_region(self.top_node()));
         let mut dispatch = self.dispatcher(InputKind::PointerLeave, Vec::new());
         dispatch.input.blocked = true;
         dispatch.popups_and_root(&popups, root, root_region);
@@ -1177,7 +1177,7 @@ impl Gui {
             .iter()
             .rev()
             .find(|popup| popup.modal)
-            .map_or(self.root, |popup| popup.node);
+            .map_or(self.top_node(), |popup| popup.node);
         self.focusable_in(scope)
     }
     /// The focusable widgets in tree order in `scope`, including `scope` itself, leaving out hidden nodes and their

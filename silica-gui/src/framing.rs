@@ -135,7 +135,7 @@ impl Gui {
     fn write_lengths(&mut self) {
         self.reset_lengths();
         let window_padding = self.metric_offsets(MetricRole::WINDOW_PADDING);
-        let root = self.root;
+        let root = self.top_node();
         if self.tables.surfaces.get(root) == Some(&SurfaceRole::WINDOW) {
             // The root is the window's frame, which silica draws: it is the border.
             self.frame_container(root, window_padding);

@@ -133,6 +133,68 @@ fn delete_children_keeps_parent() {
 }
 
 #[test]
+fn set_root_deletes_the_previous_root() {
+    let mut gui = test_gui();
+    // Even the empty root a new GUI has.
+    let empty = gui.root();
+    let label = Label::builder("Old").build(&mut gui);
+    let old = NodeBuilder::new().child(label).build(&mut gui);
+    gui.set_root(old);
+    assert!(!gui.nodes.contains_key(empty));
+    let new = node(&mut gui);
+    gui.set_root(new);
+    assert_eq!(gui.root(), new);
+    assert!(gui.get_widget(label).is_none());
+    assert_eq!(gui.nodes.len(), 1);
+    // Setting the root again does nothing.
+    gui.set_root(new);
+    assert_eq!(gui.root(), new);
+    assert_eq!(gui.nodes.len(), 1);
+}
+
+#[test]
+fn set_root_keeps_a_new_root_inside_the_previous_one() {
+    let mut gui = test_gui();
+    let field = TextField::builder("Name").build(&mut gui, |_, _| {});
+    let kept = Gui::column().child(field).build(&mut gui);
+    let old = Gui::column().child(kept).build(&mut gui);
+    gui.set_root(old);
+    gui.set_focus(field);
+    gui.set_root(kept);
+    assert_eq!(gui.get_parent(kept), None);
+    assert!(gui.get_style(old).is_none());
+    // What the new root holds stays shown, and keeps the focus.
+    assert_eq!(gui.focused(), Some(field.into()));
+    gui.layout();
+    assert!(!gui.get_area(field).unwrap().hidden);
+}
+
+#[test]
+fn swap_root_keeps_the_previous_root() {
+    let mut gui = test_gui();
+    let menu = Label::builder("Menu").build(&mut gui);
+    let credits = Label::builder("Credits").build(&mut gui);
+    gui.set_root(menu);
+    assert_eq!(gui.swap_root(credits), menu.into());
+    assert_eq!(gui.root(), credits.into());
+    assert!(gui.get_widget(menu).is_some());
+    assert_eq!(gui.swap_root(menu), credits.into());
+    assert_eq!(gui.swap_root(menu), menu.into());
+    gui.layout();
+    assert!(!gui.get_area(menu).unwrap().hidden);
+}
+
+#[test]
+#[should_panic(expected = "already has a parent")]
+fn a_root_with_a_parent_elsewhere_panics() {
+    let mut gui = test_gui();
+    let parent = node(&mut gui);
+    let child = node(&mut gui);
+    gui.add_child(parent, child);
+    gui.set_root(child);
+}
+
+#[test]
 fn clear_makes_every_id_stale() {
     let mut gui = test_gui();
     let label = Label::builder("Old").build(&mut gui);

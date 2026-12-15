@@ -278,7 +278,8 @@ pub type Node = silica_layout::Node<NodeId, Box<dyn Widget>>;
 /// Create nodes with builders: each widget's (such as [`Label::builder`]), [`Gui::column`] and the like for containers,
 /// and [`NodeBuilder::build_widget`] for custom widgets. New nodes are detached: they belong to no parent until
 /// [`add_child`](Self::add_child) (or a builder's `child` or `parent`) attaches them. Make the top node the root with
-/// [`set_root`](Self::set_root).
+/// [`set_root`](Self::set_root), which deletes the previous root, so that building the GUI again is building a new
+/// root and setting it; [`swap_root`](Self::swap_root) keeps the previous root, to switch between trees built once.
 ///
 /// A node removed with [`remove_child`](Self::remove_child) is detached, not destroyed, and may be attached again later
 /// (to swap the content of a tab, for example). [`delete`](Self::delete) destroys a node and its whole subtree.
@@ -312,7 +313,10 @@ pub struct Gui {
     tables: tree::NodeTables,
     /// The button Enter triggers, if any.
     default_button: Option<WidgetId<Button>>,
+    /// The app's root.
     root: NodeId,
+    /// The node a host's [`WindowFrame`] puts around the root, holding it, while there is one: the top of the tree.
+    window_frame: Option<NodeId>,
     popups: Vec<Popup>,
     /// What the host does for the GUI.
     host: HostCapabilities,
@@ -379,6 +383,7 @@ impl Gui {
             tables: tree::NodeTables::default(),
             default_button: None,
             root,
+            window_frame: None,
             popups: Vec::new(),
             host: HostCapabilities::default(),
             host_requests: Vec::new(),
@@ -493,14 +498,80 @@ impl Gui {
     pub fn background_color(&self) -> Rgba {
         theme::role_color(&self.theme, ColorRole::BACKGROUND)
     }
-    /// The root node, which is laid out to fill the area set by [`set_area`](Self::set_area).
+    /// The app's root node, which is laid out to fill the area set by [`set_area`](Self::set_area), inside the
+    /// window's frame if the host puts one around it ([`WindowFrame`]).
     pub fn root(&self) -> NodeId {
         self.root
     }
-    /// Makes `root` the root node. The previous root is not deleted.
+    /// Makes `root` the root node, and deletes the previous root with its whole subtree, as when the app builds its GUI
+    /// again. A `root` inside the previous root is kept: it is detached first. To keep the previous root, use
+    /// [`swap_root`](Self::swap_root). Does nothing if `root` is already the root.
+    ///
+    /// Inside a window's frame, `root` takes the previous root's place in it.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `root` has been deleted, or has a parent outside the previous root.
     pub fn set_root(&mut self, root: impl Into<NodeId>) {
-        self.root = root.into();
-        self.needs_layout = true;
+        if let Some(previous) = self.replace_root(root.into()) {
+            self.delete(previous);
+        }
+    }
+    /// Makes `root` the root node, and returns the previous root, detached but not deleted, so that it can be made the
+    /// root again later, as a game switches between screens it built once. Returns `root` if it is already the root.
+    /// To delete the previous root instead, use [`set_root`](Self::set_root).
+    ///
+    /// Inside a window's frame, `root` takes the previous root's place in it.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `root` has been deleted, or has a parent outside the previous root.
+    pub fn swap_root(&mut self, root: impl Into<NodeId>) -> NodeId {
+        let root = root.into();
+        self.replace_root(root).unwrap_or(root)
+    }
+    /// Makes `root` the root node, in the previous root's place in the window's frame if it is in one, and returns the
+    /// previous root, detached, or `None` if `root` was already the root.
+    fn replace_root(&mut self, root: NodeId) -> Option<NodeId> {
+        let previous = self.root;
+        if root == previous {
+            return None;
+        }
+        assert!(self.nodes.contains_key(root), "the new root {root:?} has been deleted");
+        let parent = self.parents.get(root).copied();
+        if let Some(parent) = parent {
+            let mut ancestor = Some(parent);
+            while ancestor.is_some_and(|node| node != previous) {
+                ancestor = ancestor.and_then(|node| self.parents.get(node).copied());
+            }
+            assert!(
+                ancestor.is_some(),
+                "the new root {root:?} already has a parent ({parent:?}) outside the root"
+            );
+        }
+        // The new root is the root before it is moved, so that what it holds stays shown and keeps the focus.
+        self.root = root;
+        if let Some(parent) = parent {
+            self.remove_child(parent, root);
+        }
+        if let Some(slot) = self.parents.get(previous).copied() {
+            let index = self.children(slot).iter().position(|child| *child == previous).unwrap();
+            self.remove_child(slot, previous);
+            self.insert_child(slot, index, root);
+        }
+        self.request_layout(root);
+        self.forget_hidden_nodes();
+        Some(previous)
+    }
+    /// The node at the top of the tree: the window's frame if a host put one around the root, else the root.
+    pub(crate) fn top_node(&self) -> NodeId {
+        self.window_frame.unwrap_or(self.root)
+    }
+    /// Makes `frame`, which holds the root, the node at the top of the tree, or the root again for `None`. A
+    /// [`WindowFrame`] does this.
+    pub(crate) fn set_window_frame(&mut self, frame: Option<NodeId>) {
+        self.window_frame = frame;
+        self.request_layout(self.top_node());
         self.forget_hidden_nodes();
     }
     /// Deletes every node and creates a new, empty root. Every existing id becomes stale, and every popup is removed.
@@ -527,6 +598,7 @@ impl Gui {
         self.captured = None;
         self.focused = None;
         self.root = self.nodes.insert(Node::default());
+        self.window_frame = None;
         self.needs_layout = true;
     }
     /// Whether a frame is needed: something's appearance or layout changed since the last [`render`](Self::render).
@@ -627,10 +699,11 @@ impl Gui {
     fn measure_and_layout_all(&mut self) {
         let units = self.units();
         let mut context = LayoutContext::new(self.scale, self.theme.clone());
+        let top = self.top_node();
         measure_and_layout(
             &mut self.nodes,
             &self.children,
-            self.root,
+            top,
             self.layout_area,
             false,
             units,
@@ -661,7 +734,8 @@ impl Gui {
         self.apply_lengths();
         let units = self.units();
         let mut context = LayoutContext::new(self.scale, self.theme.clone());
-        let size = silica_layout::measure(&mut self.nodes, &self.children, self.root, limit, units, &mut context);
+        let top = self.top_node();
+        let size = silica_layout::measure(&mut self.nodes, &self.children, top, limit, units, &mut context);
         self.needs_layout = true;
         size
     }
@@ -818,7 +892,7 @@ impl Gui {
             let surface = target.map(|index| self.popups[index].node);
             let mut tops = Vec::new();
             if surface.is_none() {
-                tops.push(self.root);
+                tops.push(self.top_node());
             }
             for (index, popup) in self.popups.iter().enumerate() {
                 if popup.state != PopupState::Pending && self.popup_surface(index) == surface {

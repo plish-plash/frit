@@ -70,10 +70,11 @@ impl Gui {
 ///   content, [`MetricRole::WINDOW_PADDING`] from the window's edges and from the content.
 /// - **Undecorated**, without: the content alone.
 ///
-/// It makes the GUI's root its own node when it needs one, and the content the root again when it doesn't. Create one
-/// after setting the app's root, and call [`update`](Self::update) after the app may have changed its app actions.
+/// When it needs a node of its own, it puts it around the GUI's root, as the top of the tree, and the root stays the
+/// app's: [`Gui::set_root`] puts a new root in the old one's place in the frame. Create one after setting the app's
+/// root, and call [`update`](Self::update) after the app may have changed its root or its app actions.
 pub struct WindowFrame {
-    /// The app's root.
+    /// The app's root, as the frame last saw it.
     content: NodeId,
     /// Whether the content grew before it was put in the frame, which makes it grow.
     content_grew: bool,
@@ -106,7 +107,7 @@ impl WindowFrame {
     pub fn content(&self) -> NodeId {
         self.content
     }
-    /// The frame's node, which is the GUI's root, or the content if the frame has no node of its own.
+    /// The frame's node, which is the top of the GUI's tree, or the content if the frame has no node of its own.
     pub fn node(&self) -> NodeId {
         self.node.unwrap_or(self.content)
     }
@@ -124,6 +125,7 @@ impl WindowFrame {
     /// Shows or hides the title bar, as the desktop draws the window's decorations or doesn't. A new title bar shows
     /// every window control and isn't maximized: set them on [`titlebar`](Self::titlebar). Returns whether it changed.
     pub fn set_decorated(&mut self, gui: &mut Gui, decorated: bool) -> bool {
+        self.follow_root(gui);
         if decorated == self.decorated {
             return false;
         }
@@ -131,10 +133,12 @@ impl WindowFrame {
         self.rebuild(gui);
         true
     }
-    /// Shows the app actions `gui` has now. Returns whether they changed, and with them perhaps the frame's size.
+    /// Takes the root `gui` has now as the content, and shows the app actions it has now. Returns whether either
+    /// changed, and with them perhaps the size the frame and its content ask for.
     pub fn update(&mut self, gui: &mut Gui) -> bool {
+        let content_changed = self.follow_root(gui);
         if gui.app_actions() == self.actions.as_slice() {
-            return false;
+            return content_changed;
         }
         self.actions = gui.app_actions().to_vec();
         match self.titlebar {
@@ -143,16 +147,38 @@ impl WindowFrame {
         }
         true
     }
+    /// Takes the GUI's root as the content if the app changed it, which [`Gui::set_root`] already put in the frame.
+    /// Returns whether it changed.
+    fn follow_root(&mut self, gui: &mut Gui) -> bool {
+        if gui.root() == self.content {
+            return false;
+        }
+        // The previous content, if it was swapped out rather than deleted, grows as it did before it was framed.
+        gui.modify_style(self.content, |style| style.grow = self.content_grew);
+        self.content = gui.root();
+        self.content_grew = gui.get_style(self.content).is_some_and(|style| style.grow);
+        if self.node.is_some_and(|node| gui.get_style(node).is_none()) {
+            // The GUI was cleared, and the frame with it: build it again.
+            self.node = None;
+            self.titlebar = None;
+            gui.set_window_frame(None);
+            self.rebuild(gui);
+        } else if self.node.is_some() {
+            gui.modify_style(self.content, |style| style.grow = true);
+        }
+        true
+    }
     /// Builds the frame again around the content, for whether it is decorated and the app actions.
     fn rebuild(&mut self, gui: &mut Gui) {
         if let Some(node) = self.node.take() {
+            // The content is the top of the tree again before it leaves the frame, so that it stays shown.
+            gui.set_window_frame(None);
             gui.remove_child(node, self.content);
             gui.modify_style(self.content, |style| style.grow = self.content_grew);
             gui.delete(node);
             self.titlebar = None;
         }
         if !self.decorated && self.actions.is_empty() {
-            gui.set_root(self.content);
             return;
         }
         let top = if self.decorated {
@@ -177,7 +203,7 @@ impl WindowFrame {
             node = node.metric_style(MetricStyle::new().gap(MetricRole::WINDOW_PADDING));
         }
         let node = node.child(top).child(self.content).build(gui);
-        gui.set_root(node);
+        gui.set_window_frame(Some(node));
         self.node = Some(node);
     }
 }

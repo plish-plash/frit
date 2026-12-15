@@ -101,7 +101,8 @@ fn an_undecorated_frame_shows_the_app_actions_along_the_top() {
     gui.set_app_actions([new]);
     assert!(frame.update(&mut gui));
     assert!(!frame.update(&mut gui));
-    assert_eq!(gui.root(), frame.node());
+    // The frame is the top of the tree, and the content is still the root.
+    assert_eq!((gui.top_node(), gui.root()), (frame.node(), content));
     let children = gui.children(frame.node()).to_vec();
     assert_eq!(children[1], content);
     // At the start, padded from the window's edges and from the content as the content is from the window's edges.
@@ -120,7 +121,7 @@ fn an_undecorated_frame_shows_the_app_actions_along_the_top() {
     // The content is the root again once there are none.
     gui.set_app_actions([]);
     frame.update(&mut gui);
-    assert_eq!(gui.root(), content);
+    assert_eq!((gui.top_node(), gui.root()), (content, content));
 }
 
 #[test]
@@ -147,6 +148,54 @@ fn a_decorated_frame_shows_the_app_actions_in_its_title_bar() {
     assert!(frame.titlebar().is_none());
     gui.layout();
     assert_eq!(toolbars(&mut gui), 1);
+}
+
+#[test]
+fn a_new_root_takes_the_place_of_the_old_one_in_the_frame() {
+    let mut gui = test_gui();
+    let old = NodeBuilder::new().build(&mut gui);
+    gui.set_root(old);
+    let mut frame = WindowFrame::new(&mut gui, "App");
+    assert!(frame.set_decorated(&mut gui, true));
+    let titlebar = frame.titlebar().unwrap();
+    // Swapped out, the old content is kept, and grows as it did before it was framed.
+    let swapped = Gui::row().build(&mut gui);
+    assert_eq!(gui.swap_root(swapped), old);
+    assert_eq!(gui.children(frame.node()).to_vec(), vec![titlebar.into(), swapped]);
+    assert!(frame.update(&mut gui));
+    assert_eq!(frame.content(), swapped);
+    assert_eq!(gui.get_style(old).map(|style| style.grow), Some(false));
+    assert_eq!(gui.get_style(swapped).map(|style| style.grow), Some(true));
+    // Set, the new content replaces the old, which is deleted with the title bar kept.
+    let label = Label::builder("New").build(&mut gui);
+    let new = Gui::column().child(label).build(&mut gui);
+    gui.set_root(new);
+    assert!(gui.get_style(swapped).is_none());
+    assert!(frame.update(&mut gui));
+    assert_eq!(gui.children(frame.node()).to_vec(), vec![titlebar.into(), new]);
+    gui.layout();
+    let content = gui.get_area(new).unwrap().border_rect();
+    assert!(content.min_y() >= gui.get_area(titlebar).unwrap().border_rect().max_y());
+    assert!(!gui.get_area(label).unwrap().hidden);
+    // Undecorated, the new content is the top of the tree.
+    frame.set_decorated(&mut gui, false);
+    assert_eq!((gui.top_node(), gui.root()), (new, new));
+    assert_eq!(gui.get_style(new).map(|style| style.grow), Some(false));
+}
+
+#[test]
+fn a_frame_is_built_again_after_the_gui_is_cleared() {
+    let mut gui = test_gui();
+    let content = NodeBuilder::new().build(&mut gui);
+    gui.set_root(content);
+    let mut frame = WindowFrame::new(&mut gui, "App");
+    frame.set_decorated(&mut gui, true);
+    gui.clear();
+    assert_eq!(gui.top_node(), gui.root());
+    assert!(frame.update(&mut gui));
+    let titlebar = frame.titlebar().unwrap();
+    assert_eq!(gui.top_node(), frame.node());
+    assert_eq!(gui.children(frame.node()).to_vec(), vec![titlebar.into(), gui.root()]);
 }
 
 #[test]

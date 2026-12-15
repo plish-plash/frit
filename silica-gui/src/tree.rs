@@ -69,7 +69,10 @@ impl Gui {
             if !self.nodes.contains_key(node) {
                 return false;
             }
-            if node == self.root || self.popups.iter().any(|popup| popup.node == node) {
+            if node == self.root
+                || Some(node) == self.window_frame
+                || self.popups.iter().any(|popup| popup.node == node)
+            {
                 return true;
             }
             match self.parents.get(node) {
@@ -253,7 +256,7 @@ impl Gui {
     pub fn children(&self, parent: impl Into<NodeId>) -> &[NodeId] {
         self.children.get(parent.into()).map_or(&[], Vec::as_slice)
     }
-    /// The parent of `child`, or `None` if it is detached or is the root.
+    /// The parent of `child`, or `None` if it is detached or is the top of the tree (the root, or a window's frame).
     pub fn get_parent(&self, child: impl Into<NodeId>) -> Option<NodeId> {
         self.parents.get(child.into()).copied()
     }

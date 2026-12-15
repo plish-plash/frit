@@ -140,7 +140,7 @@ impl Gui {
         window.set_bounds(access_rect(self.layout_area));
         // Popups waiting for a surface of their own aren't shown yet.
         let popups = self.popups.iter().filter(|popup| popup.state != PopupState::Pending);
-        let tops = std::iter::once(self.root).chain(popups.map(|popup| popup.node));
+        let tops = std::iter::once(self.top_node()).chain(popups.map(|popup| popup.node));
         for top in tops {
             // A popup on a surface of its own is placed relative to the root's.
             let base = ScrollRegion {

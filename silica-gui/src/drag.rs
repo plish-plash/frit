@@ -319,7 +319,7 @@ impl Gui {
         let kinds = self.drag.as_ref()?.kinds.clone();
         let mut accepting = Vec::new();
         if !self.popups.iter().any(|popup| popup.modal) {
-            self.collect_accepting(self.root, &kinds, &mut accepting);
+            self.collect_accepting(self.top_node(), &kinds, &mut accepting);
         }
         let target = match accepting[..] {
             [target] => Some(target),
@@ -450,7 +450,7 @@ impl Gui {
         if !self.pointer_inside || self.pointer_surface.is_some() || self.popups.iter().any(|popup| popup.modal) {
             return None;
         }
-        let mut node = self.node_at(self.root, self.base_region(self.root), self.pointer);
+        let mut node = self.node_at(self.top_node(), self.base_region(self.top_node()), self.pointer);
         while let Some(id) = node {
             if let Some(kind) = self.accepted_kind(id, kinds) {
                 return Some((id, kind));
