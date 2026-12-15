@@ -811,6 +811,8 @@ impl Gui {
         let foreground = renderer.foreground;
         let highlighted = renderer.highlighted;
         let parent_disabled = renderer.disabled;
+        let input_cover = renderer.input_cover;
+        let (region, first_quad) = (renderer.region(), renderer.quad_count());
         if !parent_disabled && tables.disabled.contains_key(id) {
             // Everything inside is disabled: text and icons are faded once, here, and visuals drawn disabled.
             renderer.disabled = true;
@@ -823,6 +825,8 @@ impl Gui {
         if let Some(widget) = node.widget.as_mut() {
             widget.draw(&mut DrawContext::new(renderer, &node.area));
         }
+        let focusable = node.widget.as_ref().is_some_and(|widget| widget.focusable());
+        renderer.add_input_region(region, node.area.border_rect(), focusable, first_quad);
         if let Some(offset) = Self::children_offset(node) {
             renderer.push_scroll_area(node.area.content_rect, offset);
         }
@@ -837,6 +841,7 @@ impl Gui {
         renderer.foreground = foreground;
         renderer.highlighted = highlighted;
         renderer.disabled = parent_disabled;
+        renderer.input_cover = input_cover;
         if indicators.focus == Some(id) {
             let node = &nodes[id];
             let (role, rect) = node
@@ -955,6 +960,19 @@ impl Gui {
         if let Some(frame) = &self.frame {
             frame.render(resources, pass);
         }
+    }
+    /// The parts of the root surface that take pointer input, as of the last [`prepare`](Self::prepare): rectangles in
+    /// physical pixels, which may overlap. `None` means all of it, while a modal popup is open (it takes every event)
+    /// and before the first `prepare`.
+    ///
+    /// A host whose surface shows what is below it where the GUI draws nothing uses this to let clicks there through
+    /// (an input region, on Wayland). The region is what each node draws, as a rectangle around it, and the whole of
+    /// each focusable widget, which may draw nothing until it is hovered.
+    pub fn input_region(&self) -> Option<&[PhysicalRect]> {
+        if self.popups.iter().any(|popup| popup.modal) {
+            return None;
+        }
+        self.frame.as_ref().map(render::Frame::input_region)
     }
     /// Draws `popup`'s frame, which [`prepare`](Self::prepare) prepared, into `pass`, which the host has begun on the
     /// popup's own surface, as [`render`](Self::render) does for the root. Draws nothing unless the popup is on a

@@ -7,6 +7,7 @@ use silica_gui::{
 };
 use silica_wgpu::{Presented, SurfaceTarget, TargetSize};
 use smithay_client_toolkit::{
+    compositor::{CompositorState, Region},
     reexports::csd_frame::WindowManagerCapabilities,
     session_lock::SessionLockSurface,
     shell::{
@@ -191,6 +192,8 @@ pub(crate) struct AppWindow {
     pub layer_options: Option<LayerOptions>,
     /// Whether the surface shows what is behind it where nothing is drawn: a layer surface made transparent.
     transparent: bool,
+    /// The input region the surface has, in logical pixels, or `None` if it takes input everywhere.
+    input_region: Option<Vec<LogicalRect>>,
     /// Whether the user can resize an ordinary window.
     pub resizable: bool,
     /// Whether the compositor chose the size of an ordinary window in its last configure.
@@ -220,6 +223,17 @@ pub(crate) struct AppWindow {
     pub icon_buffers: Vec<Buffer>,
     scale_objects: SurfaceScale,
     pub role: Role,
+}
+
+/// A rectangle in logical pixels: x, y, width and height.
+type LogicalRect = (i32, i32, i32, i32);
+
+/// The smallest rectangle in whole logical pixels around `rect`.
+fn logical_rect(rect: PhysicalRect, scale: f64) -> LogicalRect {
+    let floor = |physical: i32| (physical as f64 / scale).floor() as i32;
+    let ceil = |physical: i32| (physical as f64 / scale).ceil() as i32;
+    let (x, y) = (floor(rect.min_x()), floor(rect.min_y()));
+    (x, y, ceil(rect.max_x()) - x, ceil(rect.max_y()) - y)
 }
 
 impl AppWindow {
@@ -263,6 +277,7 @@ impl AppWindow {
             fit_content: (false, false),
             layer_options: None,
             transparent: false,
+            input_region: None,
             resizable: true,
             sized_by_compositor: false,
             scale,
@@ -480,8 +495,9 @@ impl AppWindow {
     }
     /// Draws a frame on the window's surface and each placed popup's, and gives assistive technology the new tree.
     /// Returns whether the window's frame was presented; if not, it should be drawn again soon.
-    pub fn draw(&mut self, gpu: &mut GpuContext) -> bool {
+    pub fn draw(&mut self, gpu: &mut GpuContext, compositor: &CompositorState) -> bool {
         self.gui.prepare(gpu.gpu(), &mut self.resources);
+        self.update_input_region(compositor);
         let (gui, resources) = (&self.gui, &self.resources);
         let background = gui.background_color();
         // The resize border is transparent; the frame inside it draws the window's background.
@@ -520,6 +536,35 @@ impl AppWindow {
             self.gui.request_redraw();
         }
         presented == Presented::Yes
+    }
+    /// Lets the pointer through the parts of a transparent surface where the GUI draws nothing, to what is shown there.
+    /// The region applies with the surface's next commit, when the frame is presented.
+    fn update_input_region(&mut self, compositor: &CompositorState) {
+        let rects = if self.transparent {
+            self.gui.input_region()
+        } else {
+            None
+        };
+        let rects = rects.map(|rects| {
+            let rects = rects.iter().map(|rect| logical_rect(*rect, self.scale));
+            rects.collect::<Vec<_>>()
+        });
+        if rects == self.input_region {
+            return;
+        }
+        match &rects {
+            Some(rects) => {
+                let Ok(region) = Region::new(compositor) else {
+                    return;
+                };
+                for (x, y, width, height) in rects {
+                    region.add(*x, *y, *width, *height);
+                }
+                self.wl_surface().set_input_region(Some(region.wl_region()));
+            }
+            None => self.wl_surface().set_input_region(None),
+        }
+        self.input_region = rects;
     }
     /// Changes an ordinary window's title, on the compositor's decorations and on its frame.
     pub fn set_title(&mut self, title: &str) {
@@ -585,5 +630,17 @@ impl Drop for AppWindow {
         if let Some(dialog) = self.dialog.take() {
             dialog.destroy();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn logical_rects_cover_the_physical_ones() {
+        let rect = PhysicalRect::new(PhysicalPoint::new(10, 15), PhysicalSize::new(20, 30));
+        assert_eq!(logical_rect(rect, 1.0), (10, 15, 20, 30));
+        assert_eq!(logical_rect(rect, 1.5), (6, 10, 14, 20));
     }
 }

@@ -223,8 +223,9 @@ pub struct LayerOptions {
     /// Whether the surface shows what is behind it wherever its GUI draws nothing, rather than the theme's background
     /// color: for a surface of separate parts, such as a stack of notification bubbles, whose root has no surface
     /// role and whose parts each have one (such as [`SurfaceRole::POPUP`](silica_gui::SurfaceRole::POPUP)). The
-    /// transparent parts still take pointer input. Where the GPU can't make the surface transparent (wgpu's GL
-    /// backend), it is filled with the background color.
+    /// pointer goes through the transparent parts to what is shown there ([`Gui::input_region`] says which they are).
+    /// Where the GPU can't make the surface transparent (wgpu's GL backend), it is filled with the background color
+    /// and takes the pointer everywhere.
     pub transparent: bool,
 }
 

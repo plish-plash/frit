@@ -323,6 +323,8 @@ pub(crate) struct Frame {
     commands: Vec<Command>,
     size: TargetSize,
     params: Option<FrameParams>,
+    /// The parts of the target that take pointer input (see [`Gui::input_region`](crate::Gui::input_region)).
+    input_region: Vec<PhysicalRect>,
 }
 
 impl Frame {
@@ -333,12 +335,18 @@ impl Frame {
             commands: Vec::new(),
             size: TargetSize::zero(),
             params: None,
+            input_region: Vec::new(),
         }
+    }
+    /// The parts of the target that take pointer input, as rectangles that may overlap.
+    pub fn input_region(&self) -> &[PhysicalRect] {
+        &self.input_region
     }
     /// Starts recording a frame for a target of `size`.
     pub(crate) fn begin(&mut self, size: TargetSize) {
         self.quads.clear();
         self.commands.clear();
+        self.input_region.clear();
         self.size = size;
     }
     /// Uploads the quads and the target's size. Called at the end of preparing.
@@ -458,6 +466,9 @@ pub struct GuiRenderer<'a> {
     pub(crate) resources: &'a mut GuiResources,
     pub(crate) frame: &'a mut Frame,
     pub(crate) scroll: Vec<ScrollRegion>,
+    /// The rectangle that the nearest node around the one being drawn added to the frame's input region, in render
+    /// target coordinates: what is inside it needn't be added again.
+    pub(crate) input_cover: PhysicalRect,
     pub(crate) scale: ScaleFactor,
     /// Where icons are found: the GUI's icon provider, then the theme.
     pub(crate) icons: &'a mut IconLookup,
@@ -489,6 +500,7 @@ impl<'a> GuiRenderer<'a> {
             resources,
             frame,
             scroll: Vec::new(),
+            input_cover: PhysicalRect::zero(),
             scale,
             icons,
         }
@@ -772,7 +784,46 @@ impl<'a> GuiRenderer<'a> {
         self.push_quad(texture, quad.into());
     }
 
-    fn region(&self) -> ScrollRegion {
+    /// The number of quads drawn so far, for [`add_input_region`](Self::add_input_region).
+    pub(crate) fn quad_count(&self) -> usize {
+        self.frame.quads.len()
+    }
+    /// Adds a node to the frame's input region, seen through `region`: its border box, `rect`, if it is `focusable`,
+    /// or else the part of it that the quads drawn since `first_quad` cover, the gaps between them (such as those
+    /// between letters) included.
+    pub(crate) fn add_input_region(
+        &mut self,
+        region: ScrollRegion,
+        rect: PhysicalRect,
+        focusable: bool,
+        first_quad: usize,
+    ) {
+        let size = self.frame.size;
+        let target = PhysicalRect::new(point2(0, 0), size2(size.width as i32, size.height as i32));
+        let Some(mut visible) = rect
+            .translate(region.offset)
+            .intersection(&region.clip.unwrap_or(target))
+            .and_then(|rect| rect.intersection(&target))
+            .filter(|rect| !self.input_cover.contains_rect(rect))
+        else {
+            return;
+        };
+        if !focusable {
+            let drawn = self.frame.quads[first_quad..]
+                .iter()
+                .filter(|quad| quad.colors.iter().any(|color| color.a > 0.0))
+                .map(|quad| quad.rect)
+                .reduce(|a, b| a.union(&b));
+            match drawn.and_then(|drawn| drawn.to_rect().intersection(&visible)) {
+                Some(drawn) => visible = drawn,
+                None => return,
+            }
+        }
+        self.frame.input_region.push(visible);
+        self.input_cover = visible;
+    }
+
+    pub(crate) fn region(&self) -> ScrollRegion {
         self.scroll.last().copied().unwrap_or_default()
     }
     fn scroll_offset(&self) -> PhysicalVector {

@@ -491,7 +491,7 @@ impl<A: App> Runtime<A> {
             }
             let wl_surface = window.wl_surface().clone();
             wl_surface.frame(&state.qh, FrameCallbackData(wl_surface.clone()));
-            window.frame_pending = window.draw(&mut state.gpu);
+            window.frame_pending = window.draw(&mut state.gpu, &state.compositor);
         }
         // Layout may have moved popups and the caret.
         self.handle_host_requests();
