@@ -260,7 +260,7 @@ Since the role set is checked against the theme with its extensions, every icon 
 
 - **Built-in.** `silica-theme` embeds a light and a dark theme with `include_bytes!`. They need no files and are always available.
 - **Bundled with the app.** An app can ship its own theme, loaded from any asset source, including bytes embedded with `include_bytes!`. Embedded hosts such as games do this (or use a built-in theme) to stay self-contained.
-- **From the system** (Linux; planned, see ROADMAP). Themes installed on the system or by the user, in standard data directories, so users can install custom themes. The user chooses a theme in a setting shared by all silica apps, and desktop preferences (light or dark, accent color, contrast) apply on top. Apps don't need to bundle a theme. This is only available with the `system` cargo feature of `silica-theme`.
+- **From the system** (Linux; planned, see [issue #1](https://github.com/plish-plash/silica/issues/1)). Themes installed on the system or by the user, in standard data directories, so users can install custom themes. The user chooses a theme in a setting shared by all silica apps, and desktop preferences (light or dark, accent color, contrast) apply on top. Apps don't need to bundle a theme. This is only available with the `system` cargo feature of `silica-theme`.
 
 **Switching at runtime.** `Gui::set_theme` replaces the theme while the app runs, for example when the user picks another theme or the desktop switches between light and dark. The new theme is validated against the app's role set first, and if that fails, the old theme stays and the error is returned. After switching, all text is reshaped and the whole tree is laid out again. To make this possible, widgets hold roles and resolve them when measuring and drawing; they never keep values resolved from the theme. The one thing widgets do keep is the theme's font system, for shaping their text, and `Widget::theme_changed` tells them to take the new one.
 
@@ -274,6 +274,8 @@ Silica can run inside a host that owns the window, such as a game engine. The re
 **The host owns** the window, the event loop, the wgpu device and queue, the frame, the render pass and timing. Silica never blocks, never starts threads, and never takes over the event loop.
 
 **Silica owns** the tree, layout, input routing, focus, its own GPU resources and its accessibility tree.
+
+**The host uses silica's wgpu.** The device, queue and render pass it passes in are wgpu types, so the host depends on the version silica uses, re-exported as `silica_gui::render::wgpu`. Moving to a new wgpu (or parley) version is a breaking release of `silica-gui`.
 
 **On each input event**, the host:
 1. converts the event and passes it to `Gui`;

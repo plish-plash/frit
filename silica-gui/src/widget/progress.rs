@@ -4,7 +4,7 @@ use crate::*;
 ///
 /// It isn't interactive, so it isn't focusable. Create one with [`ProgressBar::builder`], and change the progress with
 /// [`set_value`](WidgetId::<ProgressBar>::set_value). A bar for a task whose length isn't known, which moves to show
-/// that work is going on, is planned (ROADMAP, Widgets).
+/// that work is going on, is planned.
 pub struct ProgressBar {
     value: f64,
 }

@@ -1118,7 +1118,7 @@ impl<A: App> Wayland<A> {
         }
         let lock = self.lock_state.lock(&self.qh).ok()?;
         let mut ids = Vec::new();
-        // ROADMAP, Applications and backends: outputs connected while the session is locked need a lock surface too.
+        // Outputs connected while the session is locked need a lock surface too, which they don't get yet.
         for output in self.outputs() {
             let wl_surface = self.compositor.create_surface(&self.qh);
             let surface = lock.create_lock_surface(wl_surface, &output, &self.qh);
@@ -1149,7 +1149,7 @@ impl<A: App> Wayland<A> {
         let _ = self.conn.flush();
     }
     /// Calls `callback` after `delay`, then again after each duration it returns, until it returns `None`. The shared
-    /// app API has no timers for apps yet (ROADMAP, Applications and backends).
+    /// app API has no timers for apps yet.
     pub fn add_timer(
         &mut self,
         delay: Duration,

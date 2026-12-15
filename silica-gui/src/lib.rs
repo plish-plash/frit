@@ -71,6 +71,10 @@
 //! Silica never blocks, never starts threads and never takes over the event loop. **Silica owns** the tree, layout,
 //! input routing, focus, its own GPU resources ([`GuiResources`](render::GuiResources)) and its accessibility tree.
 //!
+//! **The host uses silica's wgpu.** The device, queue and render pass a host passes in are `wgpu` types, so the host
+//! must depend on the same version of wgpu as silica: use the one re-exported as [`render::wgpu`] rather than a version
+//! of its own. A release of silica that moves to a new wgpu, or a new parley, is a breaking release.
+//!
 //! **Setting up:**
 //!
 //! 1. Create a [`Gui`] with a theme. A built-in theme ([`Theme::light`]) needs no files; to bundle a theme of your own

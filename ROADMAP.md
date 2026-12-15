@@ -38,48 +38,24 @@ This file has a short history of the work done so far, and the open items, by ca
 
 ## Open items
 
-### Linux desktop integration
-
-Behind the `system` feature of `silica-theme`, or in `silica-wayland`, so embedded apps never touch the system.
-
-- [ ] System themes: find installed themes in the standard data directories (system-wide and per-user), so users can install custom themes. Decide the directory layout and how themes are named.
-- [ ] A per-user setting, shared by all silica apps, for the chosen theme, and a way to change it (a small settings app or a command-line tool). Apps switch at runtime when it changes.
-- [ ] Desktop preferences from the XDG desktop portal (accent color, contrast), applied on top of the system theme and followed at runtime, as the light or dark preference already is.
-- [ ] Use the desktop's configured UI font (through fontconfig) when the system theme asks for the system font.
-- [ ] A theme authoring guide, and a tool that checks a theme defines every built-in role, so theme authors find mistakes before users do.
-
 ### Theming
 
-- [ ] High contrast themes, as a variant beside light and dark.
 - [ ] An app that declares no role set draws nothing, with a warning, for a role the theme lacks, so a missing role can still reach the running UI. Consider requiring a role set, for example from the backends' `run`.
-- [ ] COLRv1 color glyphs with gradients are drawn in the average color of their stops.
 
 ### Widgets
 
-- [ ] Tree view. Complex, and not needed for typical small tools.
-- [ ] Table. Complex, and not needed for typical small tools.
-- [ ] A progress bar for a task of unknown length, which moves to show that work is going on. Widget timers now exist.
 - [ ] A "…" menu for action bars: the commands that don't fit in a toolbar or a list's selection action bar go into a menu at its end, rather than overflowing. Each command button would be `Shrink::Drop`, the last first (or by a priority the app gives a command), with a `Shrink::DropIndicator` button at the end that opens a `PopupMenu` of the dropped commands, as breadcrumbs do. Before dropping, a labeled command button could first become icon-only, if its command has an icon. Command buttons are never squeezed: a command's name is shown whole or not at all.
-- [ ] The whole text of an ellipsized label as its tooltip while it is shortened, which needs a tooltip that comes from a widget's state rather than `Gui::set_tooltip`.
-- [ ] A way to show a password field's text, such as a button beside it that reveals it. While it is revealed, assistive technology should see a `TextInput` rather than a `PasswordInput`.
 - [ ] Rich text: underline and strikethrough spans, and inline boxes (icons in text).
 
 ### Interaction
 
 - [ ] Drag icons. Nothing follows the pointer during a drag but the cursor, so it doesn't show what is dragged, or how many items. A drag could carry a small picture of its source (a row's content, or a count for several items), drawn by the GUI itself inside its window and given to the compositor as the drag's icon surface in `silica-wayland`.
 - [ ] Keyboard mnemonics: Alt and an underlined letter activates a button, a command in an action bar or the control a form label belongs to, as on Windows and Linux desktops, with the underline shown only while Alt is held.
-- [ ] A command palette: a search field over every command in the window, with their shortcuts, for apps with more commands than their action bars and context menus show. The first apps built with silica likely won't need one.
-- [ ] State synchronization. Each handler updates the app's state and then every widget that shows it, by hand: in the `settings` example, every control's handler also sets the status label. That is the model of GTK and Qt, and it works, but it is the largest ergonomic cost compared with reactive Rust toolkits (iced, Xilem, Slint, Floem). Consider something small that fits the retained tree, such as a value in the app's state that several widgets observe, or record in the decision log why silica doesn't.
 
 ### Applications and backends
 
-- [ ] Timers in the shared app API (`AppContext`), for apps rather than widgets. Only `silica-wayland` has them (`Wayland::add_timer`); the `messages` example ticks its stopwatch from a thread.
 - [ ] Remember window size and position between runs.
-- [ ] `silica-wayland`: move to zbus 6 once `accesskit_unix` does, so that apps don't build two versions of zbus. zbus 6 has no blocking API, so the settings portal (`portal.rs`) and the file chooser (`file_chooser.rs`) move to its async API, run with `zbus::block_on` on the threads they already have; their signal streams need a small `poll_fn` helper for `next`, since zbus re-exports `futures_core` but not `StreamExt`. Its features are `default-rt` and `proxy`, and `zvariant`'s types are at the crate root (`OwnedVariant`, `Variant`, `OwnedObjectPath`).
 - [ ] `silica-wayland`: input from more than one seat. Input from every seat reaches the GUIs, but grabs, selections and activation tokens use the latest seat's.
-- [ ] `silica-wayland`: outputs connected while the session is locked get no lock surface.
-- [ ] `silica-wayland`: the transparent parts of a transparent layer surface still take pointer input; give the surface an input region of its drawn parts.
-- [ ] `silica-wayland`: text fields in popup surfaces report their area to the input method in the window's coordinates (harmless until a popup has a text field).
 - [ ] Client-side decorations: an inactive-window look, and a decision on shadows. With client-side decorations the compositor draws no shadow, so framed windows have none; a shadow outside the window geometry would show which window is on top, as DESIGN.md leaves to the compositor.
 
 ### Untested
@@ -92,7 +68,6 @@ These work in principle, but haven't been tried where they matter.
 
 ### Performance
 
-- [ ] Virtualize the list view, so that only the rows in view have nodes. Long lists are legitimate where the order means something (logs, message history, file manager folders), but the list view builds every row. `cargo bench -p silica-gui --bench layout` has a list of 2000 rows to check it against.
 - [ ] Place only the subtrees whose space or measurement changed. Measurements are kept between layouts (ARCHITECTURE.md, Style and layout), but every layout still writes every node's lengths (`Gui::apply_lengths`) and places every node, so a change to one label in a list of 2000 rows takes about a fifth of laying out the list after a resize. Skipping a subtree offered the rectangle it had, with the measurement it was placed by, needs the lengths to be written only where the tree or a node's surface or metric style changed. Check it with `cargo bench -p silica-gui --bench layout`.
 - [ ] Send assistive technology only the parts of the accessibility tree that changed, rather than the whole tree after each frame.
 

@@ -49,8 +49,8 @@ type DragItems<T> = (CommandId, Rc<dyn Fn(&[&T]) -> DragData>);
 /// that accepts them. Dropping on a list is up to the app ([`Builder::drop_target`], or
 /// [`set_drop_target`](WidgetId::set_drop_target) on its handle), and the ring goes around the list's frame.
 ///
-/// Every item has a row, however many there are; a list that only builds the rows in view is planned (ROADMAP,
-/// Performance). Create one with [`ListView::builder`] or [`ListView::multiple_builder`].
+/// Every item has a row, however many there are; a list that only builds the rows in view is planned. Create one with
+/// [`ListView::builder`] or [`ListView::multiple_builder`].
 pub struct ListView<T, M = SingleSelection> {
     items: Vec<T>,
     build_row: BuildRow<T>,

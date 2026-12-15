@@ -36,3 +36,7 @@ system = ["parley/system", "dep:fontique"]
 # ICU4X's dictionaries; without it, such text only breaks at spaces. Chinese and Japanese break between words rather
 # than between any two characters. The dictionaries add about 3 MB to the binary.
 complex-scripts = ["parley/complex-scripts"]
+
+[package.metadata.docs.rs]
+# Documents `ArchiveSource` and `SystemFonts`.
+features = ["zip", "system"]
