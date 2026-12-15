@@ -11,11 +11,11 @@ use std::{
 
 use accesskit::ActionRequest;
 use calloop::{
-    EventLoop, LoopHandle,
+    EventLoop, LoopHandle, RegistrationToken,
     channel::{self, Event},
     timer::{TimeoutAction, Timer},
 };
-use silica_app::{App, AppContext, Backend, Capabilities, MessageSender, WindowId, WindowOptions};
+use silica_app::{App, AppContext, Backend, Capabilities, MessageSender, TimerFn, TimerId, WindowId, WindowOptions};
 use silica_gui::{
     Bitmap, DialogId, DialogRequest, DialogResponse, EventExecutor, FileDialogId, FileDialogRequest, Gui,
     HostCapabilities, HostRequest, IconProvider, InputPurpose, KeyInput, Limit, NodeId, PhysicalSizeLimit, PopupEvent,
@@ -178,6 +178,12 @@ pub struct Wayland<A: App> {
     activation_token: Option<String>,
     pub(crate) token_callbacks: HashMap<u64, Callback<A, Option<String>>>,
     next_token_request: u64,
+    /// The app's pending timers, by number, with their sources in the event loop.
+    timers: HashMap<u64, RegistrationToken>,
+    next_timer: u64,
+    /// The timer whose callback is running. Cancelling it only forgets it, and it stops when its callback returns: its
+    /// source can't be removed while it is dispatching.
+    running_timer: Option<u64>,
     pub(crate) export_callbacks: Vec<(WindowId, Callback<A, Option<String>>)>,
     icon_pool: Option<SlotPool>,
     next_reposition: u32,
@@ -277,6 +283,9 @@ pub(crate) fn run<A: App>(themes: Themes, app: A, hooks: Hooks<A>) {
         activation_token,
         token_callbacks: HashMap::new(),
         next_token_request: 0,
+        timers: HashMap::new(),
+        next_timer: 0,
+        running_timer: None,
         export_callbacks: Vec::new(),
         icon_pool: None,
         next_reposition: 0,
@@ -753,12 +762,16 @@ impl<A: App> Wayland<A> {
     /// Calls `then` with `value` soon, from the event loop, for a request that can't be made.
     fn call_soon<T: 'static>(&mut self, value: T, then: Callback<A, T>) {
         let mut pending = Some((value, then));
-        self.add_timer(Duration::ZERO, move |app, context| {
-            if let Some((value, then)) = pending.take() {
-                then(app, context, value);
-            }
-            None
-        });
+        Backend::add_timer(
+            self,
+            Duration::ZERO,
+            Box::new(move |app, context| {
+                if let Some((value, then)) = pending.take() {
+                    then(app, context, value);
+                }
+                None
+            }),
+        );
     }
 
     /// The scale of `output`, for a surface on it until the compositor says which scale it prefers.
@@ -1148,24 +1161,6 @@ impl<A: App> Wayland<A> {
         // The compositor must see the unlock even if the app exits next.
         let _ = self.conn.flush();
     }
-    /// Calls `callback` after `delay`, then again after each duration it returns, until it returns `None`. The shared
-    /// app API has no timers for apps yet.
-    pub fn add_timer(
-        &mut self,
-        delay: Duration,
-        mut callback: impl FnMut(&mut A, &mut AppContext<A>) -> Option<Duration> + 'static,
-    ) {
-        self.loop_handle
-            .insert_source(Timer::from_duration(delay), move |_, _, runtime| {
-                let mut next = None;
-                runtime.call(|app, context| next = callback(app, context));
-                match next {
-                    Some(next) => TimeoutAction::ToDuration(next),
-                    None => TimeoutAction::Drop,
-                }
-            })
-            .expect("failed to add a timer");
-    }
     /// Asks the compositor for an `xdg-activation` token for a program the app starts, and calls `then` with it. Pass
     /// the token to the new process as `XDG_ACTIVATION_TOKEN`: compositors that prevent focus stealing give the new
     /// window the focus only with a valid token.
@@ -1447,6 +1442,39 @@ impl<A: App> Backend<A> for Wayland<A> {
     }
     fn sender(&self) -> MessageSender<A::Message> {
         self.sender.clone()
+    }
+    fn add_timer(&mut self, delay: Duration, mut callback: TimerFn<A>) -> TimerId {
+        let number = self.next_timer;
+        self.next_timer += 1;
+        let token = self
+            .loop_handle
+            .insert_source(Timer::from_duration(delay), move |_, _, runtime| {
+                runtime.state.running_timer = Some(number);
+                let mut next = None;
+                runtime.call(|app, context| next = callback(app, context));
+                runtime.state.running_timer = None;
+                // Cancelled from its callback, the timer was forgotten already.
+                match next.filter(|_| runtime.state.timers.contains_key(&number)) {
+                    Some(next) => TimeoutAction::ToDuration(next),
+                    None => {
+                        runtime.state.timers.remove(&number);
+                        TimeoutAction::Drop
+                    }
+                }
+            })
+            .expect("failed to add a timer");
+        self.timers.insert(number, token);
+        TimerId::from_raw(number)
+    }
+    fn cancel_timer(&mut self, timer: TimerId) -> bool {
+        let number = timer.into_raw();
+        let Some(token) = self.timers.remove(&number) else {
+            return false;
+        };
+        if self.running_timer != Some(number) {
+            self.loop_handle.remove(token);
+        }
+        true
     }
     fn capabilities(&self) -> Capabilities {
         let mut capabilities = Capabilities::default();

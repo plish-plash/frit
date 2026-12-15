@@ -1,12 +1,13 @@
 //! What [`run_app`](crate::run_app) runs: the app, its window, and the event loop that drives them.
 
 use std::{
+    collections::BTreeMap,
     path::PathBuf,
     sync::{Arc, Mutex},
-    time::Instant,
+    time::{Duration, Instant},
 };
 
-use silica_app::{App, AppContext, Backend, Capabilities, MessageSender, WindowId, WindowOptions};
+use silica_app::{App, AppContext, Backend, Capabilities, MessageSender, TimerFn, TimerId, WindowId, WindowOptions};
 use silica_gui::{
     CursorIcon, DragData, DragKind, EventExecutor, FileDialogId, Gui, HostCapabilities, HostRequest, InputEvent,
     InputPurpose, KeyInput, KeyboardEvent as _, Limit, NodeId, PhysicalPoint, PhysicalRect, PhysicalSizeLimit,
@@ -295,23 +296,41 @@ impl AppWindow {
 }
 
 /// The state the app's callbacks change through their [`AppContext`]: everything but the app.
-struct Shared<M: 'static> {
+struct Shared<A: App> {
     themes: Themes,
-    proxy: EventLoopProxy<UserEvent<M>>,
+    proxy: EventLoopProxy<UserEvent<A::Message>>,
     /// The app's window. This backend has at most one.
     window: Option<AppWindow>,
     /// The number of the next window's id.
     next_id: u64,
+    /// The app's pending timers, by number.
+    timers: BTreeMap<u64, AppTimer<A>>,
+    next_timer: u64,
     exit: bool,
 }
 
-/// The backend the app's callbacks see: the shared state, and the event loop to open windows on.
-struct Context<'a, M: 'static> {
-    event_loop: &'a ActiveEventLoop,
-    shared: &'a mut Shared<M>,
+/// One of the app's timers.
+struct AppTimer<A: App> {
+    /// When it is due next.
+    due: Instant,
+    /// Its callback, which is taken out while it runs.
+    callback: Option<TimerFn<A>>,
 }
 
-impl<A: App> Backend<A> for Context<'_, A::Message> {
+impl<A: App> Shared<A> {
+    /// When the next of the app's timers is due, if any is pending.
+    fn next_timer(&self) -> Option<Instant> {
+        self.timers.values().map(|timer| timer.due).min()
+    }
+}
+
+/// The backend the app's callbacks see: the shared state, and the event loop to open windows on.
+struct Context<'a, A: App> {
+    event_loop: &'a ActiveEventLoop,
+    shared: &'a mut Shared<A>,
+}
+
+impl<A: App> Backend<A> for Context<'_, A> {
     fn open_window(
         &mut self,
         options: &WindowOptions,
@@ -379,6 +398,19 @@ impl<A: App> Backend<A> for Context<'_, A::Message> {
                 })
         })
     }
+    fn add_timer(&mut self, delay: Duration, callback: TimerFn<A>) -> TimerId {
+        let number = self.shared.next_timer;
+        self.shared.next_timer += 1;
+        let timer = AppTimer {
+            due: Instant::now() + delay,
+            callback: Some(callback),
+        };
+        self.shared.timers.insert(number, timer);
+        TimerId::from_raw(number)
+    }
+    fn cancel_timer(&mut self, timer: TimerId) -> bool {
+        self.shared.timers.remove(&timer.into_raw()).is_some()
+    }
     fn capabilities(&self) -> Capabilities {
         Capabilities::default()
     }
@@ -390,7 +422,7 @@ impl<A: App> Backend<A> for Context<'_, A::Message> {
 /// The event loop's handler: it starts the app when the event loop starts, and passes it and its window the events.
 pub(crate) struct Runner<A: App> {
     app: A,
-    shared: Shared<A::Message>,
+    shared: Shared<A>,
     started: bool,
     modifiers: ModifiersState,
     /// The files dropped on the window since the event loop last waited: winit reports each file of a drop on its
@@ -407,6 +439,8 @@ impl<A: App> Runner<A> {
                 proxy,
                 window: None,
                 next_id: 1,
+                timers: BTreeMap::new(),
+                next_timer: 0,
                 exit: false,
             },
             started: false,
@@ -423,6 +457,36 @@ impl<A: App> Runner<A> {
         };
         f(&mut self.app, &mut AppContext::new(&mut context));
         self.update(event_loop);
+    }
+    /// Calls the app's timers that are due at `now`, each once, in the order they were added.
+    fn run_timers(&mut self, event_loop: &ActiveEventLoop, now: Instant) {
+        let due: Vec<u64> = (self.shared.timers.iter())
+            .filter(|(_, timer)| timer.due <= now)
+            .map(|(number, _)| *number)
+            .collect();
+        for number in due {
+            // An earlier timer's callback may have cancelled it.
+            let Some(mut callback) = self
+                .shared
+                .timers
+                .get_mut(&number)
+                .and_then(|timer| timer.callback.take())
+            else {
+                continue;
+            };
+            let mut next = None;
+            self.call(event_loop, |app, context| next = callback(app, context));
+            // Cancelled from its callback, the timer was forgotten already.
+            match (next, self.shared.timers.get_mut(&number)) {
+                (Some(next), Some(timer)) => {
+                    timer.due = Instant::now() + next;
+                    timer.callback = Some(callback);
+                }
+                _ => {
+                    self.shared.timers.remove(&number);
+                }
+            }
+        }
     }
     /// Runs the events that input in the window raised, then applies what they changed, as [`call`](Self::call) does.
     fn execute(&mut self, event_loop: &ActiveEventLoop, executor: EventExecutor) {
@@ -455,7 +519,7 @@ impl<A: App> Runner<A> {
 }
 
 impl<A: App> ApplicationHandler<UserEvent<A::Message>> for Runner<A> {
-    /// Calls the widget timers that are due, and waits for the next one, or for input.
+    /// Calls the app's timers and the widget timers that are due, and waits for the next one, or for input.
     fn about_to_wait(&mut self, event_loop: &ActiveEventLoop) {
         if !self.dropped_files.is_empty()
             && let Some(window) = self.shared.window.as_mut()
@@ -470,13 +534,15 @@ impl<A: App> ApplicationHandler<UserEvent<A::Message>> for Runner<A> {
             self.execute(event_loop, executor);
         }
         let now = Instant::now();
+        self.run_timers(event_loop, now);
         if let Some(window) = self.shared.window.as_mut()
             && window.gui.next_timer().is_some_and(|at| at <= now)
         {
             let executor = window.gui.handle_timers(now);
             self.execute(event_loop, executor);
         }
-        let next = self.shared.window.as_ref().and_then(|window| window.gui.next_timer());
+        let widgets = self.shared.window.as_ref().and_then(|window| window.gui.next_timer());
+        let next = [widgets, self.shared.next_timer()].into_iter().flatten().min();
         event_loop.set_control_flow(next.map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {

@@ -7,7 +7,7 @@ use std::{
     time::{Duration, SystemTime},
 };
 
-use silica_app::{App, AppContext, MessageSender, WindowId};
+use silica_app::{App, AppContext, MessageSender, TimerId, WindowId};
 use silica_gui::*;
 use silica_wayland::{Anchor, ExclusiveZone, Layer, LayerOptions, ShellApp, WaylandExt, WlOutput};
 
@@ -24,6 +24,8 @@ struct Panel {
     /// Each output's panel, and its clock.
     panels: HashMap<WlOutput, (WindowId, WidgetId<Label>)>,
     bubble: Option<WindowId>,
+    /// The timer that closes the bubble.
+    bubble_timer: Option<TimerId>,
     notifications: u32,
 }
 
@@ -148,10 +150,17 @@ impl Panel {
             self.panels.insert(output.clone(), (panel, label));
         }
     }
-    fn open_bubble(&mut self, context: &mut AppContext<Self>) {
+    /// Closes the notification bubble, if there is one, and cancels the timer that would close it.
+    fn close_bubble(&mut self, context: &mut AppContext<Self>) {
+        if let Some(timer) = self.bubble_timer.take() {
+            context.cancel_timer(timer);
+        }
         if let Some(bubble) = self.bubble.take() {
             context.close_window(bubble);
         }
+    }
+    fn open_bubble(&mut self, context: &mut AppContext<Self>) {
+        self.close_bubble(context);
         self.notifications += 1;
         let text = format!("Notification {}: this bubble fits its text.", self.notifications);
         let options = LayerOptions {
@@ -172,16 +181,14 @@ impl Panel {
                 .children([label.into(), close.into()])
                 .build(gui)
         });
-        let bubble = self.bubble;
-        wayland.add_timer(Duration::from_secs(5), move |app: &mut Panel, context| {
-            if app.bubble.is_some() && app.bubble == bubble {
-                app.bubble = None;
-                if let Some(bubble) = bubble {
-                    context.close_window(bubble);
-                }
+        // The bubble closes itself after a while. A new bubble replaces it, and cancels its timer.
+        self.bubble_timer = Some(context.add_timer(Duration::from_secs(5), |app: &mut Panel, context| {
+            app.bubble_timer = None;
+            if let Some(bubble) = app.bubble.take() {
+                context.close_window(bubble);
             }
             None
-        });
+        }));
     }
 }
 
@@ -191,25 +198,19 @@ impl App for Panel {
     fn start(&mut self, context: &mut AppContext<Self>) {
         self.sender = Some(context.sender());
         // The clock ticks on the second.
-        if let Some(wayland) = context.wayland() {
-            wayland.add_timer(Duration::from_secs(1), |app: &mut Panel, context| {
-                for (window, label) in app.panels.values() {
-                    if let Some(gui) = context.gui(*window) {
-                        label.set_text(gui, &clock());
-                    }
+        context.add_timer(Duration::from_secs(1), |app: &mut Panel, context| {
+            for (window, label) in app.panels.values() {
+                if let Some(gui) = context.gui(*window) {
+                    label.set_text(gui, &clock());
                 }
-                Some(Duration::from_secs(1))
-            });
-        }
+            }
+            Some(Duration::from_secs(1))
+        });
     }
     fn message(&mut self, context: &mut AppContext<Self>, message: Message) {
         match message {
             Message::Notify => self.open_bubble(context),
-            Message::CloseBubble => {
-                if let Some(bubble) = self.bubble.take() {
-                    context.close_window(bubble);
-                }
-            }
+            Message::CloseBubble => self.close_bubble(context),
             Message::Quit => context.exit(),
         }
     }
@@ -222,10 +223,10 @@ impl ShellApp for Panel {
     fn output_removed(&mut self, _: &mut AppContext<Self>, output: &WlOutput) {
         self.panels.remove(output);
     }
-    fn surface_closed(&mut self, _: &mut AppContext<Self>, surface: WindowId) {
+    fn surface_closed(&mut self, context: &mut AppContext<Self>, surface: WindowId) {
         self.panels.retain(|_, (panel, _)| *panel != surface);
         if self.bubble == Some(surface) {
-            self.bubble = None;
+            self.close_bubble(context);
         }
     }
 }

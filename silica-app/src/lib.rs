@@ -5,7 +5,8 @@
 //!
 //! An app implements [`App`]. Its callbacks get an [`AppContext`], through which they open and close windows, reach
 //! each window's [`Gui`], and get a [`MessageSender`], with which other threads (and event handlers) send the app
-//! messages. What a backend can't do degrades rather than fails, and [`AppContext::capabilities`] says what it can.
+//! messages, and start timers ([`AppContext::add_timer`]). What a backend can't do degrades rather than fails, and
+//! [`AppContext::capabilities`] says what it can.
 //!
 //! Event handlers run with the app as their state ([`EventContext::app`](silica_gui::EventContext::app)), but they can't
 //! reach the `AppContext`: a handler that needs to open a window sends the app a message.
@@ -68,7 +69,7 @@
 
 #![warn(missing_docs)]
 
-use std::{any::Any, convert::Infallible, fmt, sync::Arc};
+use std::{any::Any, convert::Infallible, fmt, sync::Arc, time::Duration};
 
 use silica_gui::{EventExecutor, Gui, KeyInput, LogicalSize, NodeId, Themes, Variant};
 
@@ -155,6 +156,24 @@ impl<'a, A: App> AppContext<'a, A> {
     pub fn sender(&self) -> MessageSender<A::Message> {
         self.backend.sender()
     }
+    /// Calls `callback` on the UI thread after `delay`, then again after each duration it returns, until it returns
+    /// `None` or the timer is cancelled ([`cancel_timer`](Self::cancel_timer)). Returns the timer, to cancel it, such as
+    /// when what it was for is replaced or closed.
+    ///
+    /// A timer that has fired may run late, while the UI thread handles other events, but never early.
+    pub fn add_timer(
+        &mut self,
+        delay: Duration,
+        callback: impl FnMut(&mut A, &mut AppContext<A>) -> Option<Duration> + 'static,
+    ) -> TimerId {
+        self.backend.add_timer(delay, Box::new(callback))
+    }
+    /// Stops `timer`, so that its callback isn't called again, and forgets it at once. Returns whether it was pending:
+    /// `false` if it had already finished (its callback returned `None`) or was cancelled before. A timer can cancel
+    /// itself from its callback, which then isn't called again, whatever it returns.
+    pub fn cancel_timer(&mut self, timer: TimerId) -> bool {
+        self.backend.cancel_timer(timer)
+    }
     /// What the backend can do.
     pub fn capabilities(&self) -> Capabilities {
         self.backend.capabilities()
@@ -193,6 +212,10 @@ pub trait Backend<A: App> {
     fn set_fullscreen(&mut self, window: WindowId, fullscreen: bool);
     /// See [`AppContext::sender`].
     fn sender(&self) -> MessageSender<A::Message>;
+    /// See [`AppContext::add_timer`].
+    fn add_timer(&mut self, delay: Duration, callback: TimerFn<A>) -> TimerId;
+    /// See [`AppContext::cancel_timer`].
+    fn cancel_timer(&mut self, timer: TimerId) -> bool;
     /// See [`AppContext::capabilities`].
     fn capabilities(&self) -> Capabilities;
     /// See [`AppContext::exit`].
@@ -211,6 +234,24 @@ impl WindowId {
     /// The id with this number, for backends, which must give each window a different one.
     pub fn from_raw(raw: u64) -> Self {
         WindowId(raw)
+    }
+    /// The id's number.
+    pub fn into_raw(self) -> u64 {
+        self.0
+    }
+}
+
+/// A timer's callback ([`AppContext::add_timer`]): it returns when to be called again, or `None` to finish.
+pub type TimerFn<A> = Box<dyn FnMut(&mut A, &mut AppContext<A>) -> Option<Duration>>;
+
+/// Identifies a timer of an app ([`AppContext::add_timer`]). Ids aren't reused after a timer finishes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct TimerId(u64);
+
+impl TimerId {
+    /// The id with this number, for backends, which must give each timer a different one.
+    pub fn from_raw(raw: u64) -> Self {
+        TimerId(raw)
     }
     /// The id's number.
     pub fn into_raw(self) -> u64 {
