@@ -43,7 +43,7 @@
 //!
 //! # Example
 //!
-//! ```no_run
+//! ```no_run,ignore-windows,ignore-apple
 //! use silica_app::WindowOptions;
 //! use silica_gui::*;
 //!

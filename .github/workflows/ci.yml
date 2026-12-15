@@ -47,6 +47,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      # silica-wayland's keyboard handling links libxkbcommon (Wayland itself is loaded at run time).
+      - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev
       # Checking the whole workspace unifies features across crates, which can hide a crate that forgets to
       # enable a feature it uses. Check each crate separately so that each gets only its own features.
       - run: |
@@ -77,4 +79,6 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
+      # silica-wayland's keyboard handling links libxkbcommon (Wayland itself is loaded at run time).
+      - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev
       - run: cargo doc --workspace --no-deps
