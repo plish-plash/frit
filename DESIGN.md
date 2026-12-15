@@ -1,6 +1,6 @@
 # Silica Design
 
-This document describes what silica is for, the principles it enforces, and the visual guidelines every theme follows. How the parts work, and the decision log for both documents, are in [ARCHITECTURE.md](ARCHITECTURE.md), and the work that remains is in [ROADMAP.md](ROADMAP.md).
+This document describes what silica is for, the principles it enforces, and the visual guidelines every theme follows. How the parts work, and the decision log for both documents, are in [ARCHITECTURE.md](ARCHITECTURE.md), and the work that remains is in the [GitHub issues](https://github.com/plish-plash/silica/issues).
 
 ## Purpose
 

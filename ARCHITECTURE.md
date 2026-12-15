@@ -1,6 +1,6 @@
 # Silica Architecture
 
-This document describes how silica's parts work: the crates, the core concepts, and the contracts that widgets and hosts follow. It implements the principles and the visual guidelines in [DESIGN.md](DESIGN.md). Work that remains is in [ROADMAP.md](ROADMAP.md). Settled decisions for both documents, and their reasons, are listed in the [Decision log](#decision-log) at the end.
+This document describes how silica's parts work: the crates, the core concepts, and the contracts that widgets and hosts follow. It implements the principles and the visual guidelines in [DESIGN.md](DESIGN.md). Work that remains is in the [GitHub issues](https://github.com/plish-plash/silica/issues). Settled decisions for both documents, and their reasons, are listed in the [Decision log](#decision-log) at the end.
 
 ## Crates
 
@@ -118,7 +118,7 @@ How a change is signaled:
 - **Outside input** (in callbacks, timers, or app code), every change goes through `Gui`, because the `WidgetId<T>` methods take `&mut Gui`. Getting a widget mutably marks a redraw. Widget methods that can change a size (`set_text`, for example) also request layout for that node.
 - **The host asks `Gui`** whether a frame is needed, after input, after running events, or at any other time. The host never has to guess.
 
-Layout is one pass over the whole tree, which measures again only what was forgotten (Style and layout) but still places every node (ROADMAP, Performance).
+Layout is one pass over the whole tree, which measures again only what was forgotten (Style and layout) but still places every node.
 
 ### Input
 The host converts platform events into silica input events and passes them to `Gui`. Each event is routed in one of two ways.
@@ -353,7 +353,7 @@ The step-by-step guide is the `custom_widget` example ([source](silica-winit/exa
 | Tab order is tree order; there are no manual tab indices. | Keeps keyboard order consistent with the visual layout. |
 | Shortcuts without a modifier are suppressed while a text input has focus. | Typing must never trigger commands. |
 | There is no menu bar. Actions are offered where their objects are: on the items, in a selection action bar, and app-wide in a short app action bar in the title bar; variations of an action share a split button; context menus repeat what is offered elsewhere, and no menu has submenus. | Menu bars cost nothing to add to, so they collect actions that were never given a place, in deep menus users rarely explore. Each alternative tried elsewhere (the Ribbon, long toolbars of unfamiliar icons) was worse than the menu bar, so silica keeps the menu bar's strengths (text labels, shown shortcuts) in places tied to what the actions act on, and limits the one place that isn't (the app action bar) to a few commands, few enough that users learn their icons. What patterns emerge without a menu bar is part of the experiment. |
-| Actions are commands, defined once, from which buttons, split buttons and menu items are built. | A command's name, shortcut and enabled state are then the same wherever it is offered, and a shortcut works whether or not a control is visible. It is also what a command palette and keyboard mnemonics would list (ROADMAP, Interaction). |
+| Actions are commands, defined once, from which buttons, split buttons and menu items are built. | A command's name, shortcut and enabled state are then the same wherever it is offered, and a shortcut works whether or not a control is visible. It is also what a command palette ([#5](https://github.com/plish-plash/silica/issues/5)) and keyboard mnemonics ([#10](https://github.com/plish-plash/silica/issues/10)) would list. |
 | Buttons activate on release. | Platform convention; dragging off cancels. |
 | A drag source and a drop target each name the command that does the same without a pointer, and work only while it is enabled. | A drag can't be the only way to do something (DESIGN.md, principle 7), and naming the command makes the alternative a required parameter rather than a guideline. Tying the drag to the command's enabled state also keeps them in step: a drop that the command couldn't do now isn't accepted either. |
 | A drop target accepts one kind of data, with a typed handler, and a drag carries several kinds. | Each target's handler gets what it needs without a downcast or a check of what was dropped, and the source decides what it offers to each kind of place (its items for a list, their names for text). |

@@ -37,7 +37,7 @@
 //! another window or app, as text, files (`text/uri-list`) or, between the app's own windows, the app's own values, and
 //! text and files dragged from other apps can be dropped on a GUI.
 //!
-//! Not done yet (ROADMAP, Applications and backends): input from more than one seat.
+//! Input from more than one seat isn't fully supported [yet](https://github.com/plish-plash/silica/issues/11).
 //!
 //! On platforms without Wayland, the crate is empty.
 //!

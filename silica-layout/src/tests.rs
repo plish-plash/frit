@@ -1,7 +1,4 @@
 //! Unit tests for measuring and layout.
-//!
-//! Tests of behavior that ARCHITECTURE.md specifies but the code doesn't implement yet are marked `#[ignore]`, with the
-//! ROADMAP item that fixes them. Run them with `cargo test -p silica-layout -- --ignored`.
 
 use euclid::BoolVector2D;
 use slotmap::DefaultKey;

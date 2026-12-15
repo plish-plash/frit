@@ -332,8 +332,8 @@ impl<A: App> SeatHandler for Runtime<A> {
     }
     fn new_seat(&mut self, _: &Connection, _: &QueueHandle<Self>, _: WlSeat) {}
     fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: WlSeat, capability: Capability) {
-        // Input from every seat reaches the GUIs, but grabs, selections and tokens cite the latest seat's (ROADMAP,
-        // Applications and backends: more than one seat).
+        // Input from every seat reaches the GUIs, but grabs, selections and tokens cite the latest seat's
+        // (https://github.com/plish-plash/silica/issues/11).
         self.state.seat = Some(seat.clone());
         self.state.selections.borrow_mut().add_seat(&seat);
         self.state.add_text_input(&seat);

@@ -2,6 +2,8 @@
 
 Silica is a small retained-mode GUI library in Rust for native desktop apps, built on wgpu and parley. It runs on Windows, macOS and Linux, has a native Wayland backend for apps that belong on the Linux desktop, and can be embedded in a host that owns the window and the render loop, such as a game engine.
 
+Silica is developed on Linux. CI builds it and runs its unit tests on Windows and macOS too, but the examples haven't been tried there yet: [reports are welcome](https://github.com/plish-plash/silica/issues/13).
+
 ## Good practice, enforced
 
 Most toolkits make every kind of interface possible and leave good design to the app. Silica covers less than Qt or GTK, and in exchange it **enforces good UI practice at the cost of generality**: where there is a well-established right way to build an interface, the right way is the easy one, and the alternatives are hard or impossible. Mistakes are caught by the compiler where possible, when a theme loads otherwise, and never while the UI is running.
@@ -90,7 +92,7 @@ Set `SILICA_THEME=light` or `SILICA_THEME=dark` to run any example in one theme 
 - [DESIGN.md](DESIGN.md): what silica is for, the principles it enforces, and the visual guidelines.
 - [silica-theme/themes/DESIGN.md](silica-theme/themes/DESIGN.md): the built-in themes' visual language.
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the parts work, the contracts for widgets and hosts, and the decision log.
-- [ROADMAP.md](ROADMAP.md): the work done so far, and what remains.
+- [GitHub issues](https://github.com/plish-plash/silica/issues): planned work, and what hasn't been tested yet.
 - The API documentation: `cargo doc --workspace --no-deps --open`. The theme file format is in the docs of `silica_theme::Theme` ([source](silica-theme/src/format.md)).
 
 ## Development
