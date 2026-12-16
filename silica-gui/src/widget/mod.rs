@@ -9,6 +9,7 @@ mod group;
 mod label;
 mod list;
 mod menu;
+mod more;
 mod picture;
 mod popover_button;
 mod progress;
@@ -23,7 +24,7 @@ mod text;
 mod titlebar;
 
 pub use self::{
-    action_bar::*, breadcrumbs::*, builder::*, button::*, dropdown::*, form::*, group::*, label::*, list::*,
+    action_bar::*, breadcrumbs::*, builder::*, button::*, dropdown::*, form::*, group::*, label::*, list::*, more::*,
     picture::*, popover_button::*, progress::*, scroll::*, segmented::*, slider::*, spin::*, split::*, splitter::*,
     tabs::*, text::*, titlebar::*,
 };
@@ -218,6 +219,14 @@ pub trait Widget: Upcast + 'static {
     /// border from it, and from where the node is, before every layout. The default is [`Framing::Content`].
     fn framing(&self) -> Framing {
         Framing::Content
+    }
+    /// What the widget becomes in the menu of a [`MoreButton`], while the row it is in is too narrow for it and drops
+    /// it ([`Shrink::Drop`]). A widget that does something when it is activated, as a button does, returns
+    /// [`WhenDropped::Activate`], so that it can still be reached. Asked each time the menu opens.
+    ///
+    /// The default is [`WhenDropped::Unlisted`].
+    fn when_dropped(&self) -> WhenDropped {
+        WhenDropped::Unlisted
     }
     /// A tooltip from the widget's own state, such as a shortened label's whole text, shown as one set with
     /// [`Gui::set_tooltip`] is, when the pointer rests on the widget or a node inside it. A tooltip set on the node or

@@ -1,6 +1,7 @@
 use crate::*;
 
-/// The container of a menu shown as a modal popup: a dropdown's options, or a split button's commands. It closes the
+/// The container of a menu shown as a modal popup: a dropdown's options, a split button's commands,
+/// or what a row dropped. It closes the
 /// menu on a click outside it, Escape or the host dismissing it, and moves the focus between the items with the arrow
 /// keys.
 pub(crate) struct PopupMenu {
@@ -25,20 +26,70 @@ impl PopupMenu {
         close: EventFn<(), PopupMenu>,
     ) -> WidgetId<PopupMenu> {
         let reserve_icon = commands.iter().any(|command| command.icon(gui).is_some());
-        let menu = NodeBuilder::new()
-            .surface(SurfaceRole::POPUP)
-            .modify_style(|style| style.direction = Direction::Column)
-            .build_widget(gui, PopupMenu::new(close.clone()));
+        let menu = Self::build(gui, &close);
         for command in commands {
-            let close = close.clone();
-            let item =
-                Button::command_builder(*command).build_menu_item(gui, menu.into(), reserve_icon, move |executor| {
-                    // The menu closes before the command runs, so the command can open a popup of its own.
-                    executor.queue_from(menu, &close, ());
-                });
-            gui.add_child(menu, item);
+            Self::add_command(gui, menu, *command, reserve_icon, &close);
         }
         menu
+    }
+    /// Creates a menu of what a row dropped ([`Gui::dropped_beside`]), for a [`MoreButton`], which raises `close`
+    /// when it should close, including before an item does what it is for.
+    pub(crate) fn build_for_dropped(
+        gui: &mut Gui,
+        dropped: Vec<(NodeId, WhenDropped)>,
+        close: EventFn<(), PopupMenu>,
+    ) -> WidgetId<PopupMenu> {
+        let reserve_icon = dropped.iter().any(|(_, when_dropped)| match when_dropped {
+            WhenDropped::Commands(commands) => commands.iter().any(|command| command.icon(gui).is_some()),
+            _ => false,
+        });
+        let menu = Self::build(gui, &close);
+        for (node, when_dropped) in dropped {
+            match when_dropped {
+                WhenDropped::Commands(commands) => {
+                    for command in commands {
+                        Self::add_command(gui, menu, command, reserve_icon, &close);
+                    }
+                }
+                WhenDropped::Activate => {
+                    let name = gui.name_or_text(node);
+                    let close = close.clone();
+                    let item = Button::menu_item_builder(&name)
+                        .enabled(gui.enabled(node))
+                        .max_width(Dialog::MAX_WIDTH)
+                        .build_named(gui, reserve_icon, move |mut context| {
+                            // The menu closes first, so that what the widget does can open a popup of its own.
+                            context.executor().queue_from(menu, &close, ());
+                            context.executor().queue_activation(node);
+                        });
+                    gui.add_child(menu, item);
+                }
+                WhenDropped::Unlisted => {}
+            }
+        }
+        menu
+    }
+    /// Creates a menu without items.
+    fn build(gui: &mut Gui, close: &EventFn<(), PopupMenu>) -> WidgetId<PopupMenu> {
+        NodeBuilder::new()
+            .surface(SurfaceRole::POPUP)
+            .modify_style(|style| style.direction = Direction::Column)
+            .build_widget(gui, PopupMenu::new(close.clone()))
+    }
+    /// Adds an item for `command` to `menu`.
+    fn add_command(
+        gui: &mut Gui,
+        menu: WidgetId<PopupMenu>,
+        command: CommandId,
+        reserve_icon: bool,
+        close: &EventFn<(), PopupMenu>,
+    ) {
+        let close = close.clone();
+        let item = Button::command_builder(command).build_menu_item(gui, menu.into(), reserve_icon, move |executor| {
+            // The menu closes before the command runs, so the command can open a popup of its own.
+            executor.queue_from(menu, &close, ());
+        });
+        gui.add_child(menu, item);
     }
 }
 

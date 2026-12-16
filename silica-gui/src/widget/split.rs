@@ -14,7 +14,10 @@ use crate::*;
 ///
 /// The button and the arrow are separate stops for Tab. Assistive technology sees a group of the two, the arrow named
 /// after the command and saying that it opens a menu. Create one with [`SplitButton::builder`].
-pub struct SplitButton;
+pub struct SplitButton {
+    /// Its command, then the variations.
+    commands: Vec<CommandId>,
+}
 
 impl SplitButton {
     /// A builder for a split button that runs `command` when its button is clicked, with no variations until
@@ -29,6 +32,9 @@ impl SplitButton {
 }
 
 impl Widget for SplitButton {
+    fn when_dropped(&self) -> WhenDropped {
+        WhenDropped::Commands(self.commands.clone())
+    }
     fn draw(&mut self, _context: &mut DrawContext) {}
     fn accessibility(
         &self,
@@ -87,13 +93,16 @@ impl SplitButtonBuilder {
             .name(gui)
             .expect("a split button's command was created in the same `Gui`")
             .to_string();
+        let commands = std::iter::once(self.command)
+            .chain(self.variations.iter().copied())
+            .collect();
         let split = self
             .node
             .modify_style(|style| {
                 style.direction = Direction::Row;
                 style.cross_align = Align::Stretch;
             })
-            .build_widget(gui, SplitButton);
+            .build_widget(gui, SplitButton { commands });
         let button = Button::command_builder(self.command)
             .segment(Sides {
                 right: true,

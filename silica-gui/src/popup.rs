@@ -376,6 +376,7 @@ impl Gui {
     /// Where the part of `id` that it reveals is ([`Widget::reveal_rect`], such as a list's current row), for a popup
     /// opened from it now: its surface, and the rectangle in the surface's coordinates. `None` if it isn't shown.
     pub(crate) fn reveal_anchor(&self, id: NodeId) -> Option<(Option<NodeId>, PhysicalRect)> {
+        let id = self.shown_in_place_of(id)?;
         let (surface, border) = self.anchor_rect(id, self.popups.len())?;
         let node = &self.nodes[id];
         let Some(widget) = node.widget.as_ref() else {
@@ -391,11 +392,13 @@ impl Gui {
         self.anchor_rect(id, self.popups.len())
     }
     /// Where the anchor node `id` of the popup at `index` is: its surface, and its border box in the surface's
-    /// coordinates. `None` if it isn't shown, or is in that popup or a later one.
+    /// coordinates. `None` if it isn't shown, or is in that popup or a later one. For a node its row dropped, it is
+    /// where the row's drop indicator is.
     fn anchor_rect(&self, id: NodeId, index: usize) -> Option<(Option<NodeId>, PhysicalRect)> {
         if !self.is_shown(id) {
             return None;
         }
+        let id = self.shown_in_place_of(id)?;
         let top = self.top_of(id);
         let surface = match self.popup_index(top) {
             Some(top_index) if top_index < index => self.popup_surface(top_index),

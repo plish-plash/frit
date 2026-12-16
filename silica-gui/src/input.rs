@@ -1217,7 +1217,7 @@ impl Gui {
     }
     /// The focusable widgets in tree order in `scope`, including `scope` itself, leaving out hidden nodes and their
     /// children, as in [`focus_order`](Self::focus_order).
-    fn focusable_in(&self, scope: NodeId) -> Vec<NodeId> {
+    pub(crate) fn focusable_in(&self, scope: NodeId) -> Vec<NodeId> {
         fn visit(gui: &Gui, id: NodeId, order: &mut Vec<NodeId>) {
             let Some(node) = gui.nodes.get(id) else {
                 return;

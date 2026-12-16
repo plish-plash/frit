@@ -67,7 +67,8 @@ fn window_buttons(gui: &mut Gui) -> Vec<NodeId> {
             let label = Label::builder(title).ellipsize().shrink(Shrink::Squeeze).build(gui);
             let others = buttons.clone();
             let button = Button::content_builder(title)
-                .shrink(Shrink::Squeeze)
+                // Windows that don't fit go in the "…" button's menu, the active one at first last of all.
+                .shrink(Shrink::SqueezeOrDrop(u8::from(index == 0)))
                 .selected(index == 0)
                 .children([icon.into(), label.into()])
                 .build(gui, move |mut context| {
@@ -160,8 +161,10 @@ impl Panel {
             let label = Label::builder(&clock()).build(gui);
             clock_label = Some(label);
             // A button for each window, in the space the rest leaves. The buttons are squeezed to share it when there
-            // isn't room for every title, the longest first.
-            let buttons = window_buttons(gui);
+            // isn't room for every title, the longest first, and those that still don't fit are dropped, beside a "…"
+            // button that lists them.
+            let mut buttons = window_buttons(gui);
+            buttons.push(MoreButton::builder("More windows").build(gui).into());
             let windows = Gui::row()
                 .grow()
                 .gap(MetricRole::SPACING_RELATED)

@@ -162,6 +162,7 @@ mod context;
 mod context_menu;
 mod dialog;
 mod drag;
+mod dropped;
 mod events;
 mod file_dialog;
 mod framing;
@@ -217,8 +218,8 @@ pub use zeroize::Zeroizing;
 
 pub(crate) use crate::events::CurrentWidget;
 pub use crate::{
-    clipboard::*, command::*, context::*, dialog::*, drag::*, events::*, file_dialog::*, framing::Framing, host::*,
-    icon_provider::IconProvider, input::*, metric_style::*, popup::*, shortcut::*, text_layout::*, widget::*,
+    clipboard::*, command::*, context::*, dialog::*, drag::*, dropped::*, events::*, file_dialog::*, framing::Framing,
+    host::*, icon_provider::IconProvider, input::*, metric_style::*, popup::*, shortcut::*, text_layout::*, widget::*,
     window::*,
 };
 use crate::{
@@ -717,6 +718,7 @@ impl Gui {
             self.needs_layout = false;
             self.needs_redraw = true;
         }
+        self.keep_focus_shown();
         if let Some(node) = self.reveal.take() {
             self.scroll_into_view(node);
         }

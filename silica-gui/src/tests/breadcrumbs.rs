@@ -54,12 +54,9 @@ fn everything_shows_when_it_fits() {
     );
     assert_eq!(crumbs.current(&gui), Some(6));
     // The current item is drawn selected.
-    let segments = gui.children(crumbs).to_vec();
-    let on: Vec<bool> = segments
-        .iter()
-        .map(|segment| WidgetId::<Button<Segment>>(*segment, std::marker::PhantomData).is_on(&gui))
-        .collect();
-    assert_eq!(on, [false, false, false, false, false, false, false, true]);
+    let segments = &gui.get_widget(crumbs).unwrap().segments;
+    let on: Vec<bool> = segments.iter().map(|segment| segment.is_on(&gui)).collect();
+    assert_eq!(on, [false, false, false, false, false, false, true]);
 }
 
 #[test]

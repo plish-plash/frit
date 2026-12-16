@@ -679,6 +679,32 @@ impl ButtonBuilder<MenuItem> {
     {
         self.build_push(gui, on_clicked)
     }
+    /// Creates the menu item like [`build`](Self::build), but with its label at the start, as a command's item has its
+    /// name, after the space of an icon with `reserve_icon`.
+    pub(crate) fn build_named<F>(
+        mut self,
+        gui: &mut Gui,
+        reserve_icon: bool,
+        on_clicked: F,
+    ) -> WidgetId<Button<MenuItem>>
+    where
+        F: Fn(EventContext<Button<MenuItem>>) + 'static,
+    {
+        let name = self.label.take().unwrap_or_default();
+        let item = self.build_push(gui, on_clicked);
+        let label = Button::label_builder(&name).build(gui);
+        if reserve_icon {
+            let space = NodeBuilder::new()
+                .metric_style(MetricStyle::square(MetricRole::ICON_SIZE))
+                .build(gui);
+            gui.set_metric_style(label, MetricStyle::new());
+            let row = content_row(gui, vec![space, label.into()], true);
+            gui.add_child(item, row);
+        } else {
+            gui.add_child(item, label);
+        }
+        item
+    }
 }
 
 /// A push button or check box, or a tab, segment or menu item inside another widget.
@@ -786,13 +812,6 @@ impl Button {
     /// control.
     pub(crate) fn segment_builder(label: &str, joined: Sides) -> ButtonBuilder<Segment> {
         let mut builder = ButtonBuilder::new(ButtonKind::Segment, Some(label), None);
-        builder.joined = joined;
-        builder
-    }
-    /// A builder for a segment showing an ellipsis, named `name`, joined to its neighbors on the `joined` sides, for
-    /// what doesn't fit beside it.
-    pub(crate) fn ellipsis_segment_builder(name: &str, joined: Sides) -> ButtonBuilder<Segment> {
-        let mut builder = ButtonBuilder::new(ButtonKind::Segment, Some("…"), Some(name));
         builder.joined = joined;
         builder
     }
@@ -929,6 +948,14 @@ impl<K: 'static> Button<K> {
     }
 }
 impl<K: 'static> Widget for Button<K> {
+    fn when_dropped(&self) -> WhenDropped {
+        match &self.on_clicked {
+            ButtonEvent::Normal(_) => WhenDropped::Activate,
+            ButtonEvent::Command(command) => WhenDropped::Commands(vec![*command]),
+            // A check box, tab or segment is a setting or a choice, not an action.
+            ButtonEvent::Toggle(_) | ButtonEvent::Exclusive(..) => WhenDropped::Unlisted,
+        }
+    }
     fn input(&mut self, input: &GuiInput, context: &mut InputContext) -> InputAction {
         let area = context.area();
         // Enter triggers the default button, unless the focused widget used it, as a list or a multi-line text field

@@ -278,6 +278,14 @@ impl EventExecutor {
     pub(crate) fn take_events(&mut self, other: &mut EventExecutor) {
         self.events.append(&mut other.events);
     }
+    /// Queues doing what activating `node` does, as when assistive technology clicks it, once the events queued before
+    /// have run.
+    pub(crate) fn queue_activation(&mut self, node: NodeId) {
+        self.events.push(Box::new(move |gui, _app, executor| {
+            let mut events = gui.handle_accessibility_action(&accessibility::click(node));
+            executor.take_events(&mut events);
+        }));
+    }
     /// Runs every queued handler in order, passing each the `gui` and the app state `app`, which handlers reach with
     /// [`EventContext::app`]. Pass `&mut ()` if the app keeps no state there. Handlers may queue more events, which
     /// also run before this returns, and so do events widgets queued when the focus changed (see [`FocusContext`]).

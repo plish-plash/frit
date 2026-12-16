@@ -25,6 +25,10 @@ pub(crate) enum ActionBarKind {
 /// - the **app action bar**, a few app-wide commands in the title bar, or along the top of the window where silica
 ///   draws no title bar ([`Gui::set_app_actions`]).
 ///
+/// A toolbar or selection action bar that is too narrow for its buttons drops the last ones into the menu of a "…"
+/// button at its end (a [`MoreButton`]), so put the most important first. No button is shortened. The app action bar
+/// is always shown whole.
+///
 /// Assistive technology sees a toolbar. Create one with [`ActionBar::builder`].
 pub struct ActionBar;
 
@@ -37,7 +41,8 @@ impl ActionBar {
     /// [`split`](ActionBarBuilder::split) adds them.
     pub fn builder() -> ActionBarBuilder {
         ActionBarBuilder {
-            node: Self::node_builder(),
+            // It can make room down to its "…" button.
+            node: Self::node_builder().modify_style(|style| style.shrink = Shrink::Squeeze),
             items: Vec::new(),
         }
     }
@@ -61,7 +66,26 @@ impl ActionBar {
             let node = item.build(gui, kind);
             gui.add_child(bar, node);
         }
+        if kind == ActionBarKind::Toolbar {
+            Self::let_items_drop(gui, bar);
+        }
         bar
+    }
+    /// Lets `bar` drop the items that don't fit, the last first, into the menu of a "…" button at its end.
+    fn let_items_drop(gui: &mut Gui, bar: WidgetId<ActionBar>) {
+        let items = gui.children(bar).to_vec();
+        if items.is_empty() {
+            return;
+        }
+        for item in items {
+            gui.modify_style(item, |style| {
+                // A popover button's builder may have said otherwise.
+                if style.shrink == Shrink::No {
+                    style.shrink = Shrink::Drop(0);
+                }
+            });
+        }
+        MoreButton::builder("More").parent(bar).build(gui);
     }
 }
 
@@ -207,6 +231,7 @@ impl ActionBarBuilder {
             };
             gui.add_child(bar, node);
         }
+        ActionBar::let_items_drop(gui, bar);
         bar
     }
 }

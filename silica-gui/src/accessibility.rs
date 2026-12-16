@@ -32,6 +32,15 @@ const WINDOW: AccessId = AccessId(0);
 pub fn access_id(id: NodeId) -> AccessId {
     AccessId(id.data().as_ffi())
 }
+/// A request to click `node`.
+pub(crate) fn click(node: NodeId) -> ActionRequest {
+    ActionRequest {
+        action: Action::Click,
+        target_tree: TreeId::ROOT,
+        target_node: access_id(node),
+        data: None,
+    }
+}
 /// The node of an AccessKit id. The node may not exist.
 fn node_id(id: AccessId) -> NodeId {
     KeyData::from_ffi(id.0).into()

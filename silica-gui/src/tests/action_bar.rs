@@ -18,13 +18,19 @@ fn toolbars(gui: &mut Gui) -> usize {
         .count()
 }
 
+/// The items of `bar`, without its "…" button, which is shown only if they don't fit.
+fn items(gui: &Gui, bar: impl Into<NodeId>) -> Vec<NodeId> {
+    let (_more, items) = gui.children(bar.into()).split_last().unwrap();
+    items.to_vec()
+}
+
 #[test]
 fn a_toolbar_has_a_labeled_button_for_each_command() {
     let mut gui = test_gui();
     let (cut, copy) = (command(&mut gui, "Cut"), command(&mut gui, "Copy"));
     let bar = ActionBar::builder().command(cut).command(copy).build(&mut gui);
     column_gui(&mut gui, &[bar.into()]);
-    let buttons = gui.children(bar).to_vec();
+    let buttons = items(&gui, bar);
     assert_eq!(buttons.len(), 2);
     // Each shows its command's icon and name.
     assert!(buttons.iter().all(|button| button_content(&gui, *button).len() == 2));
@@ -45,7 +51,7 @@ fn the_selection_action_bar_follows_the_selection() {
     list.set_selection_actions(&mut gui, [remove]);
     column_gui(&mut gui, &[list.into()]);
     let bar = gui.children(list)[0];
-    assert_eq!(gui.children(bar).len(), 1);
+    assert_eq!(items(&gui, bar).len(), 1);
     // Its commands are disabled while nothing is selected.
     assert!(!remove.is_enabled(&gui));
     list.set_selected_index(&mut gui, Some(1));
@@ -232,7 +238,7 @@ fn a_toolbar_can_hold_a_split_button() {
     );
     let bar = ActionBar::builder().command(cut).split(save, [save_as]).build(&mut gui);
     column_gui(&mut gui, &[bar.into()]);
-    let items = gui.children(bar).to_vec();
+    let items = items(&gui, bar);
     assert_eq!(items.len(), 2);
     // A split button: the command's button and the arrow, which lists the variations.
     let split = WidgetId::<SplitButton>(items[1], std::marker::PhantomData);
@@ -259,7 +265,7 @@ fn a_selection_action_bar_enables_a_split_buttons_variations() {
     list.set_selection_actions(&mut gui, [copy.into(), ActionBarItem::split(delete, [forever])]);
     column_gui(&mut gui, &[list.into()]);
     let bar = gui.children(list)[0];
-    assert_eq!(gui.children(bar).len(), 2);
+    assert_eq!(items(&gui, bar).len(), 2);
     let enabled = |gui: &Gui| [copy, delete, forever].map(|command| command.is_enabled(gui));
     assert_eq!(enabled(&gui), [false; 3]);
     list.set_selected_index(&mut gui, Some(0));

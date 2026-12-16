@@ -9,7 +9,8 @@
 //!   thin strip at the edge of the screen.
 //! - A button for each window (made-up ones), with its app's icon from the icon theme and its title, shares the space
 //!   between the dropdown and the clock: when the titles don't fit, the buttons are squeezed
-//!   ([`Shrink::Squeeze`](silica_gui::Shrink::Squeeze)), the longest first, and their titles end in an ellipsis. The
+//!   ([`Shrink::SqueezeOrDrop`](silica_gui::Shrink::SqueezeOrDrop)), the longest first, and their titles end in an
+//!   ellipsis. Those that don't fit even then are dropped, and a [`MoreButton`](silica_gui::MoreButton) lists them. The
 //!   active window's button is selected
 //!   ([`set_selected`](silica_gui::WidgetId::<silica_gui::Button<silica_gui::ContentButton>>::set_selected)), and
 //!   clicking another makes it the active one.

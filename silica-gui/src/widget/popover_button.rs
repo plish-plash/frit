@@ -79,6 +79,9 @@ impl Widget for PopoverButton {
     fn focusable(&self) -> bool {
         true
     }
+    fn when_dropped(&self) -> WhenDropped {
+        WhenDropped::Activate
+    }
     fn accessibility(
         &self,
         node: &mut accessibility::accesskit::Node,

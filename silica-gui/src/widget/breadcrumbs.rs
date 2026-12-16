@@ -5,7 +5,7 @@ use crate::*;
 /// it: the items after it are removed, and the handler is called with its option.
 ///
 /// When the row is too narrow for every item, the items after the first are dropped, nearest the first one first, and
-/// an ellipsis segment after the first item lists them in a menu ([`Shrink::Drop`], [`Shrink::DropIndicator`]). The
+/// an ellipsis segment after the first item lists them in a menu ([`Shrink::Drop`], [`MoreButton`]). The
 /// first and the current item are always shown, and no item's text is shortened.
 ///
 /// `T` is the app's own item type, as in a [`SegmentedControl`]. Create one with [`Breadcrumbs::builder`].
@@ -13,12 +13,8 @@ pub struct Breadcrumbs<T> {
     items: Vec<T>,
     labels: Vec<String>,
     /// A segment for each item, in order.
-    segments: Vec<WidgetId<Button<Segment>>>,
-    /// The ellipsis segment, after the first.
-    more: Option<WidgetId<Button<Segment>>>,
+    pub(crate) segments: Vec<WidgetId<Button<Segment>>>,
     on_selected: EventFn<T, Self>,
-    /// The menu of the items that don't fit, while it is open.
-    menu: Option<NodeId>,
 }
 
 impl<T: Clone + 'static> Breadcrumbs<T> {
@@ -92,9 +88,7 @@ impl<T: Clone + 'static> BreadcrumbsBuilder<T> {
                     items: self.items,
                     labels: self.labels,
                     segments: Vec::new(),
-                    more: None,
                     on_selected: EventFn::new(on_selected),
-                    menu: None,
                 },
             );
         crumbs.build_segments(gui);
@@ -133,7 +127,6 @@ impl<T: Clone + 'static> WidgetId<Breadcrumbs<T>> {
     /// Replaces the segments with one for each item, and the ellipsis segment after the first.
     fn build_segments(&self, gui: &mut Gui) {
         let crumbs = *self;
-        self.hide_menu(gui);
         let Some(breadcrumbs) = gui.get_widget(crumbs) else {
             return;
         };
@@ -161,27 +154,21 @@ impl<T: Clone + 'static> WidgetId<Breadcrumbs<T>> {
             segments.push(segment);
         }
         // Joined on both sides: it is shown only when items after the first are dropped, and the last never is.
-        let more = Button::ellipsis_segment_builder(
-            Breadcrumbs::<T>::MORE,
-            Sides {
+        let more = MoreButton::builder(Breadcrumbs::<T>::MORE)
+            .joined(Sides {
                 left: true,
                 right: true,
                 ..Sides::NONE
-            },
-        )
-        .metric_style(MetricStyle::square(MetricRole::CONTROL_HEIGHT))
-        .shrink(Shrink::DropIndicator)
-        .build_action(gui, move |mut context| crumbs.show_menu(context.gui()));
+            })
+            .build(gui);
         gui.insert_child(crumbs, 1, more);
         if let Some(breadcrumbs) = gui.get_widget_mut(crumbs) {
             breadcrumbs.segments = segments;
-            breadcrumbs.more = Some(more);
         }
     }
     /// Goes back to the item at `index`, removing the items after it, and returns it. `None` if it is already the
     /// current item, or the breadcrumbs have been deleted.
     fn go_back(&self, gui: &mut Gui, index: usize) -> Option<T> {
-        self.hide_menu(gui);
         let breadcrumbs = gui.get_widget_mut(*self)?;
         if index + 1 >= breadcrumbs.items.len() {
             return None;
@@ -189,63 +176,14 @@ impl<T: Clone + 'static> WidgetId<Breadcrumbs<T>> {
         breadcrumbs.items.truncate(index + 1);
         breadcrumbs.labels.truncate(index + 1);
         let item = breadcrumbs.items[index].clone();
-        // The segment activated is deleted with the others, so its focus goes to the new current item.
-        let segments: Vec<NodeId> = breadcrumbs.segments.iter().map(|segment| (*segment).into()).collect();
-        let focused = gui.focused().is_some_and(|node| segments.contains(&node));
+        // The segment activated, or the ellipsis that listed it, is deleted with the others, so its focus goes to the
+        // new current item.
+        let focused = gui.focused().is_some_and(|node| gui.children(*self).contains(&node));
         self.build_segments(gui);
         if focused && let Some(current) = gui.get_widget(*self).and_then(|crumbs| crumbs.segments.last().copied()) {
             gui.set_focus(current);
         }
         Some(item)
-    }
-    /// Opens a menu of the items whose segments were dropped, below the ellipsis segment.
-    fn show_menu(&self, gui: &mut Gui) {
-        let crumbs = *self;
-        let Some(breadcrumbs) = gui.get_widget(crumbs) else {
-            return;
-        };
-        let (Some(more), None) = (breadcrumbs.more, breadcrumbs.menu) else {
-            return;
-        };
-        let on_selected = breadcrumbs.on_selected.clone();
-        let dropped: Vec<(usize, String)> = breadcrumbs
-            .segments
-            .iter()
-            .zip(&breadcrumbs.labels)
-            .enumerate()
-            .filter(|(_, (segment, _))| gui.get_area(**segment).is_some_and(|area| area.dropped))
-            .map(|(index, (_, label))| (index, label.clone()))
-            .collect();
-        let close = EventFn::new(move |mut context, ()| crumbs.hide_menu(context.gui()));
-        let menu = NodeBuilder::new()
-            .surface(SurfaceRole::POPUP)
-            .modify_style(|style| style.direction = Direction::Column)
-            .build_widget(gui, PopupMenu::new(close));
-        for (index, label) in dropped {
-            let on_selected = on_selected.clone();
-            let item = Button::menu_item_builder(&label).build(gui, move |mut context| {
-                if let Some(item) = crumbs.go_back(context.gui(), index) {
-                    context.executor().queue_from(crumbs, &on_selected, item);
-                }
-            });
-            gui.add_child(menu, item);
-        }
-        gui.add_popup(menu, PopupAnchor::Below(more.into()), true);
-        if let Some(first) = gui.children(menu).first().copied() {
-            gui.set_focus(first);
-        }
-        if let Some(breadcrumbs) = gui.get_widget_mut(crumbs) {
-            breadcrumbs.menu = Some(menu.into());
-        }
-    }
-    fn hide_menu(&self, gui: &mut Gui) {
-        let Some(breadcrumbs) = gui.get_widget_mut(*self) else {
-            return;
-        };
-        if let Some(menu) = breadcrumbs.menu.take() {
-            gui.remove_popup(menu);
-            gui.delete(menu);
-        }
     }
     /// The items, from the first to the current one. Empty if the breadcrumbs have been deleted.
     pub fn items(&self, gui: &Gui) -> Vec<T> {
