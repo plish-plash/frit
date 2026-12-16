@@ -319,6 +319,9 @@ impl AppWindow {
     /// Lets a layer surface that takes no keyboard input, such as a panel, take it while a modal popup is `open`, so
     /// that a menu or a popover works from the keyboard, and give it back when the popup closes. A popup's grab alone
     /// doesn't: compositors (sway, niri) give it the keyboard only if its layer surface can have it.
+    ///
+    /// Giving it back clears the focus, which closing the popup gave to the button that opened it: no key reaches the
+    /// surface now, so it shouldn't show a focus ring.
     pub fn take_keyboard_for_popups(&mut self, open: bool) {
         let Role::Layer(layer) = &self.role else {
             return;
@@ -329,7 +332,17 @@ impl AppWindow {
             self.popup_keyboard = open;
             layer.set_keyboard_interactivity(self.layer_keyboard());
             layer.commit();
+            // The focus stays where it is in a popup that is about to open in place of the closed one, such as the form
+            // of a command chosen in a menu.
+            if !open && self.focus_in_root() {
+                self.gui.clear_focus();
+            }
         }
+    }
+    /// Whether the widget with the focus is in the root's tree, rather than in a popup.
+    fn focus_in_root(&self) -> bool {
+        let root = self.gui.root();
+        std::iter::successors(self.gui.focused(), |node| self.gui.get_parent(*node)).any(|node| node == root)
     }
     /// How a layer surface takes the keyboard now: as its options say, or exclusively while a popup needs it.
     pub fn layer_keyboard(&self) -> KeyboardInteractivity {
