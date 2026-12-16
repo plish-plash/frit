@@ -6,6 +6,7 @@ Color types with explicit gamma encoding, from the [silica](https://github.com/p
 - `Rgba8Gamma` is a gamma-encoded color of four bytes, as images and hex codes are.
 - Both **deserialize from whatever a person is likely to write** in a config file: a hex string (`"#rrggbb"` or `"#aarrggbb"`), an integer (`0xAARRGGBB`), or a sequence of three or four bytes (`[r, g, b]` or `[r, g, b, a]`). The bytes are taken as gamma-encoded, and `Rgba` converts them to linear as it deserializes.
 - `Rgba` has constants for the common colors (`WHITE`, `BLACK`, `NONE` and others) and small helpers (`with_alpha`, `lerp`, `lighten`, `darken`).
+- With the `color` feature, both convert to and from the types of the [`color`](https://docs.rs/color) crate, for other color spaces and CSS syntax.
 
 ```rust
 use silica_color::{Rgba, Rgba8Gamma};

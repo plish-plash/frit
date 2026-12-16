@@ -58,6 +58,7 @@ jobs:
             echo "::endgroup::"
           done
       - run: cargo check -p silica-asset --features zip --all-targets
+      - run: cargo test -p silica-color --features color
 
   wasm:
     name: Web build (core crates)

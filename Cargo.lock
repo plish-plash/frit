@@ -3108,6 +3108,7 @@ name = "silica-color"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "color",
  "fast-srgb8",
  "serde",
 ]

@@ -46,8 +46,18 @@
 //! Both types deserialize (with serde) from a hex string (`"#rrggbb"` or `"#aarrggbb"`), from an integer
 //! (`0xAARRGGBB`), or from a sequence of three or four bytes (`[r, g, b]` or `[r, g, b, a]`). The bytes are always
 //! gamma-encoded. [`Rgba`] converts them to linear when it deserializes.
+//!
+//! # The `color` crate
+//!
+//! With the `color` feature, the types convert to and from those of the [`color`](https://docs.rs/color) crate, which
+//! has other color spaces (Oklab, Display P3) and CSS syntax: [`Rgba`] with its `AlphaColor<LinearSrgb>`, and
+//! [`Rgba8Gamma`] with its `Rgba8` and `AlphaColor<Srgb>`. Convert a color in another space to one of those first, with
+//! `AlphaColor::convert`; one that sRGB can't show then has channels outside 0 to 1, which [`Rgba`] keeps.
 
 #![warn(missing_docs)]
+
+#[cfg(feature = "color")]
+mod interop;
 
 use std::{
     fmt,

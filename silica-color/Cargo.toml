@@ -14,3 +14,11 @@ categories = ["graphics", "rendering"]
 bytemuck = { workspace = true, features = ["derive"] }
 fast-srgb8.workspace = true
 serde = { workspace = true, features = ["derive"] }
+# Conversions to and from its types, with the `color` feature.
+color = { workspace = true, optional = true }
+
+[features]
+color = ["dep:color"]
+
+[package.metadata.docs.rs]
+all-features = true
