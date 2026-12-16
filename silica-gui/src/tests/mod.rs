@@ -28,6 +28,7 @@ mod shrink;
 mod spin;
 mod split;
 mod splitter;
+mod table;
 mod text;
 mod timer;
 mod titlebar;

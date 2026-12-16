@@ -44,6 +44,15 @@ fn length(size: PhysicalSize, horizontal: bool) -> i32 {
     if horizontal { size.width } else { size.height }
 }
 
+/// Sets the length of `size` along the horizontal axis if `horizontal` is true, otherwise along the vertical one.
+fn set_length(size: &mut PhysicalSize, horizontal: bool, length: i32) {
+    if horizontal {
+        size.width = length;
+    } else {
+        size.height = length;
+    }
+}
+
 /// The children of `id` that take part in layout: those that aren't collapsed.
 fn participating<Id: Key, Widget>(
     nodes: &SlotMap<Id, Node<Id, Widget>>,
@@ -542,17 +551,50 @@ impl GridLayout {
         let columns = match columns {
             Columns::Fixed(columns) => columns,
             Columns::Equal(columns) => {
-                return Self::measure_equal(
+                let limits: Vec<Limit> = match available_space.axis(horizontal) {
+                    Limit::Max(space) => (Self::equal_columns(space, gap, columns).into_iter())
+                        .map(Limit::Max)
+                        .collect(),
+                    Limit::Unbounded => vec![Limit::Unbounded; columns],
+                };
+                let (mut size, measured, widest) = Self::measure_in(
                     nodes,
                     children,
                     &child_ids,
-                    columns,
+                    &limits,
                     available_space,
                     horizontal,
                     gap,
                     units,
                     context,
                 );
+                set_length(&mut size, horizontal, widest * columns as i32 + gaps(gap, columns));
+                return (size, measured);
+            }
+            Columns::Custom => {
+                let natural = Self::custom_columns(nodes, id, Limit::Unbounded, context);
+                let natural_size = natural.iter().sum::<i32>() + gaps(gap, natural.len());
+                let (widths, main_size) = match available_space.axis(horizontal) {
+                    Limit::Max(space) => (
+                        Self::custom_columns(nodes, id, Limit::Max(space), context),
+                        natural_size.min(space),
+                    ),
+                    Limit::Unbounded => (natural, natural_size),
+                };
+                let limits: Vec<Limit> = widths.into_iter().map(Limit::Max).collect();
+                let (mut size, measured, _) = Self::measure_in(
+                    nodes,
+                    children,
+                    &child_ids,
+                    &limits,
+                    available_space,
+                    horizontal,
+                    gap,
+                    units,
+                    context,
+                );
+                set_length(&mut size, horizontal, main_size);
+                return (size, measured);
             }
             Columns::Fill => {
                 return Self::measure_fill(
@@ -652,32 +694,28 @@ impl GridLayout {
         };
         (size, measured)
     }
-    /// Measures a grid of [`Columns::Equal`]: each child is offered its column's share of the main axis.
+    /// Measures each child in the space its column has in `limits`, one for each column. Returns the size of the grid
+    /// across the main axis (its length along it depends on the columns), and the length of the longest child along it.
     #[allow(clippy::too_many_arguments)]
-    fn measure_equal<Id: Key, Widget: LayoutWidget>(
+    fn measure_in<Id: Key, Widget: LayoutWidget>(
         nodes: &mut SlotMap<Id, Node<Id, Widget>>,
         children: &SecondaryMap<Id, Vec<Id>>,
         child_ids: &[Id],
-        columns: usize,
+        limits: &[Limit],
         available_space: PhysicalSizeLimit,
         horizontal: bool,
         gap: i32,
         units: Units,
         context: &mut Widget::Context,
-    ) -> (PhysicalSize, Vec<ChildMeasurement<Id>>) {
-        let limits: Vec<Limit> = match available_space.axis(horizontal) {
-            Limit::Max(space) => (Self::equal_columns(space, gap, columns).into_iter())
-                .map(Limit::Max)
-                .collect(),
-            Limit::Unbounded => vec![Limit::Unbounded; columns],
-        };
-        let mut widest = 0;
+    ) -> (PhysicalSize, Vec<ChildMeasurement<Id>>, i32) {
+        let columns = limits.len();
+        let mut longest = 0;
         let mut row_sizes = vec![0; child_ids.len().div_ceil(columns)];
         let mut measured = Vec::with_capacity(child_ids.len());
         for (index, child_id) in child_ids.iter().enumerate() {
             let limit = available_space.with_axis(horizontal, limits[index % columns]);
             let size = measure_node(nodes, children, *child_id, limit, units, context);
-            widest = widest.max(length(size, horizontal));
+            longest = longest.max(length(size, horizontal));
             let row_size = &mut row_sizes[index / columns];
             *row_size = length(size, !horizontal).max(*row_size);
             measured.push(ChildMeasurement {
@@ -687,14 +725,26 @@ impl GridLayout {
                 dropped: false,
             });
         }
-        let main_size = widest * columns as i32 + gaps(gap, columns);
         let cross_size = row_sizes.iter().sum::<i32>() + gaps(gap, row_sizes.len());
-        let size = if horizontal {
-            PhysicalSize::new(main_size, cross_size)
-        } else {
-            PhysicalSize::new(cross_size, main_size)
+        let mut size = PhysicalSize::zero();
+        set_length(&mut size, !horizontal, cross_size);
+        (size, measured, longest)
+    }
+    /// The widths of the columns of `id`, a grid of [`Columns::Custom`], in `space`.
+    fn custom_columns<Id: Key, Widget: LayoutWidget>(
+        nodes: &mut SlotMap<Id, Node<Id, Widget>>,
+        id: Id,
+        space: Limit,
+        context: &mut Widget::Context,
+    ) -> Vec<i32> {
+        let widths = match nodes[id].widget.as_mut() {
+            Some(widget) => widget.column_widths(space, context),
+            None => Vec::new(),
         };
-        (size, measured)
+        if widths.is_empty() {
+            return vec![space.bound().unwrap_or(0)];
+        }
+        widths.into_iter().map(|width| width.max(0)).collect()
     }
     /// The widths of `columns` equal columns, `gap` apart, that fill `space`: they differ by at most a pixel.
     fn equal_columns(space: i32, gap: i32, columns: usize) -> Vec<i32> {
@@ -733,6 +783,7 @@ impl GridLayout {
         // Only a fixed number of columns can grow: filled and equal columns are all the same.
         let fixed = matches!(columns, Columns::Fixed(_));
         let filled = matches!(columns, Columns::Fill);
+        let custom = matches!(columns, Columns::Custom);
         let (columns, column_sizes) = match columns {
             Columns::Fixed(columns) => {
                 let columns = columns.min(measured.len());
@@ -747,6 +798,11 @@ impl GridLayout {
                 columns,
                 Self::equal_columns(length(rect.size, horizontal), gap, columns),
             ),
+            Columns::Custom => {
+                let space = Limit::Max(length(rect.size, horizontal));
+                let widths = Self::custom_columns(nodes, id, space, context);
+                (widths.len(), widths)
+            }
             Columns::Fill => {
                 // Worked out again from the width the grid is given, which may be more than it was measured in.
                 let cell = measured
@@ -788,7 +844,7 @@ impl GridLayout {
             reversed: direction.reversed(),
         };
         let rows_size = row_sizes.iter().sum::<i32>() + gaps(gap, rows);
-        // Equal columns may be more than the children.
+        // Equal and custom columns may be more than the children.
         for (column, column_size) in column_sizes.into_iter().enumerate().take(measured.len()) {
             let mut column_length = column_size;
             if fixed && nodes[measured[column].id].style.grow {
@@ -805,7 +861,13 @@ impl GridLayout {
                 let node = &nodes[child.id];
                 let cross_placement = Placement::cross(&node.style, cross_align);
                 let (h, v) = by_axis(main_placement, cross_placement, horizontal);
-                let child_rect = place_child(node, child.size, cell, h, v);
+                let mut size = child.size;
+                if custom {
+                    // The columns line up with those of other nodes, whatever is in them.
+                    let fitting = length(size, horizontal).min(column_length);
+                    set_length(&mut size, horizontal, fitting);
+                }
+                let child_rect = place_child(node, size, cell, h, v);
                 layout_node(nodes, children, child.id, child_rect, Some(child.limit), units, context);
                 if horizontal {
                     cell.origin.y += row_size + gap;
@@ -825,24 +887,28 @@ impl GridLayout {
     }
 }
 
-/// The content of a [`Layout::Scroll`] and its scrollbars, of the node's children in `measured`.
+/// The content of a [`Layout::Scroll`], its header and its scrollbars, of the node's children in `measured`.
 struct ScrollParts {
+    header: Option<usize>,
     content: usize,
     vertical: Option<usize>,
     horizontal: Option<usize>,
 }
 
 impl ScrollParts {
-    /// The parts of `measured`: the first child is the content, then come a vertical scrollbar if it scrolls
-    /// vertically and a horizontal one if it scrolls horizontally. `None` if there are no children.
+    /// The parts of `measured`: the content is the first child that scrolls, after a header if there is one, then come
+    /// a vertical scrollbar if it scrolls vertically and a horizontal one if it scrolls horizontally. `None` if there
+    /// are no children.
     fn of<Id: Key, Widget>(nodes: &SlotMap<Id, Node<Id, Widget>>, measured: &[ChildMeasurement<Id>]) -> Option<Self> {
-        let content = measured.first()?;
-        let overflow = nodes[content.id].style.overflow;
-        let mut bars = 1..measured.len();
+        let scrolls = |child: &ChildMeasurement<Id>| nodes[child.id].style.overflow.any();
+        let content = measured.iter().position(scrolls).unwrap_or(0);
+        let overflow = nodes[measured.get(content)?.id].style.overflow;
+        let mut bars = content + 1..measured.len();
         let vertical = if overflow.y { bars.next() } else { None };
         let horizontal = if overflow.x { bars.next() } else { None };
         Some(ScrollParts {
-            content: 0,
+            header: content.checked_sub(1),
+            content,
             vertical,
             horizontal,
         })
@@ -874,12 +940,20 @@ impl ScrollLayout {
         let Some(parts) = ScrollParts::of(nodes, &measured) else {
             return (PhysicalSize::zero(), measured);
         };
+        // The header is measured first, since the content gets the height it leaves.
+        let whole_space = available_space;
+        let mut available_space = available_space;
+        if let Some(index) = parts.header {
+            let child = &mut measured[index];
+            child.size = measure_node(nodes, children, child.id, available_space, units, context);
+            available_space = available_space.shrink(PhysicalSize::new(0, child.size.height));
+        }
         // A scrollbar's thickness is what it measures across its axis.
         let mut thickness = PhysicalSize::zero();
         for (bar, vertical) in [(parts.vertical, true), (parts.horizontal, false)] {
             if let Some(index) = bar {
                 let child = &mut measured[index];
-                child.size = measure_node(nodes, children, child.id, available_space, units, context);
+                child.size = measure_node(nodes, children, child.id, whole_space, units, context);
                 if vertical {
                     thickness.width = child.size.width;
                 } else {
@@ -947,8 +1021,16 @@ impl ScrollLayout {
         if let Some(index) = parts.horizontal {
             measured[index].dropped = !shown.x;
         }
-        let shown_thickness = |index: Option<usize>| index.filter(|index| !measured[*index].dropped);
         let mut size = size;
+        if let Some(index) = parts.header {
+            let header = &mut measured[index];
+            header.limit = PhysicalSizeLimit::new(limit.width, whole_space.height);
+            header.size = measure_node(nodes, children, header.id, header.limit, units, context);
+            header.dropped = false;
+            size.width = size.width.max(header.size.width);
+            size.height += header.size.height;
+        }
+        let shown_thickness = |index: Option<usize>| index.filter(|index| !measured[*index].dropped);
         if let Some(index) = shown_thickness(parts.vertical) {
             size.width += thickness.width;
             size.height = size.height.max(measured[index].size.height);
@@ -1012,7 +1094,22 @@ impl ScrollLayout {
         let width = vertical.map_or(0, |bar| bar.size.width);
         let height = horizontal.map_or(0, |bar| bar.size.height);
         let content = &measured[parts.content];
-        let content_rect = PhysicalRect::new(rect.origin, rect.size - PhysicalSize::new(width, height));
+        let mut content_rect = PhysicalRect::new(rect.origin, rect.size - PhysicalSize::new(width, height));
+        if let Some(header) = shown(parts.header) {
+            let header_height = header.size.height.min(content_rect.height());
+            let header_rect = PhysicalRect::new(rect.origin, size2(content_rect.width(), header_height));
+            layout_node(
+                nodes,
+                children,
+                header.id,
+                header_rect,
+                Some(header.limit),
+                units,
+                context,
+            );
+            content_rect.origin.y += header_height;
+            content_rect.size.height -= header_height;
+        }
         layout_node(
             nodes,
             children,

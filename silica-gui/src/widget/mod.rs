@@ -20,6 +20,7 @@ mod slider;
 mod spin;
 mod split;
 mod splitter;
+mod table;
 mod tabs;
 mod text;
 mod titlebar;
@@ -27,7 +28,7 @@ mod titlebar;
 pub use self::{
     action_bar::*, breadcrumbs::*, builder::*, button::*, dropdown::*, form::*, group::*, label::*, list::*, more::*,
     picture::*, popover_button::*, progress::*, scroll::*, segmented::*, slider::*, spin::*, split::*, splitter::*,
-    tabs::*, text::*, titlebar::*,
+    table::*, tabs::*, text::*, titlebar::*,
 };
 pub(crate) use self::{exclusive::*, menu::*};
 use crate::*;
@@ -74,6 +75,16 @@ pub trait Widget: Upcast + 'static {
     /// Called once per layout pass with the node's final area, unless the node is hidden. Cache anything that depends
     /// on the final size here. The node's size is settled by then: what the widget measures mustn't depend on it.
     fn layout(&mut self, area: &Area, context: &mut LayoutContext) {}
+    /// The widths of the columns of a node laid out as [`Columns::Custom`], in physical pixels, when its content box is
+    /// `width` wide, or the widths they would best have if that is unbounded. They should fit in `width`, with the gaps
+    /// between them. Nodes whose widgets share their widths line up, as the rows of a table do. Like what
+    /// [`measure`](Self::measure) returns, the result must be the same for the same input until the widget requests
+    /// layout.
+    ///
+    /// The default is one column, as wide as there is room for.
+    fn column_widths(&mut self, width: Limit, context: &mut LayoutContext) -> Vec<i32> {
+        vec![width.bound().unwrap_or(0)]
+    }
     /// Handles an input event.
     ///
     /// Called for every event routed through the tree, on every visible node, including events another widget has
@@ -278,6 +289,9 @@ impl LayoutWidget for Box<dyn Widget> {
     }
     fn layout(&mut self, area: &Area, context: &mut LayoutContext) {
         Widget::layout(self.as_mut(), area, context)
+    }
+    fn column_widths(&mut self, width: Limit, context: &mut LayoutContext) -> Vec<i32> {
+        Widget::column_widths(self.as_mut(), width, context)
     }
 }
 

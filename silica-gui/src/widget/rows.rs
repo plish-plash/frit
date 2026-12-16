@@ -107,6 +107,10 @@ impl Rows {
     pub fn row(&self, index: usize) -> Option<NodeId> {
         self.rows.get(&index).map(|row| row.node)
     }
+    /// The rows that are built, in no particular order.
+    pub fn built(&self) -> Vec<NodeId> {
+        self.rows.values().map(|row| row.node).collect()
+    }
     /// How many items are in a line.
     pub fn columns(&self) -> usize {
         self.columns
@@ -375,6 +379,42 @@ impl Rows {
         };
         self.window = self.at_least_min(start..start);
         self.changed = true;
+    }
+    /// Notes that the items were put in another order, in a list scrolled as in `scroll`: the item at each index is now
+    /// at the one `moved` has there. What is in view stays in place, or with `from_start`, for an order the user chose,
+    /// the list scrolls to its start, or no further from it than keeps the current item in view if it was.
+    pub fn reordered(&mut self, moved: &[usize], from_start: bool, scroll: &ScrollState) {
+        let current = self.current.filter(|current| self.in_view(*current, scroll));
+        self.keep_place(scroll);
+        if self.columns == 1 {
+            let heights = std::mem::take(&mut self.heights);
+            self.heights = vec![None; heights.len()];
+            for (index, height) in heights.into_iter().enumerate() {
+                self.heights[moved[index]] = height;
+            }
+        } else {
+            self.forget_lines_from(0);
+        }
+        self.renumber(|index| Some(moved[index]));
+        self.reveal = self.reveal.map(|index| moved[index]);
+        self.current = self.current.map(|index| moved[index]);
+        if from_start {
+            self.anchor = Some(Anchor::Start);
+            self.reveal = current.map(|index| moved[index]);
+            self.window = self.at_least_min(0..0);
+        } else if let Some(Anchor::Item(item, _)) = &mut self.anchor {
+            *item = moved[*item];
+            let item = *item;
+            self.window = self.at_least_min(item..item);
+        }
+        self.kept = None;
+        self.changed = true;
+    }
+    /// Whether the line of the item at `index` is in the view of `scroll`, at least in part.
+    fn in_view(&self, index: usize, scroll: &ScrollState) -> bool {
+        let top = (scroll.position().y * self.range as f64).round() as i32 - self.padding;
+        let (start, end) = self.extent(index);
+        end > top && start < top + scroll.view.get().height
     }
     /// Arranges the items in lines of cells at least `cell_width` grid units wide, or one to a line for `None`, in a
     /// list scrolled as in `scroll`.

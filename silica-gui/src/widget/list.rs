@@ -1,10 +1,14 @@
 use std::{
     cell::{Cell, RefCell},
+    cmp::Ordering,
     marker::PhantomData,
     rc::Rc,
 };
 
-use super::rows::{self, Rows, SharedRows};
+use super::{
+    rows::{self, Rows, SharedRows},
+    table::{self, Compare, HeaderEvent, SharedTable, TableState},
+};
 use crate::*;
 
 /// How a [`ListView`] arranges its items.
@@ -21,6 +25,9 @@ pub enum ListLayout {
         /// this should wrap or [end in an ellipsis](LabelBuilder::ellipsize).
         cell_width: i32,
     },
+    /// One item per row, with a cell for each of the list's [columns](ListViewBuilder::columns), below a header of
+    /// their headings. Up and Down move between the rows.
+    Table,
 }
 
 impl ListLayout {
@@ -31,7 +38,7 @@ impl ListLayout {
     /// Panics if it isn't positive.
     fn cell_width(self) -> Option<i32> {
         match self {
-            ListLayout::Rows => None,
+            ListLayout::Rows | ListLayout::Table => None,
             ListLayout::Grid { cell_width } => {
                 assert!(
                     cell_width > 0,
@@ -45,7 +52,7 @@ impl ListLayout {
     /// same amount.
     fn metric_style(self) -> MetricStyle {
         match self {
-            ListLayout::Rows => MetricStyle::new(),
+            ListLayout::Rows | ListLayout::Table => MetricStyle::new(),
             ListLayout::Grid { .. } => MetricStyle::new().gap(MetricRole::GRID).padding(MetricRole::GRID),
         }
     }
@@ -94,6 +101,26 @@ type DragItems<T> = (CommandId, Rc<dyn Fn(&[&T]) -> DragData>);
 /// since the control doesn't last. Rows can differ in height. The heights of rows that were never in view are
 /// estimated, so the scrollbar's handle can move a little as they turn out otherwise.
 ///
+/// **Tables.** A list with [columns](ListViewBuilder::columns) can be shown as a table ([`ListLayout::Table`]), as a
+/// file manager's details view is, and switch between that and rows or a grid with
+/// [`set_layout`](WidgetId::set_layout), keeping its items, its selection and its commands. A list that is only a table
+/// is built with [`ListView::table_builder`] or [`ListView::multiple_table_builder`].
+///
+/// - The rows are selected whole, as in any list. Above them, inside the list's frame, is a header with the columns'
+///   headings, which doesn't scroll.
+/// - Clicking the heading of a [sortable](Column::sort_by) column sorts the items by it, ascending, and clicking it
+///   again sorts them descending. An arrow beside the heading shows it. **The list reorders its own items**, so their
+///   indices change, and the selection stays on the same items. It sorts new items given to
+///   [`set_items`](WidgetId::set_items), but `insert` and `set_item` put an item where the app says: call
+///   [`sort_items`](WidgetId::sort_items) after them to put it in its place. The order doesn't depend on the layout, so
+///   an app can offer [`set_sort`](WidgetId::set_sort) for rows and grids too.
+/// - The columns always fill the table's width, one of them growing to take what the others leave. Dragging the divider
+///   between two headings gives width to the column on one side from the other. When the table is too narrow for its
+///   columns, the widest give way first, as far as their headings. There is no horizontal scrolling, so a table should
+///   have few enough columns to fit; the rest can go in a pane beside it.
+/// - The header is one stop for Tab. Left and Right move between the headings, Enter or Space sorts, and Shift+Left and
+///   Shift+Right move the divider after the heading (before it, for the last).
+///
 /// Create one with [`ListView::builder`] or [`ListView::multiple_builder`].
 pub struct ListView<T, M = SingleSelection> {
     /// Shared while rows are built from them, which needs the [`Gui`] that has the list.
@@ -113,7 +140,58 @@ pub struct ListView<T, M = SingleSelection> {
     selection_actions: Vec<CommandId>,
     /// What dragging the selected items carries, if they can be dragged.
     drag: Option<DragItems<T>>,
+    /// The columns of the list as a table, if it has any.
+    table: Option<Table<T>>,
     mode: PhantomData<M>,
+}
+
+/// What a list with columns has for its table layout and its order.
+struct Table<T> {
+    columns: Rc<Vec<Column<T>>>,
+    state: SharedTable,
+    /// The order of items that comes before the column's, in either direction.
+    group_order: Option<Compare<T>>,
+    header: NodeId,
+    headings: Vec<NodeId>,
+}
+
+impl<T> Clone for Table<T> {
+    fn clone(&self) -> Self {
+        Table {
+            columns: self.columns.clone(),
+            state: self.state.clone(),
+            group_order: self.group_order.clone(),
+            header: self.header,
+            headings: self.headings.clone(),
+        }
+    }
+}
+impl<T> Table<T> {
+    /// The order of two items as they are sorted now. `None` if they aren't.
+    fn order(&self) -> Option<impl Fn(&T, &T) -> Ordering + use<T>> {
+        let sort = self.state.borrow().sort?;
+        let compare = self.columns[sort.column].compare.clone()?;
+        let group = self.group_order.clone();
+        Some(move |a: &T, b: &T| {
+            let group = group.as_ref().map_or(Ordering::Equal, |group| group(a, b));
+            group.then_with(|| match sort.direction {
+                SortDirection::Ascending => compare(a, b),
+                SortDirection::Descending => compare(b, a),
+            })
+        })
+    }
+    /// Sorts by `sort` from now on.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there is no such column or it can't be sorted by.
+    fn set_sort(&self, sort: Option<Sort>) {
+        if let Some(Sort { column, .. }) = sort {
+            let sortable = self.columns.get(column).is_some_and(|column| column.compare.is_some());
+            assert!(sortable, "the list has no column {column} that can be sorted by");
+        }
+        self.state.borrow_mut().sort = sort;
+    }
 }
 
 /// The selection shared by a list view, its content and its rows.
@@ -197,7 +275,7 @@ impl ListState {
     /// The item `key` moves to from `from`, if any, in a list arranged as `rows`. `page` is the height of the view.
     fn target(&self, from: usize, key: Key, page: i32, rows: &Rows) -> Option<usize> {
         let last = self.len().checked_sub(1)?;
-        let grid = self.layout != ListLayout::Rows;
+        let grid = matches!(self.layout, ListLayout::Grid { .. });
         let columns = rows.columns();
         match key {
             Key::Home => Some(0),
@@ -228,6 +306,19 @@ impl<T: 'static> ListView<T, SingleSelection> {
     {
         ListViewBuilder::new(name, Rc::new(build_row))
     }
+    /// A builder for a list named `name` shown as a table of `columns` ([`ListLayout::Table`]), where one item is
+    /// selected at a time. If the app changes its [layout](WidgetId::set_layout), a row shows what the first column's
+    /// cell does.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there are no columns, or more than one is told to [grow](Column::grow).
+    pub fn table_builder(
+        name: &str,
+        columns: impl IntoIterator<Item = Column<T>>,
+    ) -> ListViewBuilder<T, SingleSelection> {
+        ListViewBuilder::new_table(name, columns)
+    }
 }
 impl<T: 'static> ListView<T, MultipleSelection> {
     /// A builder for a list named `name` where any number of items can be selected, building each item's content with
@@ -237,6 +328,19 @@ impl<T: 'static> ListView<T, MultipleSelection> {
         F: Fn(&mut Gui, &T) -> NodeId + 'static,
     {
         ListViewBuilder::new(name, Rc::new(build_row))
+    }
+    /// A builder for a list named `name` shown as a table of `columns` ([`ListLayout::Table`]), where any number of
+    /// items can be selected. If the app changes its [layout](WidgetId::set_layout), a row shows what the first
+    /// column's cell does.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there are no columns, or more than one is told to [grow](Column::grow).
+    pub fn multiple_table_builder(
+        name: &str,
+        columns: impl IntoIterator<Item = Column<T>>,
+    ) -> ListViewBuilder<T, MultipleSelection> {
+        ListViewBuilder::new_table(name, columns)
     }
 }
 #[cfg(test)]
@@ -248,6 +352,10 @@ impl<T, M> ListView<T, M> {
     /// The row of the item at `index`, if it is built.
     pub(crate) fn built_row(&self, index: usize) -> Option<NodeId> {
         self.rows.borrow().row(index)
+    }
+    /// The headings of the columns.
+    pub(crate) fn headings(&self) -> Vec<NodeId> {
+        (self.table.as_ref()).map_or_else(Vec::new, |table| table.headings.clone())
     }
     /// The node that holds the rows, inside the scroll area.
     pub(crate) fn content(&self) -> NodeId {
@@ -261,46 +369,6 @@ impl<T: 'static, M: 'static> Widget for ListView<T, M> {
     fn draw(&mut self, _context: &mut DrawContext) {}
 }
 
-/// Creates a row holding the content `build_row` makes for `item`, the item at `index`.
-fn make_row<T>(
-    gui: &mut Gui,
-    build_row: &BuildRow<T>,
-    state: &Rc<RefCell<ListState>>,
-    notify: &EventFn<Notify>,
-    index: Rc<Cell<usize>>,
-    item: &T,
-) -> NodeId {
-    let content = build_row(gui, item);
-    // A row's content is centered vertically, and a grid cell's in both directions.
-    let grid = state.borrow().layout != ListLayout::Rows;
-    NodeBuilder::new()
-        .modify_style(|style| {
-            style.cross_align = Align::Center;
-            if grid {
-                style.main_align = Align::Center;
-            }
-        })
-        .metric_style(MetricStyle {
-            min_height: Some(MetricRole::CONTROL_HEIGHT),
-            padding: Some(MetricRole::LIST_ROW_PADDING),
-            ..Default::default()
-        })
-        .child(content)
-        .build_widget(
-            gui,
-            ListRow {
-                index,
-                state: state.clone(),
-                notify: notify.clone(),
-                hovered: false,
-                press: None,
-                select_on_release: false,
-                activate_on_release: false,
-            },
-        )
-        .into()
-}
-
 /// What a list view's handle methods need from it, cloned so that the [`Gui`] is free to build rows.
 struct ListParts<T> {
     items: Rc<Vec<T>>,
@@ -310,19 +378,60 @@ struct ListParts<T> {
     scroll: Rc<ScrollState>,
     content: NodeId,
     notify: EventFn<Notify>,
+    table: Option<Table<T>>,
 }
 
 impl<T> ListParts<T> {
+    /// The columns, while they are shown as a table.
+    fn shown_table(&self) -> Option<&Table<T>> {
+        (self.table.as_ref()).filter(|_| self.state.borrow().layout == ListLayout::Table)
+    }
+    /// Builds what the row of the item at `index` holds: its content, or its cells.
+    fn build_content(&self, gui: &mut Gui, index: usize) -> Vec<NodeId> {
+        let item = &self.items[index];
+        match self.shown_table() {
+            Some(table) => table::build_cells(gui, &table.columns, item),
+            None => vec![(self.build_row)(gui, item)],
+        }
+    }
     /// Builds the row of the item at `index`.
     fn build_row(&self, gui: &mut Gui, index: usize, shared: Rc<Cell<usize>>) -> NodeId {
-        make_row(
-            gui,
-            &self.build_row,
-            &self.state,
-            &self.notify,
-            shared,
-            &self.items[index],
-        )
+        let content = self.build_content(gui, index);
+        let table = self.shown_table().map(|table| table.state.clone());
+        let grid = matches!(self.state.borrow().layout, ListLayout::Grid { .. });
+        let node = if table.is_some() {
+            // The cells have the height and padding of a row.
+            NodeBuilder::new().modify_style(|style| style.layout = Layout::Grid(Columns::Custom))
+        } else {
+            // A row's content is centered vertically, and a grid cell's in both directions.
+            NodeBuilder::new()
+                .modify_style(|style| {
+                    style.cross_align = Align::Center;
+                    if grid {
+                        style.main_align = Align::Center;
+                    }
+                })
+                .metric_style(MetricStyle {
+                    min_height: Some(MetricRole::CONTROL_HEIGHT),
+                    padding: Some(MetricRole::LIST_ROW_PADDING),
+                    ..Default::default()
+                })
+        };
+        node.children(content)
+            .build_widget(
+                gui,
+                ListRow {
+                    index: shared,
+                    state: self.state.clone(),
+                    notify: self.notify.clone(),
+                    table,
+                    hovered: false,
+                    press: None,
+                    select_on_release: false,
+                    activate_on_release: false,
+                },
+            )
+            .into()
     }
     /// Builds the rows that should be built, after a change.
     fn arrange(&self, gui: &mut Gui) {
@@ -348,13 +457,17 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
     {
         gui.get_widget(*self)?.items.get(index).cloned()
     }
-    /// Replaces every item, and clears the selection, without calling the handler. Does nothing if the list has been
-    /// deleted.
+    /// Replaces every item, and clears the selection, without calling the handler. If the list is
+    /// [sorted](Self::set_sort), the new items are too. Does nothing if the list has been deleted.
     pub fn set_items(&self, gui: &mut Gui, items: impl IntoIterator<Item = T>) {
         let Some(list) = gui.get_widget_mut(*self) else {
             return;
         };
-        list.items = Rc::new(items.into_iter().collect());
+        let mut items: Vec<T> = items.into_iter().collect();
+        if let Some(order) = list.table.as_ref().and_then(Table::order) {
+            items.sort_by(order);
+        }
+        list.items = Rc::new(items);
         self.reset_rows(gui);
     }
     /// Forgets the selection and builds the rows again, after the items were replaced.
@@ -377,20 +490,28 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
     ///
     /// # Panics
     ///
-    /// Panics if a grid's cell width isn't positive.
+    /// Panics if a grid's cell width isn't positive, or if a list without [columns](ListViewBuilder::columns) is told
+    /// to be a table.
     pub fn set_layout(&self, gui: &mut Gui, layout: ListLayout) {
         let cell_width = layout.cell_width();
         let Some(parts) = self.parts(gui) else {
             return;
         };
+        assert!(
+            layout != ListLayout::Table || parts.table.is_some(),
+            "a list needs columns to be shown as a table"
+        );
         let old = std::mem::replace(&mut parts.state.borrow_mut().layout, layout);
         if old == layout {
             return;
         }
-        if old == ListLayout::Rows || layout == ListLayout::Rows {
-            // A grid's cells hold their content otherwise than rows do.
+        if old.cell_width().is_none() || cell_width.is_none() {
+            // Rows, a grid's cells and a table's rows each hold their content in another way.
             rows::clear(gui, &parts.rows, parts.content);
             gui.set_metric_style(parts.content, layout.metric_style());
+        }
+        if let Some(table) = &parts.table {
+            gui.set_visibility(table.header, header_visibility(layout));
         }
         parts.rows.borrow_mut().set_cell_width(cell_width, &parts.scroll);
         parts.arrange(gui);
@@ -489,8 +610,107 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
         let row = parts.rows.borrow().row(index);
         if let Some(row) = row {
             gui.delete_children(row);
-            let content = (parts.build_row)(gui, &parts.items[index]);
-            gui.add_child(row, content);
+            for content in parts.build_content(gui, index) {
+                gui.add_child(row, content);
+            }
+        }
+    }
+    /// How the items are sorted, by the user or with [`set_sort`](Self::set_sort). `None` if they aren't, or the list
+    /// has been deleted.
+    pub fn sort(&self, gui: &Gui) -> Option<Sort> {
+        gui.get_widget(*self)?.table.as_ref()?.state.borrow().sort
+    }
+    /// Sorts the items by one of the list's [columns](ListViewBuilder::columns), in any layout, as clicking its heading
+    /// does, without calling the handler. The selection stays on the same items, whose indices change. The list scrolls
+    /// to its start, or no further from it than keeps the current item in view if it was. With `None`, the items
+    /// stay in the order they are in, and new ones aren't sorted. Does nothing if the list has been deleted.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the list has no such column, or it can't be [sorted by](Column::sort_by).
+    pub fn set_sort(&self, gui: &mut Gui, sort: Option<Sort>) {
+        let Some(list) = gui.get_widget(*self) else {
+            return;
+        };
+        match &list.table {
+            Some(table) => table.set_sort(sort),
+            None => assert!(sort.is_none(), "a list needs columns to be sorted by one"),
+        }
+        self.reorder(gui, true);
+        gui.request_redraw();
+    }
+    /// Puts the items in the order they are [sorted](Self::set_sort) in again, after [`insert`](Self::insert) or
+    /// [`set_item`](Self::set_item) put one out of its place. The selection stays on the same items, and what is in
+    /// view stays in place. Does nothing if the items aren't sorted, or the list has been deleted.
+    pub fn sort_items(&self, gui: &mut Gui) {
+        self.reorder(gui, false);
+    }
+    /// Sorts the items, if they are to be sorted. `from_start` is for an order the user chose (see
+    /// [`Rows::reordered`]).
+    fn reorder(&self, gui: &mut Gui, from_start: bool) {
+        let Some(order) = (gui.get_widget(*self)).and_then(|list| list.table.as_ref()?.order()) else {
+            return;
+        };
+        let Some(items) = self.items_mut(gui) else {
+            return;
+        };
+        let mut sorted: Vec<(usize, T)> = std::mem::take(items).into_iter().enumerate().collect();
+        sorted.sort_by(|(_, a), (_, b)| order(a, b));
+        // Where the item at each index goes.
+        let mut moved = vec![0; sorted.len()];
+        for (new, (old, _)) in sorted.iter().enumerate() {
+            moved[*old] = new;
+        }
+        items.extend(sorted.into_iter().map(|(_, item)| item));
+        let Some(parts) = self.parts(gui) else {
+            return;
+        };
+        {
+            let mut state = parts.state.borrow_mut();
+            let selected = std::mem::take(&mut state.selected);
+            state.selected = vec![false; selected.len()];
+            for (old, selected) in selected.into_iter().enumerate() {
+                state.selected[moved[old]] = selected;
+            }
+            state.current = state.current.map(|index| moved[index]);
+            state.anchor = state.anchor.map(|index| moved[index]);
+        }
+        (parts.rows.borrow_mut()).reordered(&moved, from_start, &parts.scroll);
+        parts.arrange(gui);
+        gui.request_redraw();
+    }
+    /// The widths of the columns in logical pixels, to remember: those the user gave them, or they started with. The
+    /// column that grows may be wider, and when they don't fit, others are narrower. Empty if the list has no columns
+    /// or has been deleted.
+    pub fn column_widths(&self, gui: &Gui) -> Vec<i32> {
+        (gui.get_widget(*self).and_then(|list| list.table.as_ref()))
+            .map(|table| table.state.borrow().wanted_widths(gui.theme()))
+            .unwrap_or_default()
+    }
+    /// Sets the widths of the columns in logical pixels, as [`column_widths`](Self::column_widths) gave them, without
+    /// calling the handler. Columns without one keep theirs, and widths without a column are ignored, so widths that
+    /// an older version of the app saved do no harm. Does nothing if the list has been deleted.
+    pub fn set_column_widths(&self, gui: &mut Gui, widths: impl IntoIterator<Item = i32>) {
+        let Some(parts) = self.parts(gui) else {
+            return;
+        };
+        if let Some(table) = &parts.table {
+            table.state.borrow_mut().set_widths(widths);
+        }
+        self.lay_out_columns(gui);
+    }
+    /// Lays out the header and the rows again, after the columns' widths changed.
+    fn lay_out_columns(&self, gui: &mut Gui) {
+        let Some(parts) = self.parts(gui) else {
+            return;
+        };
+        let Some(table) = parts.shown_table() else {
+            return;
+        };
+        gui.request_layout(table.header);
+        let rows = parts.rows.borrow().built();
+        for row in rows {
+            gui.request_layout(row);
         }
     }
     /// Scrolls the item at `index` into view, after the next layout, so it also works right after the items changed.
@@ -520,6 +740,7 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
             scroll: list.scroll.clone(),
             content: list.content,
             notify: list.notify.clone(),
+            table: list.table.clone(),
         })
     }
     /// Builds the rows that came into view, after a layout.
@@ -718,6 +939,8 @@ struct ListRow {
     index: Rc<Cell<usize>>,
     state: Rc<RefCell<ListState>>,
     notify: EventFn<Notify>,
+    /// The columns its cells are in, in a table.
+    table: Option<SharedTable>,
     hovered: bool,
     /// Where the primary button was pressed on the row, while it is held, if the list's items can be dragged.
     press: Option<PhysicalPoint>,
@@ -730,13 +953,19 @@ struct ListRow {
 }
 
 impl Widget for ListRow {
+    fn column_widths(&mut self, width: Limit, context: &mut LayoutContext) -> Vec<i32> {
+        (self.table.as_ref()).map_or_else(Vec::new, |table| {
+            table.borrow().widths(width, context.theme(), context.scale())
+        })
+    }
     fn reveal_rect(&self, area: &Area) -> PhysicalRect {
         area.border_rect()
     }
     fn input(&mut self, input: &GuiInput, context: &mut InputContext) -> InputAction {
         let rect = context.area().background_rect;
         let over = !input.blocked && input.pointer_over(rect);
-        if over != self.hovered {
+        // A key doesn't say whether the pointer is over the part of the list that shows.
+        if input.event.is_pointer() && over != self.hovered {
             self.hovered = over;
             context.request_redraw();
         }
@@ -839,7 +1068,12 @@ impl Widget for ListRow {
         _context: &mut accessibility::AccessibilityContext,
     ) {
         use accessibility::accesskit::{Action, Role};
-        node.set_role(Role::ListBoxOption);
+        if self.table.is_some() {
+            node.set_role(Role::Row);
+            node.set_row_index(self.index.get());
+        } else {
+            node.set_role(Role::ListBoxOption);
+        }
         node.set_selected(
             self.state
                 .borrow()
@@ -875,6 +1109,17 @@ struct ListContent {
     notify: EventFn<Notify>,
     /// The scroll area's state, for the height of a page.
     scroll: Option<Rc<ScrollState>>,
+    /// How many columns the list has as a table.
+    column_count: usize,
+}
+
+/// Whether the header of a list with columns shows in `layout`.
+fn header_visibility(layout: ListLayout) -> Visibility {
+    if layout == ListLayout::Table {
+        Visibility::Visible
+    } else {
+        Visibility::Collapsed
+    }
 }
 
 impl Widget for ListContent {
@@ -955,7 +1200,13 @@ impl Widget for ListContent {
         _context: &mut accessibility::AccessibilityContext,
     ) {
         let state = self.state.borrow();
-        node.set_role(accessibility::accesskit::Role::ListBox);
+        if state.layout == ListLayout::Table {
+            node.set_role(accessibility::accesskit::Role::Grid);
+            node.set_row_count(state.len());
+            node.set_column_count(self.column_count);
+        } else {
+            node.set_role(accessibility::accesskit::Role::ListBox);
+        }
         if state.multiple {
             node.set_multiselectable();
         }
@@ -992,6 +1243,11 @@ pub struct ListViewBuilder<T, M> {
     selected: Vec<usize>,
     on_activated: Option<EventFn<usize, ListView<T, M>>>,
     activate_on_click: bool,
+    columns: Vec<Column<T>>,
+    sort: Option<Sort>,
+    group_order: Option<Compare<T>>,
+    on_sorted: Option<EventFn<Sort, ListView<T, M>>>,
+    on_columns_resized: Option<EventFn<Vec<i32>, ListView<T, M>>>,
 }
 
 impl<T: 'static, M: 'static> ListViewBuilder<T, M> {
@@ -1005,7 +1261,19 @@ impl<T: 'static, M: 'static> ListViewBuilder<T, M> {
             selected: Vec::new(),
             on_activated: None,
             activate_on_click: false,
+            columns: Vec::new(),
+            sort: None,
+            group_order: None,
+            on_sorted: None,
+            on_columns_resized: None,
         }
+    }
+    fn new_table(name: &str, columns: impl IntoIterator<Item = Column<T>>) -> Self {
+        let columns: Vec<Column<T>> = columns.into_iter().collect();
+        let first = columns.first().expect("a table needs a column");
+        Self::new(name, first.build_cell.clone())
+            .columns(columns)
+            .layout(ListLayout::Table)
     }
     /// Sets the items the list starts with. The default is none.
     pub fn items(mut self, items: impl IntoIterator<Item = T>) -> Self {
@@ -1015,6 +1283,44 @@ impl<T: 'static, M: 'static> ListViewBuilder<T, M> {
     /// Sets how the items are arranged. The default is [`ListLayout::Rows`].
     pub fn layout(mut self, layout: ListLayout) -> Self {
         self.layout = layout;
+        self
+    }
+    /// Gives the list the columns it shows as a table ([`ListLayout::Table`]), and can be [sorted](WidgetId::set_sort)
+    /// by in any layout. The list is still shown as rows unless its [layout](Self::layout) is set, so that one list can
+    /// switch between them. The default is none, and [`ListView::table_builder`] makes a list that is only a table.
+    pub fn columns(mut self, columns: impl IntoIterator<Item = Column<T>>) -> Self {
+        self.columns = columns.into_iter().collect();
+        self
+    }
+    /// Sorts the items by one of the [columns](Self::columns) at first, those given to [`items`](Self::items)
+    /// included. The default is to leave them in the order they are given in until the user sorts them.
+    pub fn sort(mut self, sort: Sort) -> Self {
+        self.sort = Some(sort);
+        self
+    }
+    /// Keeps groups of items together when the list is sorted, whichever column it is sorted by and in which
+    /// direction, such as folders before files. `compare` gives the order of the groups, and the column's order
+    /// applies to items for which it is equal.
+    pub fn group_order(mut self, compare: impl Fn(&T, &T) -> Ordering + 'static) -> Self {
+        self.group_order = Some(Rc::new(compare));
+        self
+    }
+    /// Calls `on_sorted` after the user sorted the items by clicking a heading, with how they are sorted now, such as
+    /// to remember it. The items have moved, so indices the app kept are out of date.
+    pub fn on_sorted<F>(mut self, on_sorted: F) -> Self
+    where
+        F: Fn(EventContext<ListView<T, M>>, Sort) + 'static,
+    {
+        self.on_sorted = Some(EventFn::new(on_sorted));
+        self
+    }
+    /// Calls `on_columns_resized` when the user finished resizing the columns, with their widths in logical pixels, to
+    /// remember and restore with [`set_column_widths`](WidgetId::set_column_widths).
+    pub fn on_columns_resized<F>(mut self, on_columns_resized: F) -> Self
+    where
+        F: Fn(EventContext<ListView<T, M>>, Vec<i32>) + 'static,
+    {
+        self.on_columns_resized = Some(EventFn::new(on_columns_resized));
         self
     }
     /// Calls `on_activated` with the index of the item the user activates, with a double-click or Enter, such as
@@ -1050,7 +1356,16 @@ impl<T: 'static, M: 'static> ListViewBuilder<T, M> {
             selected,
             on_activated,
             activate_on_click,
+            columns,
+            sort,
+            group_order,
+            on_sorted,
+            on_columns_resized,
         } = self;
+        assert!(
+            !columns.is_empty() || (layout != ListLayout::Table && sort.is_none()),
+            "a list needs columns to be shown as a table or sorted"
+        );
         let mut node = node;
         // A drop target goes around the panel the rows scroll in, where the focus indicator goes, rather than the
         // selection action bar too.
@@ -1078,6 +1393,7 @@ impl<T: 'static, M: 'static> ListViewBuilder<T, M> {
                     rows: rows.clone(),
                     notify: placeholder.clone(),
                     scroll: None,
+                    column_count: columns.len(),
                 },
             )
             .into();
@@ -1106,6 +1422,7 @@ impl<T: 'static, M: 'static> ListViewBuilder<T, M> {
                 selection_bar: None,
                 selection_actions: Vec::new(),
                 drag: None,
+                table: None,
                 mode: PhantomData::<M>,
             },
         );
@@ -1144,8 +1461,52 @@ impl<T: 'static, M: 'static> ListViewBuilder<T, M> {
             content.notify = notify;
             content.scroll = Some(scroll);
         }
+        if !columns.is_empty() {
+            let state = TableState::new(&columns);
+            let notify = EventFn::<HeaderEvent>::new(move |mut context, event| {
+                let gui = context.gui();
+                match event {
+                    HeaderEvent::Sort(column) => {
+                        let sort = Sort::after_click(list.sort(gui), column);
+                        list.set_sort(gui, Some(sort));
+                        if let Some(on_sorted) = &on_sorted {
+                            context.executor().queue_from(list, on_sorted, sort);
+                        }
+                    }
+                    HeaderEvent::Focus(index) => {
+                        if let Some(table) = gui.get_widget(list).and_then(|list| list.table.clone()) {
+                            table.state.borrow_mut().set_current(index);
+                            gui.set_focus_from_keyboard(table.headings[index]);
+                        }
+                    }
+                    HeaderEvent::Resize => list.lay_out_columns(gui),
+                    HeaderEvent::Resized => {
+                        let widths = list.column_widths(gui);
+                        if let Some(on_columns_resized) = &on_columns_resized {
+                            context.executor().queue_from(list, on_columns_resized, widths);
+                        }
+                    }
+                }
+            });
+            let (header, headings) = table::build_header(gui, &state, &notify);
+            gui.set_visibility(header, header_visibility(layout));
+            gui.insert_child(frame, 0, header);
+            let table = Table {
+                columns: Rc::new(columns),
+                state,
+                group_order,
+                header,
+                headings,
+            };
+            table.set_sort(sort);
+            if let Some(list) = gui.get_widget_mut(list) {
+                list.table = Some(table);
+            }
+        }
         list.reset_rows(gui);
         list.select(gui, selected);
+        // The selected items are those at their indices as the app gave them.
+        list.reorder(gui, true);
         gui.set_after_layout(content, move |gui| list.update_rows(gui));
         list
     }

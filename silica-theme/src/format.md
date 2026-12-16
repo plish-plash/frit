@@ -103,6 +103,7 @@ All metrics except `button.padding`, `field.padding`, `segment.overlap`, `list.r
 | Visual role | Used for |
 |---|---|
 | `button` | Ordinary buttons. Every role below starting with `button.` falls back to it. A look with an `inner` image (see `button.segment`) can be joined, as the parts of a split button are; so can the command roles' looks. Toggled on is a selected content button, one that stands for an object that is the current one (a panel's button for the active window), which should have the `selection` color, like a selected segment, and must not look pressed. |
+| `button.segment.heading` | The heading of a table's column that can be sorted by, joined on every side. Falls back to `button.segment`. |
 | `button.delete` | Buttons of destructive commands, such as Delete (`CommandRole::DELETE`). |
 | `button.warning` | Optional: buttons of risky commands that aren't destructive, such as Overwrite (`CommandRole::WARNING`). |
 | `button.create` | Optional: buttons of commands that make something new, such as New or Add (`CommandRole::CREATE`). |
@@ -121,6 +122,7 @@ All metrics except `button.padding`, `field.padding`, `segment.overlap`, `list.r
 | `grip` | Grip lines on a handle that is dragged sideways, such as a horizontal slider's, at their size in the atlas, centered on the handle, in the same state as the handle. Give it colors (such as the border color of `button.handle`): an image without colors would be drawn in the foreground color. |
 | `grip.column` | Grip lines on a handle that is dragged up and down, such as a vertical slider's. Falls back to `grip`. |
 | `arrow.up.small`, `arrow.down.small` | The arrows on a spin box's up and down buttons, which are half a control tall, at their size in the atlas, centered. |
+| `arrow.up.small.sort`, `arrow.down.small.sort` | The arrow beside the heading of the column a table is sorted by: up for ascending, down for descending. They fall back to the small arrows, and should look different from `arrow.down`, which says that a button opens something. |
 | `track` | The track of a slider or scrollbar, behind the handle, over the whole slider. |
 | `track.scrollbar` | The track of a scrollbar, behind the handle, over the whole scrollbar: square, since it isn't something to press and it lines the edge of the scrolled content. Falls back to `track`. |
 | `splitter` | Where a splitter's divider can be grabbed: its line and `splitter.grab` to either side of it, over the edges of the panes, drawn behind the line. Usually nothing (a transparent color) until it is hovered or pressed, so that the zone shows what can be grabbed. |

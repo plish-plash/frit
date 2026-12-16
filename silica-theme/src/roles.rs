@@ -596,6 +596,9 @@ impl VisualRole {
     /// the segment is joined to its neighbors, and each segment after the first is drawn over the one before it by
     /// [`MetricRole::SEGMENT_OVERLAP`]. Toggled on, the segment is selected.
     pub const BUTTON_SEGMENT: VisualRole = VisualRole("button.segment");
+    /// The heading of a table's column that can be sorted by, joined on every side: to the headings beside it, the
+    /// frame above it and the rows below it. Falls back to [`BUTTON_SEGMENT`](Self::BUTTON_SEGMENT).
+    pub const BUTTON_HEADING: VisualRole = VisualRole("button.segment.heading");
     /// The buttons on a window's title bar (minimize, maximize, close), when silica draws it because the desktop
     /// doesn't. They show icons in the title bar's foreground.
     pub const BUTTON_TITLEBAR: VisualRole = VisualRole("button.titlebar");
@@ -613,6 +616,13 @@ impl VisualRole {
     pub const ARROW_UP_SMALL: VisualRole = VisualRole("arrow.up.small");
     /// A small arrow pointing down, as on a spin box's down button.
     pub const ARROW_DOWN_SMALL: VisualRole = VisualRole("arrow.down.small");
+    /// The arrow beside the heading of the column a table is sorted by, ascending, so pointing up. Falls back to
+    /// [`ARROW_UP_SMALL`](Self::ARROW_UP_SMALL). It should look different from a dropdown button's arrow, since the
+    /// heading opens nothing.
+    pub const ARROW_UP_SORT: VisualRole = VisualRole("arrow.up.small.sort");
+    /// The arrow beside the heading of the column a table is sorted by, descending, so pointing down. Falls back to
+    /// [`ARROW_DOWN_SMALL`](Self::ARROW_DOWN_SMALL).
+    pub const ARROW_DOWN_SORT: VisualRole = VisualRole("arrow.down.small.sort");
     /// The track a slider or scrollbar handle moves along, drawn behind the handle over the whole slider.
     pub const TRACK: VisualRole = VisualRole("track");
     /// The track of a scrollbar, behind the handle, over the whole scrollbar. Square, since it isn't something to press

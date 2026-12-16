@@ -70,6 +70,7 @@ The crates `silica-gui` depends on never read from the system (theme directories
 ```sh
 cargo run -p silica-winit --example gallery         # widget showcase
 cargo run -p silica-winit --example settings        # a small preferences window
+cargo run -p silica-winit --example table           # a table of files, sorted and resized by its headings, or shown as rows or a grid
 cargo run -p silica-winit --example list            # list views as rows and as a grid, in splitters, with drag and drop
 cargo run -p silica-winit --example text            # a scroll area with long text; open or drop a text file to show it
 cargo run -p silica-winit --example icons           # the built-in icons on buttons, and pictures

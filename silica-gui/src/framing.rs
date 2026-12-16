@@ -420,9 +420,11 @@ impl Gui {
     /// Which sides of a [`Layout::Scroll`] container each of `children` reaches: the content reaches the top and the
     /// left, and the right and the bottom where it has no scrollbar; a vertical scrollbar reaches the right and the
     /// top, and the bottom if there is no horizontal one; a horizontal scrollbar the bottom and the left, and the right
-    /// if there is no vertical one.
+    /// if there is no vertical one. A header reaches nothing: it isn't a region or a line.
     fn scroll_reaches(&self, children: &[NodeId]) -> Vec<Sides4<bool>> {
-        let Some(content) = children.first() else {
+        let scrolls = |child: &NodeId| self.nodes[*child].style.overflow.any();
+        let index = children.iter().position(scrolls).unwrap_or(0);
+        let Some(content) = children.get(index) else {
             return Vec::new();
         };
         let overflow = self.nodes[*content].style.overflow;
@@ -437,7 +439,8 @@ impl Gui {
         let mut content_sides = vec![Side::Top, Side::Left];
         content_sides.extend((!vertical).then_some(Side::Right));
         content_sides.extend((!horizontal).then_some(Side::Bottom));
-        let mut reaches = vec![reach(&content_sides)];
+        let mut reaches = vec![[false; 4]; index];
+        reaches.push(reach(&content_sides));
         if vertical {
             let mut sides = vec![Side::Right, Side::Top];
             sides.extend((!horizontal).then_some(Side::Bottom));

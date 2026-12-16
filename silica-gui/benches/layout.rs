@@ -47,7 +47,7 @@ struct Case {
 
 /// Times a list of 50,000 items, which has rows only for those in view: opening it, replacing its items as another
 /// folder does, and scrolling it by `step` pixels: a little, so that rows are only built now and then, and by far more
-/// than the view, so that all of them are at every step.
+/// than the view, so that all of them are at every step. Then as a table: sorting it and resizing its columns.
 fn long_list(theme: &Rc<Theme>) {
     const ITEMS: usize = 50_000;
     let time = |name: &str, times: &mut dyn FnMut(usize) -> Duration| {
@@ -98,6 +98,32 @@ fn long_list(theme: &Rc<Theme>) {
             before.elapsed()
         });
     }
+    let columns = [
+        Column::text("Name", |item: &usize| format!("Item number {item}.txt")).sort_by(usize::cmp),
+        Column::text("Size", |_: &usize| "12 kB".to_string()).align_end(),
+        Column::text("Modified", |item: &usize| format!("{} days ago", item % 100))
+            .sort_by(|a: &usize, b| (a % 100).cmp(&(b % 100))),
+    ];
+    let mut gui = self::gui(theme, 800);
+    let table = ListView::table_builder("Items", columns)
+        .items(0..ITEMS)
+        .grow()
+        .build(&mut gui, |_, _| {});
+    let root = gui.root();
+    gui.add_child(root, table);
+    gui.layout();
+    time("a table, sorted", &mut |iteration| {
+        let before = Instant::now();
+        table.set_sort(&mut gui, Some(Sort::ascending(iteration % 2 * 2)));
+        gui.layout();
+        before.elapsed()
+    });
+    time("a table, resized columns", &mut |iteration| {
+        let before = Instant::now();
+        table.set_column_widths(&mut gui, [100, 100 + iteration as i32]);
+        gui.layout();
+        before.elapsed()
+    });
 }
 
 /// A change to time a layout after.

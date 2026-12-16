@@ -101,6 +101,8 @@ fn named_by_content(role: Role) -> bool {
             | Role::MenuItemRadio
             | Role::Switch
             | Role::ListBoxOption
+            | Role::Row
+            | Role::GridCell
     )
 }
 

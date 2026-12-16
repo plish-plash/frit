@@ -453,16 +453,19 @@ pub enum Layout {
     /// Children fill a grid in order, row by row, with the [`Columns`] given (or column by column, if
     /// [`Style::direction`] is a column direction, in which case the "columns" run down the page).
     ///
-    /// With [`Columns::Fixed`] or [`Columns::Equal`], each row is as tall as its tallest child, as in a table or a
-    /// form; with [`Columns::Fill`], every row is as tall as the tallest child, as every column is as wide as the
-    /// widest. Columns are placed like the children of a [`Layout::Box`]: with [`Columns::Fixed`], a column grows if
-    /// its first child has [`Style::grow`] set, and [`Style::main_align`] positions the columns if none grows. Rows are
-    /// packed at the start, and each child is placed within its row by the cross alignment. To position the whole grid,
-    /// align the grid node in its parent.
+    /// With [`Columns::Fixed`], [`Columns::Equal`] or [`Columns::Custom`], each row is as tall as its tallest child, as
+    /// in a table or a form; with [`Columns::Fill`], every row is as tall as the tallest child, as every column is as
+    /// wide as the widest. Columns are placed like the children of a [`Layout::Box`]: with [`Columns::Fixed`], a column
+    /// grows if its first child has [`Style::grow`] set, and [`Style::main_align`] positions the columns if none grows.
+    /// Rows are packed at the start, and each child is placed within its row by the cross alignment. To position the
+    /// whole grid, align the grid node in its parent.
     Grid(Columns),
-    /// Content that scrolls, with its scrollbars: the first child is the content, a node with [`Style::overflow`] on
-    /// the axes it scrolls along, and the others are its scrollbars, the vertical one (if it scrolls vertically) and
+    /// Content that scrolls, with its scrollbars: the first child with [`Style::overflow`] is the content, which
+    /// scrolls along those axes, and the others are its scrollbars, the vertical one (if it scrolls vertically) and
     /// then the horizontal one (if it scrolls horizontally).
+    ///
+    /// A child before the content is its header, which doesn't scroll: it is above the content and as wide, beside a
+    /// vertical scrollbar, which is as tall as both.
     ///
     /// A scrollbar is shown only while the content doesn't fit along its axis. The scrollbars shown in the last layout
     /// are kept while that is consistent: the content's children overflow beside each shown scrollbar, and fit along
@@ -490,6 +493,11 @@ pub enum Columns {
     /// column; when the space is unbounded, every child is in one row. Columns don't grow; [`Style::main_align`]
     /// places them in the space left.
     Fill,
+    /// As many columns, and as wide, as the node's widget says ([`LayoutWidget::column_widths`]), as in the rows of a
+    /// table, which are nodes of their own whose columns line up. Each child is measured in its column's width, and
+    /// gets that width even if it measures more. The grid measures as wide as the widget's columns are in unbounded
+    /// space, or the space it has if that is less. One column, if the node has no widget.
+    Custom,
 }
 
 impl Layout {
@@ -841,6 +849,17 @@ pub trait LayoutWidget {
     /// Called once per layout pass with the node's final area, unless the node is hidden. Cache anything that
     /// depends on the final size here.
     fn layout(&mut self, area: &Area, context: &mut Self::Context);
+    /// The widths of the columns of a node laid out as [`Columns::Custom`], in physical pixels, when its content box is
+    /// `width` wide, or the widths they would best have if that is unbounded. They should fit in `width`, with the gaps
+    /// between them. It is called whenever the node is measured or laid out, and must return the same result for the
+    /// same input until the node's measurements are forgotten. For a node whose direction is a column, they are the
+    /// heights of its rows.
+    ///
+    /// The default is one column, as wide as there is room for.
+    fn column_widths(&mut self, width: Limit, context: &mut Self::Context) -> Vec<i32> {
+        let _ = context;
+        vec![width.bound().unwrap_or(0)]
+    }
 }
 
 /// An entry in the layout tree: a style, its computed area and an optional widget.
@@ -1119,11 +1138,14 @@ pub(crate) fn layout_node<Id: Key, Widget: LayoutWidget>(
     if let Some(widget) = node.widget.as_mut() {
         widget.layout(&node.area, context);
     }
-    // A scroll layout decides which scrollbars to show again, in the size it was given, and equal columns share the
-    // width they were given.
+    // A scroll layout decides which scrollbars to show again, in the size it was given, and equal and custom columns
+    // share the width they were given.
     let layout = nodes[id].style.layout;
-    let replanned = matches!(layout, Layout::Scroll | Layout::Grid(Columns::Equal(_)))
-        .then(|| layout.measure(nodes, children, id, rect.size.into(), units, context).1);
+    let replanned = matches!(
+        layout,
+        Layout::Scroll | Layout::Grid(Columns::Equal(_) | Columns::Custom)
+    )
+    .then(|| layout.measure(nodes, children, id, rect.size.into(), units, context).1);
     let plan = replanned.as_deref().unwrap_or(&measured);
     mark_dropped(nodes, plan);
     let overflow = layout.layout(nodes, children, id, rect, plan, units, context);

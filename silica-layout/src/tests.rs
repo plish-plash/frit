@@ -17,6 +17,8 @@ struct Fixed {
     shrinks_to: Option<i32>,
     /// How many times it was measured.
     measures: usize,
+    /// The widths it gives its columns in unbounded space. In less, the first gives way.
+    columns: Vec<i32>,
 }
 
 impl LayoutWidget for Fixed {
@@ -31,6 +33,13 @@ impl LayoutWidget for Fixed {
     }
     fn layout(&mut self, area: &Area, _context: &mut ()) {
         self.laid_out = Some(area.content_rect);
+    }
+    fn column_widths(&mut self, width: Limit, _context: &mut ()) -> Vec<i32> {
+        let mut widths = self.columns.clone();
+        if let Limit::Max(width) = width {
+            widths[0] += width - self.columns.iter().sum::<i32>();
+        }
+        widths
     }
 }
 
@@ -764,6 +773,27 @@ fn growing_children_get_what_is_left_after_shrinking() {
     assert_eq!(tree.widget(grow).available.unwrap().width, Limit::Max(0));
 }
 
+#[test]
+fn custom_columns_are_as_wide_as_the_widget_says() {
+    let mut tree = Tree::default();
+    let children = [tree.leaf(10, 20), tree.leaf(70, 5)];
+    let widget = Fixed {
+        columns: vec![40, 30],
+        ..Default::default()
+    };
+    let mut node = Node::new(Style::default(), Some(widget));
+    node.style.layout = Layout::Grid(Columns::Custom);
+    let grid = tree.nodes.insert(node);
+    tree.children.insert(grid, children.to_vec());
+    // A child that is too wide for its column doesn't move what is beside it.
+    tree.layout(grid, 100, 50);
+    assert_eq!(tree.rect(children[0]), rect(0, 0, 70, 20));
+    assert_eq!(tree.rect(children[1]), rect(70, 0, 30, 20));
+    assert_eq!(tree.widget(children[1]).available.unwrap().width, Limit::Max(30));
+    // It measures as wide as its columns would best be, not as the space it could fill.
+    assert_eq!(tree.area(grid).measured_size, PhysicalSize::new(70, 20));
+}
+
 // Scrolling
 
 /// A scroll layout around a content node that scrolls along the axes in `overflow` and holds `child`, with a
@@ -808,6 +838,24 @@ fn scroll_shows_a_scrollbar_beside_content_that_overflows() {
     tree.layout(root, 100, 50);
     assert_eq!(tree.widget(child).measures, 1);
     assert_eq!(tree.rect(content), rect(0, 0, 90, 50));
+}
+
+#[test]
+fn a_scroll_header_stays_above_the_content() {
+    let mut tree = Tree::default();
+    let child = tree.leaf(80, 45);
+    let (root, content, vertical, _) = scroll(&mut tree, BoolVector2D { x: false, y: true }, child);
+    let header = tree.leaf(60, 8);
+    tree.children[root].insert(0, header);
+    // The content would fit without the header, so it scrolls in the height the header leaves, and the header is as
+    // wide as the content, beside the scrollbar.
+    tree.layout(root, 100, 50);
+    assert_eq!(tree.rect(header), rect(0, 0, 90, 8));
+    assert_eq!(tree.rect(content), rect(0, 8, 90, 42));
+    assert_eq!(tree.rect(vertical.unwrap()), rect(90, 0, 10, 50));
+    tree.layout(root, 100, 60);
+    assert_eq!(tree.rect(header), rect(0, 0, 100, 8));
+    assert_eq!(tree.rect(content), rect(0, 8, 100, 52));
 }
 
 #[test]
