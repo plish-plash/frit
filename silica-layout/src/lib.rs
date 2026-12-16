@@ -1044,8 +1044,9 @@ pub(crate) fn measure_node<Id: Key, Widget: LayoutWidget>(
 ///
 /// Each node's [`Area`] is updated, its children are placed by the measurement for the limit it was offered, and each
 /// visible widget's [`LayoutWidget::layout`] is called with `context`. If the children don't fit,
-/// [`Area::overflowed`] is set, and debug builds log a warning. A node keeps its measurements in a few spaces only; one
-/// whose measurement was forgotten, because it was measured in more spaces in the pass, is measured again with `units`.
+/// [`Area::overflowed`] is set, and debug builds log a warning when that starts. A node keeps its measurements in a few
+/// spaces only; one whose measurement was forgotten, because it was measured in more spaces in the pass, is measured
+/// again with `units`.
 pub fn layout<Id: Key, Widget: LayoutWidget>(
     nodes: &mut SlotMap<Id, Node<Id, Widget>>,
     children: &SecondaryMap<Id, Vec<Id>>,
@@ -1132,9 +1133,10 @@ pub(crate) fn layout_node<Id: Key, Widget: LayoutWidget>(
         }
     }
     let node = &mut nodes[id];
-    node.area.overflowed = overflow.and(node.style.overflow.not()).any();
-    #[cfg(debug_assertions)]
-    if node.area.overflowed {
+    let overflowed = overflow.and(node.style.overflow.not()).any();
+    let was_overflowed = std::mem::replace(&mut node.area.overflowed, overflowed);
+    // Only when it starts, not on every layout of a window that stays too small.
+    if cfg!(debug_assertions) && overflowed && !was_overflowed {
         log::warn!("the children of node {id:?} don't fit in its content box {rect:?}, and are clipped");
     }
 }
