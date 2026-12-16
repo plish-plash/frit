@@ -793,8 +793,7 @@ impl Gui {
                 self.needs_redraw = true;
             }
             // Further out, what matters is where the rectangle is shown in this node, and only the part that is.
-            if let Some(offset) = Self::children_offset(&self.nodes[parent]) {
-                let clip = self.nodes[parent].area.content_rect;
+            if let Some((clip, offset)) = Self::children_clip(&self.nodes[parent]) {
                 rect = rect
                     .translate(offset)
                     .intersection(&clip)
@@ -838,8 +837,8 @@ impl Gui {
         }
         let focusable = node.widget.as_ref().is_some_and(|widget| widget.focusable());
         renderer.add_input_region(region, node.area.border_rect(), focusable, first_quad);
-        if let Some(offset) = Self::children_offset(node) {
-            renderer.push_scroll_area(node.area.content_rect, offset);
+        if let Some((clip, offset)) = Self::children_clip(node) {
+            renderer.push_scroll_area(clip, offset);
         }
         if let Some(node_children) = children.get(id) {
             for child in node_children.iter() {
@@ -1004,16 +1003,21 @@ impl Gui {
         }
     }
 
-    /// If the children of `node` are clipped to its content box, the offset they are moved by: the scroll offset of a
-    /// widget that scrolls them, or zero for children that [overflowed](Area::overflowed).
-    fn children_offset(node: &Node) -> Option<PhysicalVector> {
+    /// If the children of `node` are clipped, what to, and the offset they are moved by. A widget that scrolls them
+    /// clips them to its content box. Children that [overflowed](Area::overflowed) are clipped to the padding box, not
+    /// the content box, since regions and lines extend over the padding to merge with the border (`framing.rs`).
+    fn children_clip(node: &Node) -> Option<(PhysicalRect, PhysicalVector)> {
         let scroll_offset = node.widget.as_ref().and_then(|widget| widget.scroll_offset(&node.area));
-        scroll_offset.or(node.area.overflowed.then(PhysicalVector::zero))
+        match scroll_offset {
+            Some(offset) => Some((node.area.content_rect, offset)),
+            None if node.area.overflowed => Some((node.area.background_rect, PhysicalVector::zero())),
+            None => None,
+        }
     }
     /// The region the children of `node` are seen through.
     fn child_region(node: &Node, region: ScrollRegion) -> ScrollRegion {
-        match Self::children_offset(node) {
-            Some(offset) => region.enter(node.area.content_rect, offset),
+        match Self::children_clip(node) {
+            Some((clip, offset)) => region.enter(clip, offset),
             None => region,
         }
     }

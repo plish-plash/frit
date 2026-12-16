@@ -225,3 +225,25 @@ fn a_root_with_an_apps_surface_is_padded_by_its_metric() {
     let button = gui.get_area(button).unwrap().border_rect();
     assert_eq!(button.origin, PhysicalPoint::new(padding, padding));
 }
+
+#[test]
+fn a_region_over_the_padding_is_not_clipped_when_something_overflows() {
+    let mut gui = padded_gui();
+    let list = ListView::builder("Items", |gui: &mut Gui, name: &String| {
+        Label::builder(name).build(gui).into()
+    })
+    .items(vec!["A".to_string()])
+    .build(&mut gui, |_, _| {});
+    // Wider than the window, so the root's children don't fit.
+    let wide = Button::builder("Wide").min_width(900).build(&mut gui, |_| {});
+    let root = Gui::column().children([wide.into(), list.into()]).build(&mut gui);
+    gui.set_root(root);
+    gui.layout();
+    assert!(gui.get_area(root).unwrap().overflowed);
+    // The list merges with the window's edge, and can be clicked right up to it.
+    let row = gui.get_widget(list).unwrap().row(0);
+    let y = gui.get_area(row).unwrap().border_rect().center().y;
+    send(&mut gui, motion(1, y));
+    send(&mut gui, press());
+    assert_eq!(list.selected_index(&gui), Some(0));
+}

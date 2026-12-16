@@ -37,7 +37,7 @@
 //! - A child is never given less than its measured size, and never more than its [`Style::max_size`]. A child that is
 //!   held back by its maximum size is placed in the space it was given by its parent's alignment.
 //! - Content that doesn't fit overflows its parent's content box. The parent's [`Area::overflowed`] is set, so the
-//!   renderer can clip the children to the content box, and debug builds log a warning naming the parent. Axes with
+//!   renderer can clip the children to the padding box, and debug builds log a warning naming the parent. Axes with
 //!   [`Style::overflow`] (scroll areas) are exempt.
 //!
 //! There is no absolute positioning: a node's position always comes from its parent's layout.
@@ -774,7 +774,9 @@ pub struct Area {
     /// still its size from before it was dropped.
     pub dropped: bool,
     /// Whether the children don't fit in the content box, on an axis without [`Style::overflow`]. The parts of the
-    /// children outside the content box should be clipped; `silica-gui` does this when drawing and for pointer input.
+    /// children outside the padding box ([`background_rect`](Self::background_rect)) should be clipped; `silica-gui`
+    /// does this when drawing and for pointer input. Children may extend over the padding on purpose, with a negative
+    /// margin.
     pub overflowed: bool,
     /// The content box: where the widget draws and where children are placed.
     pub content_rect: PhysicalRect,

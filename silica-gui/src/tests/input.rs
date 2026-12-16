@@ -601,7 +601,7 @@ fn overflowing_children_are_clipped() {
         .build(&mut gui);
     column_gui(&mut gui, &[parent]);
     assert!(gui.get_area(parent).unwrap().overflowed);
-    // Inside the probe, but outside its parent's content box.
+    // Inside the probe, but outside its parent.
     let (_, unhandled) = send(&mut gui, motion(15, 15));
     assert!(log.borrow().last().unwrap().blocked);
     assert!(unhandled.is_some());
