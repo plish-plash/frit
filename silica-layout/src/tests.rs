@@ -1162,6 +1162,34 @@ fn fill_grid_fits_as_many_equal_columns_as_the_width_allows() {
 }
 
 #[test]
+fn equal_grid_shares_the_width() {
+    let mut tree = Tree::default();
+    let sizes = [(10, 10), (30, 20), (20, 15), (5, 10)];
+    let children: Vec<_> = sizes.iter().map(|(w, h)| tree.leaf(*w, *h)).collect();
+    let grid = |children: &[Id], tree: &mut Tree| {
+        tree.container(
+            style(|s| {
+                s.layout = Layout::Grid(Columns::Equal(3));
+                s.gap = 2;
+            }),
+            children,
+        )
+    };
+    let root = grid(&children[..], &mut tree);
+    // 100 pixels less two gaps make columns of 32, whatever is in them, and each row is as tall as its tallest child.
+    tree.layout(root, 100, 50);
+    assert_eq!(tree.rect(children[0]), rect(0, 0, 32, 20));
+    assert_eq!(tree.rect(children[1]), rect(34, 0, 32, 20));
+    assert_eq!(tree.rect(children[2]), rect(68, 0, 32, 20));
+    assert_eq!(tree.rect(children[3]), rect(0, 22, 32, 10));
+    // Fewer children than columns leave columns empty.
+    let alone = tree.leaf(10, 10);
+    let root = grid(&[alone], &mut tree);
+    tree.layout(root, 100, 50);
+    assert_eq!(tree.rect(alone), rect(0, 0, 32, 10));
+}
+
+#[test]
 fn fill_grid_has_at_least_one_column() {
     let mut tree = Tree::default();
     let a = tree.leaf(30, 10);

@@ -1,0 +1,655 @@
+//! Which rows of a long list are built, shared by the widgets that show one: rows for the items in view and some
+//! around them, with spacers standing for the others (ARCHITECTURE.md, Long lists).
+//!
+//! It knows items by their index only. The widget gives it a function that builds the row of an item, and tells it
+//! when items are inserted, removed or replaced. Rows are arranged in lines: one to a line, or as many cells as fit in
+//! a grid.
+
+use std::{cell::Cell, collections::BTreeMap, ops::Range, rc::Rc};
+
+use crate::*;
+
+/// Builds the row of the item at an index, whose number it keeps in the `Rc`, which changes when the items before it
+/// do.
+pub(super) type BuildRowAt<'a> = &'a dyn Fn(&mut Gui, usize, Rc<Cell<usize>>) -> NodeId;
+
+/// The fewest items whose rows are built, where there are as many, so that a short list has all of its rows.
+const MIN_BUILT: usize = 64;
+
+/// What stays where it is in the view while the content around it changes, or heights that were estimated get known.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Anchor {
+    /// The start of the content, where the list was scrolled to.
+    Start,
+    /// The end of the content, where the list was scrolled to.
+    End,
+    /// The line of the item at this index, its top this far above the view's.
+    Item(usize, i32),
+}
+
+/// A built row, and the index of its item, shared with the row's widget.
+struct BuiltRow {
+    node: NodeId,
+    index: Rc<Cell<usize>>,
+}
+
+/// The rows of a list: which are built, how tall each line is, and where the list is scrolled to.
+pub(super) struct Rows {
+    len: usize,
+    /// The least width of a grid's cells in grid units, or `None` for one item to a line as wide as the list.
+    cell_width: Option<i32>,
+    /// How many items are in a line.
+    columns: usize,
+    /// The height of each line that has been laid out, in physical pixels. It may be from before the list's width
+    /// changed, when it is an estimate too.
+    heights: Vec<Option<i32>>,
+    /// The height of the lines that haven't been laid out: the mean of those that have.
+    estimate: i32,
+    /// The gap between lines and the padding above the first, in physical pixels.
+    gap: i32,
+    padding: i32,
+    scale: Option<ScaleFactor>,
+    /// The items whose rows are built, apart from pinned ones.
+    window: Range<usize>,
+    /// How many items the window had when it was last chosen.
+    window_len: usize,
+    rows: BTreeMap<usize, BuiltRow>,
+    /// The node of each built line: the row itself, or the container of a grid's cells.
+    lines: BTreeMap<usize, NodeId>,
+    /// How many columns the lines' containers have.
+    line_columns: usize,
+    /// The spacers among the lines, in order.
+    spacers: Vec<WidgetId<Spacer>>,
+    /// The item whose row is always built, since the keyboard is at it.
+    current: Option<usize>,
+    /// What to keep in place in the next [`update`], where the content changed before it could be laid out.
+    anchor: Option<Anchor>,
+    /// What was kept in place last, which is kept again until the list is scrolled, so that resizing it back and forth
+    /// ends where it began.
+    kept: Option<Anchor>,
+    /// The item to scroll to in the next [`update`].
+    reveal: Option<usize>,
+    /// How far the content scrolled, and the scroll position, when [`update`] last had nothing left to do.
+    range: i32,
+    settled_at: f64,
+    /// Whether the rows have been laid out or changed since then.
+    changed: bool,
+}
+
+impl Rows {
+    /// No rows, in lines of one, or of cells at least `cell_width` grid units wide.
+    pub fn new(cell_width: Option<i32>) -> Self {
+        Rows {
+            len: 0,
+            cell_width,
+            columns: 1,
+            heights: Vec::new(),
+            estimate: 0,
+            gap: 0,
+            padding: 0,
+            scale: None,
+            window: 0..0,
+            window_len: MIN_BUILT,
+            rows: BTreeMap::new(),
+            lines: BTreeMap::new(),
+            line_columns: 1,
+            spacers: Vec::new(),
+            current: None,
+            anchor: None,
+            kept: None,
+            reveal: None,
+            range: 0,
+            settled_at: 0.0,
+            changed: true,
+        }
+    }
+    /// The row of the item at `index`, if it is built.
+    pub fn row(&self, index: usize) -> Option<NodeId> {
+        self.rows.get(&index).map(|row| row.node)
+    }
+    /// How many items are in a line.
+    pub fn columns(&self) -> usize {
+        self.columns
+    }
+    /// The width of a grid's cells at least, in physical pixels.
+    pub fn cell_width(&self, scale: ScaleFactor, theme: &Theme) -> Option<i32> {
+        self.cell_width.map(|width| (width * theme.grid()).to_physical(scale))
+    }
+    /// Notes that the rows were laid out.
+    pub fn laid_out(&mut self) {
+        self.changed = true;
+    }
+    /// Sets the item the keyboard is at, whose row the next [`update`] builds if it isn't.
+    pub fn set_current(&mut self, current: Option<usize>) {
+        self.changed |= current != self.current;
+        self.current = current;
+    }
+    /// Scrolls to the item at `index` in the next [`update`].
+    pub fn reveal(&mut self, index: usize) {
+        self.reveal = Some(index);
+    }
+    /// Where the line of the item at `index` is, as its top and bottom below the top of the first line, known or
+    /// estimated.
+    pub fn extent(&self, index: usize) -> (i32, i32) {
+        let line = index / self.columns;
+        let top = self.top(line);
+        (top, top + self.height(line))
+    }
+    /// Where the row of the item at `index` is, known or estimated, in a content box at `content`.
+    pub fn rect(&self, index: usize, content: PhysicalRect) -> PhysicalRect {
+        let (top, bottom) = self.extent(index);
+        let columns = self.columns as i32;
+        let left = |column: i32| column * (content.width() + self.gap) / columns;
+        let column = (index % self.columns) as i32;
+        PhysicalRect::new(
+            content.origin + PhysicalVector::new(left(column), top),
+            PhysicalSize::new(left(column + 1) - self.gap - left(column), bottom - top),
+        )
+    }
+    /// The item `page` pixels below the one at `from` (above it if negative), or the next line's if that is nearer.
+    pub fn page_from(&self, from: usize, page: i32) -> usize {
+        let (line, last) = (from / self.columns, self.line_count().saturating_sub(1));
+        let target = self.line_at(self.top(line) + page);
+        let target = if page < 0 {
+            // The first line no further than a page up.
+            let target = if self.top(target) < self.top(line) + page {
+                target + 1
+            } else {
+                target
+            };
+            target.min(line.saturating_sub(1))
+        } else {
+            target.max(line + 1).min(last)
+        };
+        (target * self.columns + from % self.columns).min(self.len.saturating_sub(1))
+    }
+
+    fn line_count(&self) -> usize {
+        self.len.div_ceil(self.columns)
+    }
+    fn height(&self, line: usize) -> i32 {
+        self.heights.get(line).copied().flatten().unwrap_or(self.estimate)
+    }
+    /// The height of `lines` with the gaps between them.
+    fn height_of(&self, lines: Range<usize>) -> i32 {
+        let gaps = self.gap * lines.len().saturating_sub(1) as i32;
+        self.heights[lines]
+            .iter()
+            .map(|height| height.unwrap_or(self.estimate))
+            .sum::<i32>()
+            + gaps
+    }
+    /// The top of `line`, below the top of the first line.
+    fn top(&self, line: usize) -> i32 {
+        self.height_of(0..line) + if line > 0 { self.gap } else { 0 }
+    }
+    /// The line at `y` below the top of the first line: the last one whose top isn't below it.
+    fn line_at(&self, y: i32) -> usize {
+        let mut top = 0;
+        for line in 0..self.line_count() {
+            top += self.height(line) + self.gap;
+            if top > y {
+                return line;
+            }
+        }
+        self.line_count().saturating_sub(1)
+    }
+    /// The height of everything, with the padding above and below.
+    fn content_height(&self) -> i32 {
+        self.height_of(0..self.line_count()) + 2 * self.padding
+    }
+    /// Notes what is at the top of the view of `scroll`, before the content changes. In a grid,
+    /// whose items change places when the number of columns does, that is the item the keyboard is at, if it is in
+    /// view.
+    fn keep_place(&mut self, scroll: &ScrollState) {
+        let (position, view) = (scroll.position().y, scroll.view.get().height);
+        if self.anchor.is_some() {
+            return;
+        }
+        self.anchor = Some(if self.len == 0 || self.range <= 0 || position <= 0.0 {
+            Anchor::Start
+        } else if position >= 1.0 {
+            Anchor::End
+        } else if let Some(kept) = self.kept.filter(|_| position == self.settled_at) {
+            kept
+        } else {
+            let y = (position * self.range as f64).round() as i32 - self.padding;
+            let current = self.current.filter(|current| {
+                let (top, bottom) = self.extent(*current);
+                self.cell_width.is_some() && top >= y && bottom <= y + view
+            });
+            let item = current.unwrap_or_else(|| self.line_at(y) * self.columns);
+            Anchor::Item(item, y - self.extent(item).0)
+        });
+    }
+    /// How far the content is scrolled in a view `view` pixels tall so that `anchor` is in place, or the item to reveal
+    /// in view.
+    fn offset(&self, anchor: Anchor, view: i32) -> i32 {
+        let content = self.content_height();
+        let range = (content - view).max(0);
+        let offset = match anchor {
+            Anchor::Start => 0,
+            Anchor::End => range,
+            Anchor::Item(index, below) => self.padding + self.extent(index).0 + below,
+        }
+        .clamp(0, range);
+        let Some(reveal) = self.reveal else {
+            return offset;
+        };
+        let (top, bottom) = self.extent(reveal);
+        let (top, bottom) = (top + self.padding, bottom + self.padding);
+        // The first and last lines are shown with the padding beside them.
+        let line = reveal / self.columns;
+        let top = if line == 0 { 0 } else { top };
+        let bottom = if line + 1 == self.line_count() { content } else { bottom };
+        let offset = if top < offset || bottom - top > view {
+            top
+        } else if bottom > offset + view {
+            bottom - view
+        } else {
+            offset
+        };
+        offset.clamp(0, range)
+    }
+    /// The window of items to build for the lines in view, scrolled to `offset`: those built now if they cover the view
+    /// with something to spare, or a view's height on either side of it.
+    fn window_at(&self, offset: i32, view: i32) -> Range<usize> {
+        let top = offset - self.padding;
+        let items = |above: i32, below: i32| {
+            let first = self.line_at(top - above);
+            let last = self.line_at(top + view + below);
+            first * self.columns..((last + 1) * self.columns).min(self.len)
+        };
+        let needed = items(view / 4, view / 4);
+        if self.window.start <= needed.start && needed.end <= self.window.end {
+            return self.window.clone();
+        }
+        self.at_least_min(items(view, view))
+    }
+    /// `window` made at least [`MIN_BUILT`] items long, if there are as many.
+    fn at_least_min(&self, window: Range<usize>) -> Range<usize> {
+        let end = window.end.max(window.start + MIN_BUILT).min(self.len);
+        let start = window.start.min(end.saturating_sub(MIN_BUILT));
+        start..end
+    }
+    /// The lines to build: those of the window and of `pinned` items.
+    fn wanted_lines(&self, pinned: &[usize]) -> Vec<usize> {
+        let window = self.window.start / self.columns..self.window.end.div_ceil(self.columns);
+        let pinned = pinned.iter().filter(|index| **index < self.len);
+        let mut lines: Vec<usize> = window.chain(pinned.map(|index| index / self.columns)).collect();
+        lines.sort_unstable();
+        lines.dedup();
+        lines
+    }
+    /// Forgets the heights of the lines from the one the item at `index` is in, for `len` items. One to a line, the
+    /// others keep theirs.
+    fn forget_lines_from(&mut self, index: usize) {
+        self.heights.truncate(index / self.columns);
+        self.heights.resize(self.line_count(), None);
+    }
+    /// Renumbers the built rows with `renumber`, which leaves out those that return `None`.
+    fn renumber(&mut self, renumber: impl Fn(usize) -> Option<usize>) {
+        self.rows = std::mem::take(&mut self.rows)
+            .into_iter()
+            .filter_map(|(index, row)| {
+                let index = renumber(index)?;
+                row.index.set(index);
+                Some((index, row))
+            })
+            .collect();
+        if self.cell_width.is_none() {
+            self.lines = self.rows.iter().map(|(index, row)| (*index, row.node)).collect();
+        }
+    }
+    /// Notes that an item was inserted at `index`, in a list scrolled as in `scroll`.
+    pub fn inserted(&mut self, index: usize, scroll: &ScrollState) {
+        self.keep_place(scroll);
+        let was_at_end = index == self.len && index == self.window.end;
+        self.len += 1;
+        if self.columns == 1 {
+            self.heights.insert(index, None);
+        } else {
+            self.forget_lines_from(index);
+        }
+        let shift = |other: usize| if other >= index { other + 1 } else { other };
+        self.renumber(|other| Some(shift(other)));
+        if let Some(Anchor::Item(item, _)) = &mut self.anchor {
+            *item = shift(*item);
+        }
+        self.reveal = self.reveal.map(shift);
+        self.current = self.current.map(shift);
+        if index < self.window.start {
+            self.window = self.window.start + 1..self.window.end + 1;
+        } else if index < self.window.end || was_at_end {
+            self.window.end += 1;
+            // Inserting many items before the next layout builds no more rows than scrolling does.
+            if self.window.len() > self.window_len.max(MIN_BUILT) {
+                self.window.end -= 1;
+            }
+        }
+        self.changed = true;
+    }
+    /// Notes that the item at `index` was removed, from a list scrolled as in `scroll`, and returns its row to delete,
+    /// if it was built.
+    pub fn removed(&mut self, index: usize, scroll: &ScrollState) -> Option<NodeId> {
+        self.keep_place(scroll);
+        self.len -= 1;
+        if self.columns == 1 {
+            self.heights.remove(index);
+        } else {
+            self.forget_lines_from(index);
+        }
+        let row = self.row(index);
+        self.renumber(|other| match other.cmp(&index) {
+            std::cmp::Ordering::Less => Some(other),
+            std::cmp::Ordering::Equal => None,
+            std::cmp::Ordering::Greater => Some(other - 1),
+        });
+        let shift = |other: usize| if other > index { other - 1 } else { other };
+        if let Some(Anchor::Item(item, _)) = &mut self.anchor {
+            *item = shift(*item).min(self.len.saturating_sub(1));
+        }
+        self.reveal = self.reveal.filter(|reveal| *reveal != index).map(shift);
+        self.current = self.current.filter(|current| *current != index).map(shift);
+        let before = usize::from(index < self.window.start);
+        let within = usize::from(self.window.contains(&index));
+        self.window = self.window.start - before..self.window.end - before - within;
+        self.window = self.at_least_min(self.window.clone());
+        self.changed = true;
+        row
+    }
+    /// Notes that every item was replaced, with `len` others, in a list scrolled as in `scroll`. The list stays
+    /// scrolled to about the same index.
+    pub fn replaced(&mut self, len: usize, scroll: &ScrollState) {
+        self.keep_place(scroll);
+        self.len = len;
+        self.forget_lines_from(0);
+        if let Some(Anchor::Item(item, _)) = &mut self.anchor {
+            *item = (*item).min(len.saturating_sub(1));
+        }
+        (self.reveal, self.current) = (None, None);
+        let start = match self.anchor {
+            Some(Anchor::Item(item, _)) => item,
+            Some(Anchor::End) => len,
+            Some(Anchor::Start) | None => 0,
+        };
+        self.window = self.at_least_min(start..start);
+        self.changed = true;
+    }
+    /// Arranges the items in lines of cells at least `cell_width` grid units wide, or one to a line for `None`, in a
+    /// list scrolled as in `scroll`.
+    pub fn set_cell_width(&mut self, cell_width: Option<i32>, scroll: &ScrollState) {
+        self.keep_place(scroll);
+        self.cell_width = cell_width;
+        if cell_width.is_none() {
+            self.set_columns(1);
+        }
+        self.changed = true;
+    }
+    fn set_columns(&mut self, columns: usize) {
+        if columns != self.columns {
+            self.columns = columns;
+            self.forget_lines_from(0);
+        }
+    }
+}
+
+/// The rows, shared by the widget that has them and its content.
+pub(super) type SharedRows = Rc<std::cell::RefCell<Rows>>;
+
+/// Deletes the built rows, for a change to what they are built from. The next [`arrange`] builds them again.
+pub(super) fn clear(gui: &mut Gui, rows: &SharedRows, content: NodeId) {
+    {
+        let mut rows = rows.borrow_mut();
+        rows.rows.clear();
+        rows.lines.clear();
+        rows.spacers.clear();
+    }
+    gui.delete_children(content);
+}
+
+/// Builds the rows that should be built and aren't, deletes the others, and puts what is left, with spacers for the
+/// rest, in `content`. Returns whether anything changed.
+pub(super) fn arrange(gui: &mut Gui, rows: &SharedRows, content: NodeId, build: BuildRowAt) -> bool {
+    let pinned = pinned(gui, &rows.borrow(), content);
+    let (lines, columns, len) = {
+        let rows = rows.borrow();
+        (rows.wanted_lines(&pinned), rows.columns, rows.len)
+    };
+    let items = |line: usize| line * columns..((line + 1) * columns).min(len);
+    let mut changed = false;
+
+    // Nothing is borrowed while the GUI is changed, which can call the widgets that share the rows.
+    let deleted: Vec<NodeId> = {
+        let mut rows = rows.borrow_mut();
+        let (kept, deleted) = std::mem::take(&mut rows.rows)
+            .into_iter()
+            .partition(|(index, _)| lines.binary_search(&(index / columns)).is_ok());
+        rows.rows = kept;
+        let deleted: BTreeMap<usize, BuiltRow> = deleted;
+        deleted.into_values().map(|row| row.node).collect()
+    };
+    for row in deleted {
+        gui.delete(row);
+        changed = true;
+    }
+    for index in lines.iter().copied().flat_map(items) {
+        if !rows.borrow().rows.contains_key(&index) {
+            let shared = Rc::new(Cell::new(index));
+            let node = build(gui, index, shared.clone());
+            rows.borrow_mut().rows.insert(index, BuiltRow { node, index: shared });
+            changed = true;
+        }
+    }
+
+    // A grid's cells are in a container for each line. Cells move between them when the number of columns changes, or
+    // an item before them comes or goes.
+    let is_grid = rows.borrow().cell_width.is_some();
+    let mut old_lines = std::mem::take(&mut rows.borrow_mut().lines);
+    let mut new_lines = BTreeMap::new();
+    let same_columns = rows.borrow().line_columns == columns;
+    for line in lines {
+        let cells: Vec<NodeId> = {
+            let rows = rows.borrow();
+            items(line).map(|index| rows.rows[&index].node).collect()
+        };
+        let node = if is_grid {
+            let container = same_columns
+                .then(|| old_lines.remove(&line))
+                .flatten()
+                .unwrap_or_else(|| {
+                    NodeBuilder::new()
+                        .modify_style(|style| style.layout = Layout::Grid(Columns::Equal(columns)))
+                        .metric_style(MetricStyle::new().gap(MetricRole::GRID))
+                        .build(gui)
+                });
+            for (position, cell) in cells.iter().enumerate() {
+                if gui.children(container).get(position) != Some(cell) {
+                    gui.insert_child(container, position, *cell);
+                    changed = true;
+                }
+            }
+            container
+        } else {
+            cells[0]
+        };
+        new_lines.insert(line, node);
+    }
+
+    // What is in the content, in order: the lines, and a spacer, as tall as they would be, for each run of lines that
+    // aren't built.
+    let mut sequence: Vec<(Option<NodeId>, i32)> = Vec::new();
+    {
+        let rows = rows.borrow();
+        let mut next = 0;
+        for (line, node) in &new_lines {
+            if *line > next {
+                sequence.push((None, rows.height_of(next..*line)));
+            }
+            sequence.push((Some(*node), 0));
+            next = line + 1;
+        }
+        if next < rows.line_count() {
+            sequence.push((None, rows.height_of(next..rows.line_count())));
+        }
+    }
+    let mut spacers = std::mem::take(&mut rows.borrow_mut().spacers);
+    let same = gui.children(content).len() == sequence.len()
+        && (gui.children(content).iter().zip(&sequence)).all(|(child, (node, _))| match node {
+            Some(node) => child == node,
+            None => spacers.iter().any(|spacer| NodeId::from(*spacer) == *child),
+        });
+    if !same {
+        changed = true;
+        for spacer in spacers.drain(..) {
+            gui.delete(spacer);
+        }
+        for (position, (node, height)) in sequence.iter().enumerate() {
+            let node = node.unwrap_or_else(|| {
+                let spacer = NodeBuilder::new().build_widget(gui, Spacer { height: *height });
+                spacers.push(spacer);
+                spacer.into()
+            });
+            if gui.children(content).get(position) != Some(&node) {
+                gui.insert_child(content, position, node);
+            }
+        }
+    } else {
+        let heights = sequence.iter().filter(|(node, _)| node.is_none());
+        for (spacer, (_, height)) in spacers.iter().zip(heights) {
+            if gui.get_widget(*spacer).is_some_and(|spacer| spacer.height != *height) {
+                if let Some(spacer) = gui.get_widget_mut(*spacer) {
+                    spacer.height = *height;
+                }
+                gui.request_layout(*spacer);
+                changed = true;
+            }
+        }
+    }
+    // The containers left over are empty: their cells moved or were deleted. Rows that are lines themselves were
+    // deleted above.
+    if is_grid {
+        for container in old_lines.into_values() {
+            gui.delete(container);
+        }
+    }
+    let mut rows = rows.borrow_mut();
+    (rows.lines, rows.line_columns, rows.spacers) = (new_lines, columns, spacers);
+    changed
+}
+
+/// The items whose rows stay built out of view: the one the keyboard is at, which assistive technology has to find, and
+/// those with the focus or the pointer's capture in them, which deleting them would end.
+fn pinned(gui: &Gui, rows: &Rows, content: NodeId) -> Vec<usize> {
+    let mut pinned: Vec<usize> = rows.current.into_iter().collect();
+    for node in [gui.focused(), gui.pointer_capture()].into_iter().flatten() {
+        let around: Vec<NodeId> = std::iter::successors(Some(node), |node| gui.get_parent(*node))
+            .take_while(|node| *node != content)
+            .collect();
+        // The rows are only looked through for a node that is in the content.
+        if around.last().and_then(|top| gui.get_parent(*top)) == Some(content) {
+            let row = rows.rows.iter().find(|(_, row)| around.contains(&row.node));
+            pinned.extend(row.map(|(index, _)| *index));
+        }
+    }
+    pinned
+}
+
+/// After a layout of `content`, which is in the scroll area that shares `scroll`: learns the heights of the rows laid
+/// out, keeps what is in view in its place or scrolls to what is to be revealed, and builds the rows that came into
+/// view. It is called again after the layout it causes, until nothing changes.
+pub(super) fn update(gui: &mut Gui, rows: &SharedRows, scroll: &ScrollState, content: NodeId, build: BuildRowAt) {
+    let position = scroll.position().y;
+    {
+        let rows = rows.borrow();
+        if !rows.changed && rows.anchor.is_none() && rows.reveal.is_none() && position == rows.settled_at {
+            return;
+        }
+    }
+    let Some(area) = gui.get_area(content).cloned() else {
+        return;
+    };
+    let view = scroll.view.get().height;
+    let theme = gui.theme().clone();
+    let (anchor, offset, range) = {
+        let mut rows = rows.borrow_mut();
+        rows.keep_place(scroll);
+        let metric = |role| (theme.metric(role).unwrap_or(0.0).round() as i32).to_physical(area.scale);
+        rows.padding = area.content_rect.min_y() - area.border_rect().min_y();
+        rows.gap = if rows.cell_width.is_some() {
+            metric(MetricRole::GRID)
+        } else {
+            0
+        };
+        if rows.scale != Some(area.scale) {
+            rows.scale = Some(area.scale);
+            rows.estimate = metric(MetricRole::CONTROL_HEIGHT);
+            rows.heights.fill(None);
+        }
+        let heights: Vec<(usize, i32)> = (rows.lines.iter())
+            .filter_map(|(line, node)| Some((*line, gui.get_area(*node)?.measured_size.height)))
+            .collect();
+        for (line, height) in heights {
+            rows.heights[line] = Some(height);
+        }
+        let known = rows.heights.iter().flatten();
+        let (sum, count) = known.fold((0, 0), |(sum, count), height| (sum + *height as i64, count + 1));
+        if count > 0 {
+            rows.estimate = ((sum + count / 2) / count) as i32;
+        }
+        if let Some(cell) = rows.cell_width(area.scale, &theme) {
+            let (width, gap) = (area.content_rect.width(), rows.gap);
+            let columns = ((width + gap) / (cell + gap).max(1)).max(1) as usize;
+            rows.set_columns(columns);
+        }
+        let anchor = rows.anchor.unwrap_or(Anchor::Start);
+        let offset = rows.offset(anchor, view);
+        rows.window = rows.window_at(offset, view);
+        rows.window_len = rows.window.len();
+        (anchor, offset, (rows.content_height() - view).max(0))
+    };
+    let changed = arrange(gui, rows, content, build);
+    let position = if range > 0 { offset as f64 / range as f64 } else { 0.0 };
+    if scroll.position().y != position {
+        scroll.set_position(position, true);
+        gui.request_redraw();
+    }
+    let mut rows = rows.borrow_mut();
+    if changed {
+        // The rows just built are laid out next, and may be taller or shorter than they were taken to be.
+        rows.anchor = Some(anchor);
+        return;
+    }
+    // It isn't in place where the content ends, or if the list scrolled to an item.
+    let in_place = match anchor {
+        Anchor::Item(index, below) => rows.padding + rows.extent(index).0 + below == offset,
+        Anchor::Start | Anchor::End => false,
+    };
+    rows.kept = in_place.then_some(anchor);
+    (rows.anchor, rows.changed) = (None, false);
+    (rows.range, rows.settled_at) = (range, scroll.position().y);
+    // The scroll areas around the list show the row too.
+    if let Some(row) = rows.reveal.take().and_then(|index| rows.row(index)) {
+        gui.reveal(row);
+    }
+}
+
+/// Stands for rows that aren't built: as tall as they would be.
+pub(super) struct Spacer {
+    /// In physical pixels.
+    height: i32,
+}
+
+impl Widget for Spacer {
+    fn measure(&mut self, _available_space: PhysicalSizeLimit, _context: &mut LayoutContext) -> PhysicalSize {
+        PhysicalSize::new(0, self.height)
+    }
+    fn draw(&mut self, _context: &mut DrawContext) {}
+    fn accessibility(
+        &self,
+        node: &mut accessibility::accesskit::Node,
+        _context: &mut accessibility::AccessibilityContext,
+    ) {
+        node.set_hidden();
+    }
+}

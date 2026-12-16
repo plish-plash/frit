@@ -453,11 +453,12 @@ pub enum Layout {
     /// Children fill a grid in order, row by row, with the [`Columns`] given (or column by column, if
     /// [`Style::direction`] is a column direction, in which case the "columns" run down the page).
     ///
-    /// With [`Columns::Fixed`], each row is as tall as its tallest child, as in a table or a form; with
-    /// [`Columns::Fill`], every row is as tall as the tallest child, as every column is as wide as the widest. Columns are placed like the children of a [`Layout::Box`]: with
-    /// [`Columns::Fixed`], a column grows if its first child has [`Style::grow`] set, and [`Style::main_align`]
-    /// positions the columns if none grows. Rows are packed at the start, and each child is placed within its row by
-    /// the cross alignment. To position the whole grid, align the grid node in its parent.
+    /// With [`Columns::Fixed`] or [`Columns::Equal`], each row is as tall as its tallest child, as in a table or a
+    /// form; with [`Columns::Fill`], every row is as tall as the tallest child, as every column is as wide as the
+    /// widest. Columns are placed like the children of a [`Layout::Box`]: with [`Columns::Fixed`], a column grows if
+    /// its first child has [`Style::grow`] set, and [`Style::main_align`] positions the columns if none grows. Rows are
+    /// packed at the start, and each child is placed within its row by the cross alignment. To position the whole grid,
+    /// align the grid node in its parent.
     Grid(Columns),
     /// Content that scrolls, with its scrollbars: the first child is the content, a node with [`Style::overflow`] on
     /// the axes it scrolls along, and the others are its scrollbars, the vertical one (if it scrolls vertically) and
@@ -480,6 +481,10 @@ pub enum Layout {
 pub enum Columns {
     /// This many columns, each as wide as its widest child. The number must not be zero.
     Fixed(usize),
+    /// This many columns that share the grid's width equally, whatever is in them, even if there are fewer children.
+    /// Each child is measured in its column's width. When the space is unbounded, every column is as wide as the
+    /// widest child. The number must not be zero.
+    Equal(usize),
     /// As many columns as fit, all as wide as the widest child, as in a file manager's icon view: the count is
     /// worked out from the space the grid is given, so it changes when the grid is resized. Always at least one
     /// column; when the space is unbounded, every child is in one row. Columns don't grow; [`Style::main_align`]
@@ -1114,10 +1119,11 @@ pub(crate) fn layout_node<Id: Key, Widget: LayoutWidget>(
     if let Some(widget) = node.widget.as_mut() {
         widget.layout(&node.area, context);
     }
-    // A scroll layout decides which scrollbars to show again, in the size it was given.
+    // A scroll layout decides which scrollbars to show again, in the size it was given, and equal columns share the
+    // width they were given.
     let layout = nodes[id].style.layout;
-    let replanned = (layout == Layout::Scroll)
-        .then(|| ScrollLayout::measure(nodes, children, id, rect.size.into(), units, context).1);
+    let replanned = matches!(layout, Layout::Scroll | Layout::Grid(Columns::Equal(_)))
+        .then(|| layout.measure(nodes, children, id, rect.size.into(), units, context).1);
     let plan = replanned.as_deref().unwrap_or(&measured);
     mark_dropped(nodes, plan);
     let overflow = layout.layout(nodes, children, id, rect, plan, units, context);

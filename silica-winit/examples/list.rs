@@ -58,12 +58,12 @@ fn build_gui(gui: &mut Gui) -> NodeId {
             let text = format!("{} selected.", selected.len());
             status.set_text(context.gui(), &text);
         });
-    // The same items as a grid of equal cells, centered.
+    // The same items as a grid of equal cells, centered, at least 24 grid units wide.
     let grid = ListView::builder("Planet grid", |gui, name: &String| {
         Label::builder(name).align(TextAlign::Center).build(gui).into()
     })
     .items(PLANETS.map(String::from))
-    .layout(ListLayout::Grid)
+    .layout(ListLayout::Grid { cell_width: 24 })
     .grow()
     .build(gui, move |mut context, index| {
         let list = context.widget();

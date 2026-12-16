@@ -200,7 +200,8 @@ impl Widget for Viewport {
     fn scroll_offset(&self, area: &Area) -> Option<PhysicalVector> {
         // How far the content can move: zero on an axis where it fits.
         let range = (area.content_rect.size.to_vector() - area.children_size.to_vector()).min(PhysicalVector::zero());
-        Some(self.scroll.position().component_mul(range.to_f64()).to_i32())
+        // Rounded, so that a position worked out from an offset gives that offset again.
+        Some(self.scroll.position().component_mul(range.to_f64()).round().to_i32())
     }
     fn scroll_to_reveal(&mut self, rect: PhysicalRect, area: &Area) -> bool {
         let view = area.content_rect;

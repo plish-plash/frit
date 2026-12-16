@@ -45,6 +45,61 @@ struct Case {
     measures: Option<(Rc<Cell<usize>>, usize)>,
 }
 
+/// Times a list of 50,000 items, which has rows only for those in view: opening it, replacing its items as another
+/// folder does, and scrolling it by `step` pixels: a little, so that rows are only built now and then, and by far more
+/// than the view, so that all of them are at every step.
+fn long_list(theme: &Rc<Theme>) {
+    const ITEMS: usize = 50_000;
+    let time = |name: &str, times: &mut dyn FnMut(usize) -> Duration| {
+        let times: Vec<Duration> = (0..200).map(times).collect();
+        let mean = times.iter().sum::<Duration>() / times.len() as u32;
+        println!(
+            "{:<58} mean {:>9.1} µs   fastest {:>9.1} µs",
+            format!("list of {ITEMS} items, {name}"),
+            mean.as_secs_f64() * 1e6,
+            times.iter().min().unwrap().as_secs_f64() * 1e6
+        );
+    };
+    let open = || {
+        let mut gui = gui(theme, 800);
+        let list = ListView::builder("Items", |gui, item: &usize| {
+            let name = Label::builder(&format!("Item number {item}.txt"))
+                .grow()
+                .ellipsize()
+                .build(gui);
+            let size = Label::builder("12 kB").build(gui);
+            Gui::row().grow().child(name).child(size).build(gui)
+        })
+        .items(0..ITEMS)
+        .grow()
+        .build(&mut gui, |_, _| {});
+        let root = gui.root();
+        gui.add_child(root, list);
+        gui.layout();
+        (gui, list)
+    };
+    time("opened", &mut |_| {
+        let before = Instant::now();
+        black_box(open());
+        before.elapsed()
+    });
+    let (mut gui, list) = open();
+    time("items replaced", &mut |_| {
+        let before = Instant::now();
+        list.set_items(&mut gui, 0..ITEMS);
+        gui.layout();
+        before.elapsed()
+    });
+    for (name, step) in [("scrolled by a row", 1), ("scrolled by 100 rows", 100)] {
+        time(name, &mut |iteration| {
+            let before = Instant::now();
+            list.reveal_item(&mut gui, 20_000 + iteration * step);
+            gui.layout();
+            before.elapsed()
+        });
+    }
+}
+
 /// A change to time a layout after.
 #[derive(Clone, Copy)]
 enum Change {
@@ -82,28 +137,28 @@ fn gui(theme: &Rc<Theme>, width: i32) -> Gui {
     gui
 }
 
-/// A list of 2000 rows of text in a scroll area: many nodes, each measured once.
-fn list(theme: &Rc<Theme>) -> Case {
+/// 2000 rows of text in a scroll area: many nodes, each measured once.
+fn rows(theme: &Rc<Theme>) -> Case {
     let mut gui = gui(theme, 800);
-    let leaf = Rc::new(Cell::new(None));
-    let middle = leaf.clone();
-    let list = ListView::builder("Items", move |gui, item: &usize| {
-        let label = Label::builder(&format!("Item number {item}, with some text after it")).build(gui);
-        if *item == 1000 {
-            middle.set(Some(label.into()));
-        }
-        label.into()
-    })
-    .items(0..2000)
-    .grow()
-    .build(&mut gui, |_, _| {});
+    let labels: Vec<NodeId> = (0..2000)
+        .map(|item| {
+            let text = format!("Item number {item}, with some text after it");
+            Label::builder(&text).build(&mut gui).into()
+        })
+        .collect();
+    let leaf = labels[1000];
+    let area = ScrollArea::builder()
+        .vertical_scroll()
+        .grow()
+        .children(labels)
+        .build(&mut gui);
     let root = gui.root();
-    gui.add_child(root, list);
+    gui.add_child(root, area);
     Case {
-        name: "list of 2000 rows",
+        name: "2000 rows of text",
         gui,
         width: 800,
-        leaf: leaf.get().unwrap(),
+        leaf,
         measures: None,
     }
 }
@@ -179,7 +234,10 @@ fn nested_rows(theme: &Rc<Theme>, depth: u32, breadth: usize) -> Case {
 fn main() {
     let filter = std::env::args().skip(1).find(|arg| !arg.starts_with('-'));
     let theme = Rc::new(Theme::light());
-    let cases = [list(&theme), window_buttons(&theme), nested_rows(&theme, 3, 4)];
+    let cases = [rows(&theme), window_buttons(&theme), nested_rows(&theme, 3, 4)];
+    if filter.as_ref().is_none_or(|filter| "list".contains(filter.as_str())) {
+        long_list(&theme);
+    }
     for mut case in cases {
         if filter
             .as_ref()

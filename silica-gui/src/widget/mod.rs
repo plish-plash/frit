@@ -13,6 +13,7 @@ mod more;
 mod picture;
 mod popover_button;
 mod progress;
+mod rows;
 mod scroll;
 mod segmented;
 mod slider;

@@ -1,8 +1,11 @@
 //! Building and changing the tree: nodes, widgets, children and styles.
 
-use std::marker::PhantomData;
+use std::{marker::PhantomData, rc::Rc};
 
 use crate::*;
+
+/// What runs after each layout for a node.
+pub(crate) type AfterLayout = Rc<dyn Fn(&mut Gui)>;
 
 /// What `Gui` keeps beside each node, other than its place in the tree: everything a node loses when it is deleted.
 /// Add a map here, rather than to `Gui`, so that deleting a node can't forget it.
@@ -29,6 +32,8 @@ pub(crate) struct NodeTables {
     /// The sides of each node's surface that are left out, where it merges with a border it lies against. Worked out
     /// again before every layout.
     pub(crate) open_sides: SecondaryMap<NodeId, Sides>,
+    /// What runs after each layout for each node that has something to do then.
+    pub(crate) after_layout: SecondaryMap<NodeId, AfterLayout>,
 }
 
 impl NodeTables {
@@ -44,6 +49,7 @@ impl NodeTables {
         self.drop_targets.remove(node);
         self.timers.remove(node);
         self.open_sides.remove(node);
+        self.after_layout.remove(node);
     }
     /// Forgets everything kept for every node.
     pub(crate) fn clear(&mut self) {
@@ -57,6 +63,7 @@ impl NodeTables {
         self.drop_targets.clear();
         self.timers.clear();
         self.open_sides.clear();
+        self.after_layout.clear();
     }
 }
 
@@ -79,6 +86,41 @@ impl Gui {
                 Some(parent) => node = *parent,
                 None => return false,
             }
+        }
+    }
+    /// Whether `id` was shown by the last layout: it and everything around it are in the tree, and none is hidden.
+    fn is_laid_out(&self, id: NodeId) -> bool {
+        let around = std::iter::successors(Some(id), |node| self.parents.get(*node).copied());
+        self.is_shown(id) && around.into_iter().all(|node| !self.nodes[node].area.hidden)
+    }
+    /// Runs the handlers of [`set_after_layout`](Self::set_after_layout) whose nodes are shown.
+    pub(crate) fn run_after_layout(&mut self) {
+        let nodes: Vec<NodeId> = self.tables.after_layout.keys().collect();
+        for node in nodes {
+            // One may have deleted or hidden another's node.
+            if let Some(handler) = self.tables.after_layout.get(node).cloned()
+                && self.is_laid_out(node)
+            {
+                handler(self);
+            }
+        }
+    }
+    /// Runs `handler` at the end of every [`layout`](Self::layout) while `node` is shown, whether or not anything had
+    /// to be laid out, so before every frame: after scrolling too. It replaces the node's handler, if it has one. Does
+    /// nothing if the node has been deleted.
+    ///
+    /// For a widget whose nodes depend on where they are, such as a list that has rows only for the items in view.
+    /// Where the handler changes the tree or scrolls, the tree is laid out again before it is drawn, and the handlers
+    /// run again, up to a limit, so a handler should change nothing once everything is as it should be. It runs often,
+    /// so it should find that out quickly.
+    pub fn set_after_layout<F>(&mut self, node: impl Into<NodeId>, handler: F)
+    where
+        F: Fn(&mut Gui) + 'static,
+    {
+        let node = node.into();
+        if self.nodes.contains_key(node) {
+            self.tables.after_layout.insert(node, Rc::new(handler));
+            self.needs_redraw = true;
         }
     }
     /// Drops the references `Gui` keeps to nodes that were deleted or are no longer shown: popups, the pointer
@@ -161,15 +203,7 @@ impl Gui {
         }
         self.delete_children(node);
         self.nodes.remove(node);
-        self.tables.surfaces.remove(node);
-        self.tables.metric_styles.remove(node);
-        self.tables.names.remove(node);
-        self.tables.timers.remove(node);
-        self.tables.tooltips.remove(node);
-        self.tables.drop_targets.remove(node);
-        self.tables.context_menus.remove(node);
-        self.tables.disabled.remove(node);
-        self.tables.labelled_by.remove(node);
+        self.tables.remove(node);
         self.forget_hidden_nodes();
     }
     /// Destroys every child of `parent`, and their subtrees.

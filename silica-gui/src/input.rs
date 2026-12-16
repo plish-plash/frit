@@ -971,6 +971,11 @@ impl Gui {
     pub fn focused(&self) -> Option<NodeId> {
         self.focused
     }
+    /// The widget that captured the pointer by using a press of the primary button, until the button is released. A
+    /// drag from a widget keeps it until the drag ends. See [`GuiInput::captured`].
+    pub fn pointer_capture(&self) -> Option<NodeId> {
+        self.captured.or(self.drag_source)
+    }
     /// Whether the theme draws the focus indicator around the focused widget. It does after keyboard navigation (Tab,
     /// or keys that move the focus, like the arrow keys in a menu), and stops after a click.
     pub fn focus_visible(&self) -> bool {

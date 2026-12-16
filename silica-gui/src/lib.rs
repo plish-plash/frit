@@ -707,9 +707,26 @@ impl Gui {
     fn units(&self) -> Units {
         Units::new(self.scale, GridScale::new(self.theme.grid()))
     }
-    /// Lays out the tree and the popups if they have changed, in one pass. [`render`](Self::render) calls this, so
-    /// hosts rarely need to.
+    /// Lays out the tree and the popups if they have changed, in one pass, and again if something changed the tree once
+    /// it knew where it is (see [`set_after_layout`](Self::set_after_layout)), such as a list that scrolled to rows
+    /// that aren't built yet. [`prepare`](Self::prepare) calls this, so hosts rarely need to.
     pub fn layout(&mut self) {
+        /// The most passes, so that handlers that never settle can't stop the app.
+        const PASSES: usize = 10;
+        for _ in 0..PASSES {
+            self.layout_once();
+            if self.tables.after_layout.is_empty() {
+                return;
+            }
+            self.run_after_layout();
+            if !self.needs_layout && self.reveal.is_none() {
+                return;
+            }
+        }
+        self.layout_once();
+    }
+    /// Lays out the tree if it has changed, then moves the focus and scrolls to what was to be revealed.
+    fn layout_once(&mut self) {
         if self.needs_layout {
             self.apply_lengths();
             self.measure_and_layout_all();

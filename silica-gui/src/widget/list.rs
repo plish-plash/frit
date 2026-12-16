@@ -1,5 +1,10 @@
-use std::{cell::RefCell, marker::PhantomData, rc::Rc};
+use std::{
+    cell::{Cell, RefCell},
+    marker::PhantomData,
+    rc::Rc,
+};
 
+use super::rows::{self, Rows, SharedRows};
 use crate::*;
 
 /// How a [`ListView`] arranges its items.
@@ -8,9 +13,42 @@ pub enum ListLayout {
     /// One item per row, as wide as the list. Up and Down move between them.
     #[default]
     Rows,
-    /// Equal cells, as many to a row as fit ([`Columns::Fill`]), like a file manager's icon view. Left and Right move
-    /// to the previous and next item, and Up and Down to the nearest one in the row above or below.
-    Grid,
+    /// Equal cells, as many to a line as fit, like a file manager's icon view. Left and Right move to the previous and
+    /// next item, and Up and Down to the one in the line above or below.
+    Grid {
+        /// The least width of a cell in grid units, which should suit the content `build_row` makes. The cells of a
+        /// line share the width left over, and a line is as tall as its tallest cell. Content that can be wider than
+        /// this should wrap or [end in an ellipsis](LabelBuilder::ellipsize).
+        cell_width: i32,
+    },
+}
+
+impl ListLayout {
+    /// The least width of a grid's cells in grid units, or `None` for rows.
+    ///
+    /// # Panics
+    ///
+    /// Panics if it isn't positive.
+    fn cell_width(self) -> Option<i32> {
+        match self {
+            ListLayout::Rows => None,
+            ListLayout::Grid { cell_width } => {
+                assert!(
+                    cell_width > 0,
+                    "a list's cells must be wider than {cell_width} grid units"
+                );
+                Some(cell_width)
+            }
+        }
+    }
+    /// The spacing of the node that holds the rows: a grid's cells are spaced apart, and from the panel's border by the
+    /// same amount.
+    fn metric_style(self) -> MetricStyle {
+        match self {
+            ListLayout::Rows => MetricStyle::new(),
+            ListLayout::Grid { .. } => MetricStyle::new().gap(MetricRole::GRID).padding(MetricRole::GRID),
+        }
+    }
 }
 
 /// The function that builds the content of an item's row.
@@ -49,12 +87,21 @@ type DragItems<T> = (CommandId, Rc<dyn Fn(&[&T]) -> DragData>);
 /// that accepts them. Dropping on a list is up to the app ([`Builder::drop_target`], or
 /// [`set_drop_target`](WidgetId::set_drop_target) on its handle), and the ring goes around the list's frame.
 ///
-/// Every item has a row, however many there are; a list that only builds the rows in view is planned. Create one with
-/// [`ListView::builder`] or [`ListView::multiple_builder`].
+/// **Long lists.** A list has rows only for the items in view and some around them, so it can hold tens of thousands.
+/// Others are built, with the function given to its builder, when they scroll into view, and deleted when they are far
+/// out of it. So a row shows its item and nothing else: the function may be called for an item at any time and any
+/// number of times, and what a control in a row changes goes back into the item ([`set_item`](WidgetId::set_item)),
+/// since the control doesn't last. Rows can differ in height. The heights of rows that were never in view are
+/// estimated, so the scrollbar's handle can move a little as they turn out otherwise.
+///
+/// Create one with [`ListView::builder`] or [`ListView::multiple_builder`].
 pub struct ListView<T, M = SingleSelection> {
-    items: Vec<T>,
+    /// Shared while rows are built from them, which needs the [`Gui`] that has the list.
+    items: Rc<Vec<T>>,
     build_row: BuildRow<T>,
     state: Rc<RefCell<ListState>>,
+    rows: SharedRows,
+    scroll: Rc<ScrollState>,
     /// The node that holds the rows, inside the scroll area.
     content: NodeId,
     notify: EventFn<Notify>,
@@ -69,7 +116,7 @@ pub struct ListView<T, M = SingleSelection> {
     mode: PhantomData<M>,
 }
 
-/// The selection and geometry shared by a list view, its content and its rows.
+/// The selection shared by a list view, its content and its rows.
 struct ListState {
     multiple: bool,
     layout: ListLayout,
@@ -78,9 +125,6 @@ struct ListState {
     current: Option<usize>,
     /// Where a range selected with Shift starts.
     anchor: Option<usize>,
-    /// Each row's padding box at the last layout, in the content's coordinates.
-    rects: Vec<PhysicalRect>,
-    rows: Vec<WidgetId<ListRow>>,
     focused: bool,
     /// Whether the selected items can be dragged out.
     draggable: bool,
@@ -150,51 +194,21 @@ impl ListState {
             self.select_only(index)
         }
     }
-    /// The item `key` moves to from `from`, if any.
-    fn target(&self, from: usize, key: Key, page: i32) -> Option<usize> {
+    /// The item `key` moves to from `from`, if any, in a list arranged as `rows`. `page` is the height of the view.
+    fn target(&self, from: usize, key: Key, page: i32, rows: &Rows) -> Option<usize> {
         let last = self.len().checked_sub(1)?;
-        let rect = *self.rects.get(from)?;
-        let grid = self.layout == ListLayout::Grid;
+        let grid = self.layout != ListLayout::Rows;
+        let columns = rows.columns();
         match key {
             Key::Home => Some(0),
             Key::End => Some(last),
             Key::ArrowLeft if grid => from.checked_sub(1),
             Key::ArrowRight if grid => (from < last).then_some(from + 1),
-            Key::ArrowUp | Key::ArrowDown => {
-                let down = key == Key::ArrowDown;
-                // The nearest item in the next line that way, then the nearest to the same place in it.
-                (0..self.len())
-                    .filter(|index| {
-                        let other = self.rects[*index];
-                        if down {
-                            other.min_y() >= rect.max_y()
-                        } else {
-                            other.max_y() <= rect.min_y()
-                        }
-                    })
-                    .min_by_key(|index| {
-                        let other = self.rects[*index];
-                        let lines = if down {
-                            other.min_y() - rect.max_y()
-                        } else {
-                            rect.min_y() - other.max_y()
-                        };
-                        (lines, (other.center().x - rect.center().x).abs())
-                    })
-            }
-            Key::PageDown => {
-                let limit = rect.min_y() + page;
-                Some(
-                    (from..=last)
-                        .take_while(|index| self.rects[*index].min_y() <= limit)
-                        .last()?
-                        .max(from),
-                )
-            }
-            Key::PageUp => {
-                let limit = rect.min_y() - page;
-                (0..=from).find(|index| self.rects[*index].min_y() >= limit)
-            }
+            Key::ArrowUp => from.checked_sub(columns),
+            // The last line may be shorter.
+            Key::ArrowDown => (from / columns < last / columns).then_some((from + columns).min(last)),
+            Key::PageDown => Some(rows.page_from(from, page)),
+            Key::PageUp => Some(rows.page_from(from, -page)),
             _ => None,
         }
     }
@@ -227,9 +241,13 @@ impl<T: 'static> ListView<T, MultipleSelection> {
 }
 #[cfg(test)]
 impl<T, M> ListView<T, M> {
-    /// The row of the item at `index`.
+    /// The row of the item at `index`, which must be built.
     pub(crate) fn row(&self, index: usize) -> NodeId {
-        self.state.borrow().rows[index].into()
+        self.built_row(index).unwrap()
+    }
+    /// The row of the item at `index`, if it is built.
+    pub(crate) fn built_row(&self, index: usize) -> Option<NodeId> {
+        self.rows.borrow().row(index)
     }
     /// The node that holds the rows, inside the scroll area.
     pub(crate) fn content(&self) -> NodeId {
@@ -249,12 +267,12 @@ fn make_row<T>(
     build_row: &BuildRow<T>,
     state: &Rc<RefCell<ListState>>,
     notify: &EventFn<Notify>,
-    index: usize,
+    index: Rc<Cell<usize>>,
     item: &T,
-) -> WidgetId<ListRow> {
+) -> NodeId {
     let content = build_row(gui, item);
     // A row's content is centered vertically, and a grid cell's in both directions.
-    let grid = state.borrow().layout == ListLayout::Grid;
+    let grid = state.borrow().layout != ListLayout::Rows;
     NodeBuilder::new()
         .modify_style(|style| {
             style.cross_align = Align::Center;
@@ -280,14 +298,38 @@ fn make_row<T>(
                 activate_on_release: false,
             },
         )
+        .into()
 }
 
 /// What a list view's handle methods need from it, cloned so that the [`Gui`] is free to build rows.
 struct ListParts<T> {
+    items: Rc<Vec<T>>,
     build_row: BuildRow<T>,
     state: Rc<RefCell<ListState>>,
+    rows: SharedRows,
+    scroll: Rc<ScrollState>,
     content: NodeId,
     notify: EventFn<Notify>,
+}
+
+impl<T> ListParts<T> {
+    /// Builds the row of the item at `index`.
+    fn build_row(&self, gui: &mut Gui, index: usize, shared: Rc<Cell<usize>>) -> NodeId {
+        make_row(
+            gui,
+            &self.build_row,
+            &self.state,
+            &self.notify,
+            shared,
+            &self.items[index],
+        )
+    }
+    /// Builds the rows that should be built, after a change.
+    fn arrange(&self, gui: &mut Gui) {
+        rows::arrange(gui, &self.rows, self.content, &|gui, index, shared| {
+            self.build_row(gui, index, shared)
+        });
+    }
 }
 
 impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
@@ -312,12 +354,56 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
         let Some(list) = gui.get_widget_mut(*self) else {
             return;
         };
-        list.items = items.into_iter().collect();
-        let old_rows = std::mem::take(&mut list.state.borrow_mut().rows);
-        for row in old_rows {
-            gui.delete(row);
+        list.items = Rc::new(items.into_iter().collect());
+        self.reset_rows(gui);
+    }
+    /// Forgets the selection and builds the rows again, after the items were replaced.
+    fn reset_rows(&self, gui: &mut Gui) {
+        let Some(parts) = self.parts(gui) else {
+            return;
+        };
+        {
+            let mut state = parts.state.borrow_mut();
+            state.selected = vec![false; parts.items.len()];
+            (state.current, state.anchor) = (None, None);
         }
-        self.build_rows(gui);
+        rows::clear(gui, &parts.rows, parts.content);
+        parts.rows.borrow_mut().replaced(parts.items.len(), &parts.scroll);
+        parts.arrange(gui);
+        self.enable_selection_actions(gui);
+    }
+    /// Changes how the items are arranged, such as the width of a grid's cells to zoom. The selection stays, and so
+    /// does about what is in view. Does nothing if the list has been deleted.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a grid's cell width isn't positive.
+    pub fn set_layout(&self, gui: &mut Gui, layout: ListLayout) {
+        let cell_width = layout.cell_width();
+        let Some(parts) = self.parts(gui) else {
+            return;
+        };
+        let old = std::mem::replace(&mut parts.state.borrow_mut().layout, layout);
+        if old == layout {
+            return;
+        }
+        if old == ListLayout::Rows || layout == ListLayout::Rows {
+            // A grid's cells hold their content otherwise than rows do.
+            rows::clear(gui, &parts.rows, parts.content);
+            gui.set_metric_style(parts.content, layout.metric_style());
+        }
+        parts.rows.borrow_mut().set_cell_width(cell_width, &parts.scroll);
+        parts.arrange(gui);
+        gui.request_layout(parts.content);
+    }
+    /// The items, to change. Rows are built from them, and can't be meanwhile.
+    ///
+    /// # Panics
+    ///
+    /// Panics if a row is being built, whose function changes the list.
+    fn items_mut<'a>(&self, gui: &'a mut Gui) -> Option<&'a mut Vec<T>> {
+        let list = gui.get_widget_mut(*self)?;
+        Some(Rc::get_mut(&mut list.items).expect("the function that builds a list's rows can't change its items"))
     }
     /// Inserts `item` at `index`, moving the items after it along, without calling the handler. The selection stays on
     /// the same items. Does nothing if the list has been deleted.
@@ -326,21 +412,18 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
     ///
     /// Panics if `index` is greater than the number of items.
     pub fn insert(&self, gui: &mut Gui, index: usize, item: T) {
+        let len = self.len(gui);
+        let Some(items) = self.items_mut(gui) else {
+            return;
+        };
+        assert!(index <= len, "list index {index} is out of range for {len} items");
+        items.insert(index, item);
         let Some(parts) = self.parts(gui) else {
             return;
         };
-        let len = self.len(gui);
-        assert!(index <= len, "list index {index} is out of range for {len} items");
-        let row = make_row(gui, &parts.build_row, &parts.state, &parts.notify, index, &item);
-        gui.insert_child(parts.content, index, row);
-        if let Some(list) = gui.get_widget_mut(*self) {
-            list.items.insert(index, item);
-        }
         {
             let mut state = parts.state.borrow_mut();
             state.selected.insert(index, false);
-            state.rects.insert(index, PhysicalRect::zero());
-            state.rows.insert(index, row);
             let shift = |position: &mut Option<usize>| {
                 if let Some(position) = position.as_mut().filter(|position| **position >= index) {
                     *position += 1;
@@ -349,7 +432,8 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
             shift(&mut state.current);
             shift(&mut state.anchor);
         }
-        renumber(gui, &parts.state, index + 1);
+        parts.rows.borrow_mut().inserted(index, &parts.scroll);
+        parts.arrange(gui);
     }
     /// Removes and returns the item at `index`, moving the items after it back, without calling the handler. The
     /// selection stays on the other items. `None` if the list has been deleted.
@@ -358,15 +442,14 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
     ///
     /// Panics if `index` is out of range.
     pub fn remove(&self, gui: &mut Gui, index: usize) -> Option<T> {
-        let parts = self.parts(gui)?;
-        let list = gui.get_widget_mut(*self)?;
-        let len = list.items.len();
+        let len = self.len(gui);
+        let items = self.items_mut(gui)?;
         assert!(index < len, "list index {index} is out of range for {len} items");
-        let item = list.items.remove(index);
-        let row = {
+        let item = items.remove(index);
+        let parts = self.parts(gui)?;
+        {
             let mut state = parts.state.borrow_mut();
             state.selected.remove(index);
-            state.rects.remove(index);
             let len = state.len();
             let shift = |position: &mut Option<usize>| {
                 *position = match *position {
@@ -378,10 +461,12 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
             };
             shift(&mut state.current);
             shift(&mut state.anchor);
-            state.rows.remove(index)
-        };
-        gui.delete(row);
-        renumber(gui, &parts.state, index);
+        }
+        let row = parts.rows.borrow_mut().removed(index, &parts.scroll);
+        if let Some(row) = row {
+            gui.delete(row);
+        }
+        parts.arrange(gui);
         self.enable_selection_actions(gui);
         Some(item)
     }
@@ -392,19 +477,20 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
     ///
     /// Panics if `index` is out of range.
     pub fn set_item(&self, gui: &mut Gui, index: usize, item: T) {
+        let len = self.len(gui);
+        let Some(items) = self.items_mut(gui) else {
+            return;
+        };
+        assert!(index < len, "list index {index} is out of range for {len} items");
+        items[index] = item;
         let Some(parts) = self.parts(gui) else {
             return;
         };
-        let len = self.len(gui);
-        assert!(index < len, "list index {index} is out of range for {len} items");
-        let row = parts.state.borrow().rows[index];
-        for child in gui.children(row).to_vec() {
-            gui.delete(child);
-        }
-        let content = (parts.build_row)(gui, &item);
-        gui.add_child(row, content);
-        if let Some(list) = gui.get_widget_mut(*self) {
-            list.items[index] = item;
+        let row = parts.rows.borrow().row(index);
+        if let Some(row) = row {
+            gui.delete_children(row);
+            let content = (parts.build_row)(gui, &parts.items[index]);
+            gui.add_child(row, content);
         }
     }
     /// Scrolls the item at `index` into view, after the next layout, so it also works right after the items changed.
@@ -421,44 +507,31 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
         };
         let len = list.items.len();
         assert!(index < len, "list index {index} is out of range for {len} items");
-        let row = list.state.borrow().rows[index];
-        gui.reveal(row);
+        list.rows.borrow_mut().reveal(index);
+        gui.request_redraw();
     }
     fn parts(&self, gui: &Gui) -> Option<ListParts<T>> {
         let list = gui.get_widget(*self)?;
         Some(ListParts {
+            items: list.items.clone(),
             build_row: list.build_row.clone(),
             state: list.state.clone(),
+            rows: list.rows.clone(),
+            scroll: list.scroll.clone(),
             content: list.content,
             notify: list.notify.clone(),
         })
     }
-    /// Builds a row for every item, with nothing selected.
-    fn build_rows(&self, gui: &mut Gui) {
+    /// Builds the rows that came into view, after a layout.
+    fn update_rows(&self, gui: &mut Gui) {
         let Some(parts) = self.parts(gui) else {
             return;
         };
-        let items = std::mem::take(&mut gui.get_widget_mut(*self).unwrap().items);
-        let rows: Vec<WidgetId<ListRow>> = items
-            .iter()
-            .enumerate()
-            .map(|(index, item)| make_row(gui, &parts.build_row, &parts.state, &parts.notify, index, item))
-            .collect();
-        for row in &rows {
-            gui.add_child(parts.content, *row);
-        }
-        {
-            let mut state = parts.state.borrow_mut();
-            state.selected = vec![false; rows.len()];
-            state.rects = vec![PhysicalRect::zero(); rows.len()];
-            state.rows = rows;
-            state.current = None;
-            state.anchor = None;
-        }
-        if let Some(list) = gui.get_widget_mut(*self) {
-            list.items = items;
-        }
-        self.enable_selection_actions(gui);
+        let current = parts.state.borrow().current;
+        parts.rows.borrow_mut().set_current(current);
+        rows::update(gui, &parts.rows, &parts.scroll, parts.content, &|gui, index, shared| {
+            parts.build_row(gui, index, shared)
+        });
     }
     /// Gives the list a selection action bar with a button for each of `actions`, or a split button for a command with
     /// variations ([`ActionBarItem::split`]), which act on the selected items, replacing the one it had. The list
@@ -639,19 +712,10 @@ impl<T: 'static> WidgetId<ListView<T, MultipleSelection>> {
     }
 }
 
-/// Tells the rows from `start` on their index again, after an item was inserted or removed before them.
-fn renumber(gui: &mut Gui, state: &Rc<RefCell<ListState>>, start: usize) {
-    let rows = state.borrow().rows.clone();
-    for (index, row) in rows.into_iter().enumerate().skip(start) {
-        if let Some(row) = gui.get_widget_mut(row) {
-            row.index = index;
-        }
-    }
-}
-
 /// A row of a [`ListView`], or a cell of one laid out as a grid: the item's content, with the selection behind it.
 struct ListRow {
-    index: usize,
+    /// The index of the item, which changes when items before it come or go.
+    index: Rc<Cell<usize>>,
     state: Rc<RefCell<ListState>>,
     notify: EventFn<Notify>,
     hovered: bool,
@@ -666,11 +730,6 @@ struct ListRow {
 }
 
 impl Widget for ListRow {
-    fn layout(&mut self, area: &Area, _context: &mut LayoutContext) {
-        if let Some(rect) = self.state.borrow_mut().rects.get_mut(self.index) {
-            *rect = area.background_rect;
-        }
-    }
     fn reveal_rect(&self, area: &Area) -> PhysicalRect {
         area.border_rect()
     }
@@ -687,22 +746,22 @@ impl Widget for ListRow {
                 clicks,
             } if over => {
                 let mut state = self.state.borrow_mut();
-                let selected = state.selected.get(self.index).copied().unwrap_or(false);
+                let selected = state.selected.get(self.index.get()).copied().unwrap_or(false);
                 self.select_on_release = state.draggable && selected && input.modifiers == Modifiers::NONE;
                 if self.select_on_release {
-                    state.current = Some(self.index);
-                    state.anchor = Some(self.index);
-                } else if state.click(self.index, input.modifiers) {
+                    state.current = Some(self.index.get());
+                    state.anchor = Some(self.index.get());
+                } else if state.click(self.index.get(), input.modifiers) {
                     context.queue(&self.notify, Notify::Selection);
                 }
                 // A drag carries the selection, so it starts from a selected row: not one Ctrl+click deselected.
-                let selected = state.selected.get(self.index).copied().unwrap_or(false);
+                let selected = state.selected.get(self.index.get()).copied().unwrap_or(false);
                 self.press = (state.draggable && selected).then_some(input.pointer);
                 let activate_on_click = state.activate_on_click;
                 drop(state);
                 self.activate_on_release = activate_on_click && clicks == 1 && input.modifiers == Modifiers::NONE;
                 if clicks >= 2 && !activate_on_click {
-                    context.queue(&self.notify, Notify::Activate(self.index));
+                    context.queue(&self.notify, Notify::Activate(self.index.get()));
                 }
                 context.queue(&self.notify, Notify::Focus);
                 context.request_redraw();
@@ -715,12 +774,12 @@ impl Widget for ListRow {
                 ..
             } if over => {
                 let mut state = self.state.borrow_mut();
-                if !state.selected.get(self.index).copied().unwrap_or(false) {
-                    if state.click(self.index, Modifiers::NONE) {
+                if !state.selected.get(self.index.get()).copied().unwrap_or(false) {
+                    if state.click(self.index.get(), Modifiers::NONE) {
                         context.queue(&self.notify, Notify::Selection);
                     }
                 } else {
-                    state.current = Some(self.index);
+                    state.current = Some(self.index.get());
                 }
                 drop(state);
                 context.queue(&self.notify, Notify::Focus);
@@ -742,12 +801,13 @@ impl Widget for ListRow {
                 button: PointerButton::Primary,
             } if input.captured => {
                 self.press = None;
-                if std::mem::take(&mut self.select_on_release) && self.state.borrow_mut().select_only(self.index) {
+                if std::mem::take(&mut self.select_on_release) && self.state.borrow_mut().select_only(self.index.get())
+                {
                     context.queue(&self.notify, Notify::Selection);
                     context.request_redraw();
                 }
                 if std::mem::take(&mut self.activate_on_release) && input.pointer_over(rect) {
-                    context.queue(&self.notify, Notify::Activate(self.index));
+                    context.queue(&self.notify, Notify::Activate(self.index.get()));
                 }
                 InputAction::Block
             }
@@ -757,7 +817,7 @@ impl Widget for ListRow {
     fn draw(&mut self, context: &mut DrawContext) {
         let rect = context.area().background_rect;
         let state = self.state.borrow();
-        let selected = state.selected.get(self.index).copied().unwrap_or(false);
+        let selected = state.selected.get(self.index.get()).copied().unwrap_or(false);
         let interaction = if self.hovered {
             Interaction::Hover
         } else {
@@ -769,7 +829,7 @@ impl Widget for ListRow {
         context.set_highlighted(selected);
         // With multiple selection, the current item isn't always selected, so it is outlined while the list has the
         // focus.
-        if state.multiple && state.focused && state.current == Some(self.index) {
+        if state.multiple && state.focused && state.current == Some(self.index.get()) {
             context.draw_visual(VisualRole::FOCUS_SQUARE, VisualState::default(), rect);
         }
     }
@@ -780,7 +840,16 @@ impl Widget for ListRow {
     ) {
         use accessibility::accesskit::{Action, Role};
         node.set_role(Role::ListBoxOption);
-        node.set_selected(self.state.borrow().selected.get(self.index).copied().unwrap_or(false));
+        node.set_selected(
+            self.state
+                .borrow()
+                .selected
+                .get(self.index.get())
+                .copied()
+                .unwrap_or(false),
+        );
+        // Not every option is in the tree, so say which of how many it is.
+        node.set_position_in_set(self.index.get());
         node.add_action(Action::Click);
     }
     fn accessibility_action(
@@ -791,7 +860,7 @@ impl Widget for ListRow {
         if request.action != accessibility::accesskit::Action::Click {
             return false;
         }
-        if self.state.borrow_mut().click(self.index, Modifiers::NONE) {
+        if self.state.borrow_mut().click(self.index.get(), Modifiers::NONE) {
             context.queue(&self.notify, Notify::Selection);
         }
         context.request_redraw();
@@ -802,12 +871,22 @@ impl Widget for ListRow {
 /// The node of a [`ListView`] that holds the rows, inside its scroll area: it takes the focus and the keys.
 struct ListContent {
     state: Rc<RefCell<ListState>>,
+    rows: SharedRows,
     notify: EventFn<Notify>,
     /// The scroll area's state, for the height of a page.
     scroll: Option<Rc<ScrollState>>,
 }
 
 impl Widget for ListContent {
+    fn measure(&mut self, available_space: PhysicalSizeLimit, context: &mut LayoutContext) -> PhysicalSize {
+        // A grid would be at least a cell wide, if it fits.
+        let cell = self.rows.borrow().cell_width(context.scale(), context.theme());
+        let width = cell.unwrap_or(0).min(available_space.width.bound().unwrap_or(i32::MAX));
+        PhysicalSize::new(width, 0)
+    }
+    fn layout(&mut self, _area: &Area, _context: &mut LayoutContext) {
+        self.rows.borrow_mut().laid_out();
+    }
     fn input(&mut self, input: &GuiInput, context: &mut InputContext) -> InputAction {
         if !input.focused {
             return InputAction::Pass;
@@ -837,16 +916,18 @@ impl Widget for ListContent {
                 state.current = Some(current);
                 changed
             }
-            _ => match state.target(current, key.key, page) {
+            _ => match state.target(current, key.key, page, &self.rows.borrow()) {
                 Some(target) => state.move_to(target, modifiers),
                 None => return InputAction::Pass,
             },
         };
+        if let Some(current) = state.current {
+            self.rows.borrow_mut().reveal(current);
+        }
         drop(state);
         if changed {
             context.queue(&self.notify, Notify::Selection);
         }
-        context.request_reveal();
         context.request_redraw();
         InputAction::Block
     }
@@ -864,10 +945,9 @@ impl Widget for ListContent {
     }
     fn reveal_rect(&self, area: &Area) -> PhysicalRect {
         let state = self.state.borrow();
-        state
-            .current
-            .and_then(|current| state.rects.get(current).copied())
-            .unwrap_or(area.border_rect())
+        state.current.map_or(area.border_rect(), |current| {
+            self.rows.borrow().rect(current, area.content_rect)
+        })
     }
     fn accessibility(
         &self,
@@ -879,8 +959,9 @@ impl Widget for ListContent {
         if state.multiple {
             node.set_multiselectable();
         }
-        if let Some(row) = state.current.and_then(|current| state.rows.get(current)) {
-            node.set_active_descendant(accessibility::access_id((*row).into()));
+        node.set_size_of_set(state.len());
+        if let Some(row) = state.current.and_then(|current| self.rows.borrow().row(current)) {
+            node.set_active_descendant(accessibility::access_id(row));
         }
     }
 }
@@ -980,29 +1061,21 @@ impl<T: 'static, M: 'static> ListViewBuilder<T, M> {
             selected: Vec::new(),
             current: None,
             anchor: None,
-            rects: Vec::new(),
-            rows: Vec::new(),
             focused: false,
             draggable: false,
             activate_on_click,
         }));
+        let rows = Rc::new(RefCell::new(Rows::new(layout.cell_width())));
         let placeholder = EventFn::new(|_, _| {});
         let content: NodeId = NodeBuilder::new()
-            .modify_style(|style| match layout {
-                ListLayout::Rows => style.direction = Direction::Column,
-                ListLayout::Grid => style.layout = Layout::Grid(Columns::Fill),
-            })
-            // A grid's cells are spaced apart, and from the panel's border by the same amount.
-            .metric_style(MetricStyle {
-                gap: (layout == ListLayout::Grid).then_some(MetricRole::GRID),
-                padding: (layout == ListLayout::Grid).then_some(MetricRole::GRID),
-                ..Default::default()
-            })
+            .modify_style(|style| style.direction = Direction::Column)
+            .metric_style(layout.metric_style())
             .name(&name)
             .build_widget(
                 gui,
                 ListContent {
                     state: state.clone(),
+                    rows: rows.clone(),
                     notify: placeholder.clone(),
                     scroll: None,
                 },
@@ -1022,9 +1095,11 @@ impl<T: 'static, M: 'static> ListViewBuilder<T, M> {
         let list = node.child(frame).build_widget(
             gui,
             ListView {
-                items,
+                items: Rc::new(items),
                 build_row,
                 state: state.clone(),
+                rows,
+                scroll: scroll.clone(),
                 content,
                 notify: placeholder,
                 frame: frame.into(),
@@ -1069,8 +1144,9 @@ impl<T: 'static, M: 'static> ListViewBuilder<T, M> {
             content.notify = notify;
             content.scroll = Some(scroll);
         }
-        list.build_rows(gui);
+        list.reset_rows(gui);
         list.select(gui, selected);
+        gui.set_after_layout(content, move |gui| list.update_rows(gui));
         list
     }
 }

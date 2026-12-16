@@ -201,7 +201,7 @@ fn grid_keys_move_in_two_dimensions() {
     let mut gui = test_gui();
     let list = ListView::builder("Items", label_row)
         .items(names(7))
-        .layout(ListLayout::Grid)
+        .layout(ListLayout::Grid { cell_width: 60 })
         .build(&mut gui, |_, _| {});
     show(&mut gui, list, 300, 300);
     // The cells share the width, as many to a row as fit.
@@ -276,7 +276,7 @@ fn moving_to_an_item_scrolls_it_into_view() {
 
 #[test]
 fn revealing_an_item_scrolls_to_it() {
-    for layout in [ListLayout::Rows, ListLayout::Grid] {
+    for layout in [ListLayout::Rows, ListLayout::Grid { cell_width: 60 }] {
         let mut gui = test_gui();
         let list = ListView::builder("Items", label_row)
             .items(names(80))
@@ -339,4 +339,275 @@ fn removing_past_the_end_panics() {
         .items(names(3))
         .build(&mut gui, |_, _| {});
     list.remove(&mut gui, 3);
+}
+
+/// The part of a long list that is in view.
+fn view<T: 'static, M: 'static>(gui: &Gui, list: WidgetId<ListView<T, M>>) -> PhysicalRect {
+    let viewport = gui.get_parent(gui.get_widget(list).unwrap().content()).unwrap();
+    gui.get_area(viewport).unwrap().content_rect
+}
+/// Where the row of the item at `index` is shown, if it is built.
+fn shown_at<T: 'static, M: 'static>(gui: &Gui, list: WidgetId<ListView<T, M>>, index: usize) -> Option<PhysicalRect> {
+    let row = gui.get_widget(list).unwrap().built_row(index)?;
+    Some(gui.node_anchor(row).unwrap().1)
+}
+/// Which items of a long list are in view, checking that nothing but rows is: the rows cover the view from the first
+/// to the last, without gaps.
+fn items_in_view<M: 'static>(gui: &Gui, list: WidgetId<ListView<String, M>>) -> std::ops::Range<usize> {
+    let view = view(gui, list);
+    let shown: Vec<(usize, PhysicalRect)> = (0..list.len(gui))
+        .filter_map(|index| Some((index, shown_at(gui, list, index)?)))
+        .filter(|(_, rect)| rect.max_y() > view.min_y() && rect.min_y() < view.max_y())
+        .collect();
+    for pair in shown.windows(2) {
+        assert_eq!(pair[0].0 + 1, pair[1].0, "a row in view isn't built");
+        assert_eq!(pair[0].1.max_y(), pair[1].1.min_y());
+    }
+    let (first, last) = (shown.first().unwrap(), shown.last().unwrap());
+    assert!(
+        first.1.min_y() <= view.min_y(),
+        "nothing is shown at the top: {first:?} in {view:?}"
+    );
+    assert!(
+        last.1.max_y() >= view.max_y(),
+        "nothing is shown at the bottom: {last:?} in {view:?}"
+    );
+    first.0..last.0 + 1
+}
+fn scroll_area<M: 'static>(gui: &Gui, list: WidgetId<ListView<String, M>>) -> WidgetId<ScrollArea> {
+    let viewport = gui.get_parent(gui.get_widget(list).unwrap().content()).unwrap();
+    WidgetId(gui.get_parent(viewport).unwrap(), std::marker::PhantomData)
+}
+/// How many rows of `list` are built.
+fn built<M: 'static>(gui: &Gui, list: WidgetId<ListView<String, M>>) -> usize {
+    let list = gui.get_widget(list).unwrap();
+    (0..10_000).filter(|index| list.built_row(*index).is_some()).count()
+}
+
+/// A row as tall as its item's text is long, so that no two in a row are the same height.
+#[allow(clippy::ptr_arg)]
+fn uneven_row(gui: &mut Gui, name: &String) -> NodeId {
+    let number: i32 = name.rsplit(' ').next().unwrap().parse().unwrap_or(0);
+    let label = Label::builder(name).build(gui);
+    let height = 20 + number * 7 % 50;
+    NodeBuilder::new().min_height(height).child(label).build(gui)
+}
+
+#[test]
+fn a_long_list_builds_the_rows_in_view() {
+    for uneven in [false, true] {
+        let mut gui = test_gui();
+        let list = ListView::builder("Items", if uneven { uneven_row } else { label_row })
+            .items(names(10_000))
+            .build(&mut gui, |_, _| {});
+        show(&mut gui, list, 200, 300);
+        let area = scroll_area(&gui, list);
+        assert_eq!(items_in_view(&gui, list).start, 0);
+        for position in [0.25, 0.2501, 0.9, 0.9999, 1.0, 0.0] {
+            area.set_scroll(&mut gui, Axis::Vertical, position);
+            gui.layout();
+            let shown = items_in_view(&gui, list);
+            assert!(
+                (shown.start as f64 - position * 10_000.0).abs() < 400.0,
+                "{shown:?} at {position}"
+            );
+            assert!(built(&gui, list) < 150, "{} rows are built", built(&gui, list));
+            assert!(!gui.needs_layout());
+        }
+        // Scrolling by the wheel moves what is shown by as much, whatever the heights of the rows that come into view.
+        area.set_scroll(&mut gui, Axis::Vertical, 0.5);
+        gui.layout();
+        send(&mut gui, InputEvent::MouseMotion(PhysicalPoint::new(50, 50)));
+        for _ in 0..100 {
+            let marker = items_in_view(&gui, list).end - 1;
+            let before = shown_at(&gui, list, marker).unwrap().min_y();
+            send(
+                &mut gui,
+                InputEvent::MouseWheel(WheelDelta::Pixels(euclid::vec2(0.0, -90.0))),
+            );
+            gui.layout();
+            items_in_view(&gui, list);
+            let moved = shown_at(&gui, list, marker).unwrap().min_y() - before;
+            assert!((moved + 90).abs() <= 1, "{moved}");
+        }
+        // The last item ends at the bottom.
+        list.reveal_item(&mut gui, 9_999);
+        gui.layout();
+        assert_eq!(items_in_view(&gui, list).end, 10_000);
+        assert_eq!(shown_at(&gui, list, 9_999).unwrap().max_y(), view(&gui, list).max_y());
+        list.reveal_item(&mut gui, 5_000);
+        gui.layout();
+        assert_eq!(shown_at(&gui, list, 5_000).unwrap().min_y(), view(&gui, list).min_y());
+    }
+}
+
+#[test]
+fn changes_out_of_view_leave_what_is_in_view_in_place() {
+    let mut gui = test_gui();
+    let list = ListView::builder("Items", uneven_row)
+        .items(names(1_000))
+        .build(&mut gui, |_, _| {});
+    show(&mut gui, list, 200, 300);
+    list.reveal_item(&mut gui, 500);
+    gui.layout();
+    let before = shown_at(&gui, list, 500);
+    for _ in 0..200 {
+        list.insert(&mut gui, 10, "New 3".to_string());
+    }
+    gui.layout();
+    assert_eq!(shown_at(&gui, list, 700), before);
+    list.remove(&mut gui, 10);
+    list.remove(&mut gui, 900);
+    gui.layout();
+    assert_eq!(shown_at(&gui, list, 699), before);
+    assert_eq!(list.item(&gui, 699).as_deref(), Some("Item 500"));
+    // Scrolled to the end, it stays there as items are added, as in a log.
+    let area = scroll_area(&gui, list);
+    area.set_scroll(&mut gui, Axis::Vertical, 1.0);
+    gui.layout();
+    for _ in 0..200 {
+        let end = list.len(&gui);
+        list.insert(&mut gui, end, "New 5".to_string());
+    }
+    gui.layout();
+    assert_eq!(items_in_view(&gui, list).end, list.len(&gui));
+    assert!(built(&gui, list) < 150);
+}
+
+#[test]
+fn keys_move_through_a_long_list() {
+    let mut gui = test_gui();
+    let list = ListView::builder("Items", uneven_row)
+        .items(names(5_000))
+        .build(&mut gui, |_, _| {});
+    show(&mut gui, list, 200, 300);
+    let target = row(&gui, list, 0);
+    click(&mut gui, target);
+    let mut last = 0;
+    for key in [
+        Key::PageDown,
+        Key::PageDown,
+        Key::End,
+        Key::PageUp,
+        Key::ArrowUp,
+        Key::Home,
+    ] {
+        send(&mut gui, tap(key));
+        gui.layout();
+        let selected = list.selected_index(&gui).unwrap();
+        assert_ne!(selected, last);
+        let rect = shown_at(&gui, list, selected).unwrap();
+        assert!(view(&gui, list).contains_rect(&rect), "{key:?}");
+        last = selected;
+    }
+    assert_eq!(last, 0);
+    // The row the keyboard is at stays built out of view, where assistive technology finds it, and the keys go on from
+    // it.
+    let area = scroll_area(&gui, list);
+    area.set_scroll(&mut gui, Axis::Vertical, 0.5);
+    gui.layout();
+    let current = row(&gui, list, 0);
+    let content = gui.get_widget(list).unwrap().content();
+    let update = gui.accessibility_tree();
+    let node = |id: NodeId| &update.nodes.iter().find(|(node, _)| *node == access_id(id)).unwrap().1;
+    assert_eq!(node(content).active_descendant(), Some(access_id(current)));
+    assert_eq!(node(content).size_of_set(), Some(5_000));
+    assert_eq!(node(current).position_in_set(), Some(0));
+    send(&mut gui, tap(Key::ArrowDown));
+    gui.layout();
+    assert_eq!(list.selected_index(&gui), Some(1));
+    assert!(view(&gui, list).contains_rect(&shown_at(&gui, list, 1).unwrap()));
+}
+
+#[test]
+fn a_pressed_row_stays_while_the_list_scrolls() {
+    let mut gui = test_gui();
+    let activated = Rc::new(Cell::new(None));
+    let log = activated.clone();
+    let list = ListView::builder("Items", label_row)
+        .items(names(5_000))
+        .on_activated(move |_, index| log.set(Some(index)))
+        .build(&mut gui, |_, _| {});
+    show(&mut gui, list, 200, 300);
+    let pressed = row(&gui, list, 3);
+    let center = shown_at(&gui, list, 3).unwrap().center();
+    send(&mut gui, InputEvent::MouseMotion(center));
+    send(&mut gui, press());
+    list.set_selected_index(&mut gui, Some(4_000));
+    list.reveal_item(&mut gui, 4_000);
+    gui.layout();
+    assert_eq!(gui.pointer_capture(), Some(pressed));
+    assert_eq!(gui.get_widget(list).unwrap().built_row(3), Some(pressed));
+    send(&mut gui, release());
+    list.reveal_item(&mut gui, 2_000);
+    gui.layout();
+    assert_eq!(gui.get_widget(list).unwrap().built_row(3), None);
+}
+
+#[test]
+fn a_long_grid_fits_its_cells_to_the_width() {
+    let mut gui = test_gui();
+    let list = ListView::builder("Items", label_row)
+        .items(names(5_000))
+        .layout(ListLayout::Grid { cell_width: 60 })
+        .build(&mut gui, |_, _| {});
+    show(&mut gui, list, 300, 300);
+    let columns = |gui: &Gui, first: usize| {
+        let top = shown_at(gui, list, first).unwrap().min_y();
+        (first..)
+            .take_while(|index| shown_at(gui, list, *index).is_some_and(|rect| rect.min_y() == top))
+            .count()
+    };
+    let four = columns(&gui, 0);
+    assert_eq!(four, 4);
+    // The cells fill the line, all as wide, with the same space around them.
+    let (first, last) = (shown_at(&gui, list, 0).unwrap(), shown_at(&gui, list, 3).unwrap());
+    let view_rect = view(&gui, list);
+    assert!((first.width() - last.width()).abs() <= 1 && first.width() >= 60);
+    assert_eq!(first.min_x() - view_rect.min_x(), view_rect.max_x() - last.max_x());
+    list.reveal_item(&mut gui, 2_001);
+    gui.layout();
+    // Narrower cells: more of them, with the same item still in view.
+    list.set_layout(&mut gui, ListLayout::Grid { cell_width: 45 });
+    gui.layout();
+    assert!(view(&gui, list).contains_rect(&shown_at(&gui, list, 2_001).unwrap()));
+    let more = (0..8).map(|first| columns(&gui, 2_000 + first)).max().unwrap();
+    assert!(more > 4, "{more}");
+    // Zooming back and forth ends where it began.
+    list.set_layout(&mut gui, ListLayout::Grid { cell_width: 60 });
+    gui.layout();
+    let start = shown_at(&gui, list, 2_001);
+    for cell_width in [45, 100, 250, 60] {
+        list.set_layout(&mut gui, ListLayout::Grid { cell_width });
+        gui.layout();
+    }
+    assert_eq!(shown_at(&gui, list, 2_001), start);
+    list.set_layout(&mut gui, ListLayout::Grid { cell_width: 45 });
+    gui.layout();
+    // Inserting moves the cells after it along.
+    list.insert(&mut gui, 1_990, "New".to_string());
+    gui.layout();
+    assert_eq!(list.item(&gui, 2_002).as_deref(), Some("Item 2001"));
+    let label = gui.children(row(&gui, list, 2_002))[0];
+    assert_eq!(gui.name_or_text(label), "Item 2001");
+    // And back to rows.
+    list.set_layout(&mut gui, ListLayout::Rows);
+    gui.layout();
+    items_in_view(&gui, list);
+    assert!(shown_at(&gui, list, 2_002).is_some());
+}
+
+#[test]
+fn a_scale_change_keeps_the_place() {
+    let mut gui = test_gui();
+    let list = ListView::builder("Items", label_row)
+        .items(names(5_000))
+        .build(&mut gui, |_, _| {});
+    show(&mut gui, list, 200, 200);
+    list.reveal_item(&mut gui, 3_000);
+    gui.layout();
+    let first = items_in_view(&gui, list).start;
+    gui.set_scale_factor(1.5);
+    gui.layout();
+    assert_eq!(items_in_view(&gui, list).start, first);
 }
