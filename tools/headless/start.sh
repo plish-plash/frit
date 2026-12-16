@@ -1,38 +1,49 @@
 #!/bin/sh
 # Starts a headless sway and a virtual pointer, for driving silica's examples without touching the desktop session.
-# Then `. "$XDG_RUNTIME_DIR/silica-headless/env"` to point Wayland clients, swaymsg and the pointer at it. See README.md.
+# Usage: start.sh [NAME], then source the env file it names to point Wayland clients, swaymsg and the pointer at it. Each
+# name is a session of its own, so agents working at the same time don't share one. See README.md.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-runtime=${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR must be set}
-# The state lives in the runtime directory: socket paths must be short.
-state=$runtime/silica-headless
-if [ -e "$state/sway.pid" ] && kill -0 "$(cat "$state/sway.pid")" 2>/dev/null; then
-    echo "already running; stop it with $here/stop.sh" >&2
-    exit 1
+. "$here/session.sh"
+session "${1:-}"
+if [ -e "$state" ]; then
+    # Without a pid yet, another start.sh is still starting it.
+    if [ ! -e "$state/sway.pid" ] || kill -0 "$(cat "$state/sway.pid")" 2>/dev/null; then
+        echo "a session named '${name:-(none)}' is already running, started by $(owner)" >&2
+        echo "don't use it unless it is yours: start one with another name, such as $here/start.sh my-task" >&2
+        exit 1
+    fi
+    rm -rf "$state"
 fi
-rm -rf "$state"
-mkdir -p "$state"
+# Fails if another start.sh got here first.
+mkdir "$state"
+started=
+trap '[ -n "$started" ] || { [ -z "${sway_pid:-}" ] || kill "$sway_pid" 2>/dev/null; rm -rf "$state"; }' EXIT
+checkout >"$state/owner"
 
 cargo build --quiet --offline --manifest-path "$here/vpointer/Cargo.toml"
 
-before=$(ls "$runtime")
 env -u WAYLAND_DISPLAY -u DISPLAY -u SWAYSOCK \
     WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 WLR_RENDERER=pixman \
     sway -c "$here/sway.conf" >"$state/sway.log" 2>&1 &
 sway_pid=$!
 echo "$sway_pid" >"$state/sway.pid"
 
-# Sway takes the first free socket name, such as wayland-2.
-display=
+# Sway takes the first free socket name, such as wayland-2, which only it knows for sure: another session may be starting.
+SWAYSOCK=$runtime/sway-ipc.$(id -u).$sway_pid.sock
+export SWAYSOCK
 for _ in $(seq 50); do
-    for name in $(ls "$runtime" | grep -x 'wayland-[0-9]*'); do
-        echo "$before" | grep -qx "$name" || display=$name
-    done
-    [ -n "$display" ] && [ -S "$runtime/sway-ipc.$(id -u).$sway_pid.sock" ] && break
+    [ -S "$SWAYSOCK" ] && swaymsg exec "echo \$WAYLAND_DISPLAY >$state/display" >/dev/null 2>&1 && break
     sleep 0.1
 done
+for _ in $(seq 20); do
+    [ -s "$state/display" ] && break
+    sleep 0.1
+done
+display=$(cat "$state/display" 2>/dev/null || true)
 if [ -z "$display" ]; then
-    echo "sway didn't start; see $state/sway.log" >&2
+    echo "sway didn't start:" >&2
+    cat "$state/sway.log" >&2
     exit 1
 fi
 
@@ -53,8 +64,10 @@ echo $! >"$state/keyboard.pid"
 
 cat >"$state/env" <<ENV
 export WAYLAND_DISPLAY=$display
-export SWAYSOCK=$runtime/sway-ipc.$(id -u).$sway_pid.sock
+export SWAYSOCK=$SWAYSOCK
+export SILICA_HEADLESS=$state
 export POINTER=$state/pointer
 unset DISPLAY
 ENV
+started=1
 echo "headless sway on $display; run: . \"$state/env\""

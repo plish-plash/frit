@@ -11,9 +11,9 @@
 # exits.
 set -eu
 # Without the headless sway, the example and its dialogs would open on the desktop.
-env="${XDG_RUNTIME_DIR:?}/silica-headless/env"
+env="${SILICA_HEADLESS:-}/env"
 if [ ! -f "$env" ] || [ "${WAYLAND_DISPLAY:-}" != "$(. "$env"; echo "$WAYLAND_DISPLAY")" ]; then
-    echo "run tools/headless/start.sh and source $env first" >&2
+    echo "run tools/headless/start.sh and source the env file it names first" >&2
     exit 1
 fi
 if [ -z "${SILICA_PORTAL_INNER:-}" ]; then

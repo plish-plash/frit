@@ -14,10 +14,9 @@ From the workspace root:
 
 ```sh
 cargo build -p silica-winit -p silica-wayland --examples
-tools/headless/start.sh
-. "$XDG_RUNTIME_DIR/silica-headless/env"    # sets WAYLAND_DISPLAY, SWAYSOCK and POINTER
+tools/headless/start.sh my-task && . "$XDG_RUNTIME_DIR/silica-headless-my-task/env"    # sets WAYLAND_DISPLAY, SWAYSOCK and POINTER
 
-target/debug/examples/gallery &
+target/debug/examples/gallery & example=$!
 sleep 2
 echo "move 300 70" > "$POINTER"             # logical pixels from the top left of the 800 × 600 output
 echo "press" > "$POINTER"
@@ -31,8 +30,22 @@ grim gallery.png                            # the whole output, in physical pixe
 swaymsg output HEADLESS-1 scale 1.5         # change the scale while the example runs
 echo "extent 533 400" > "$POINTER"          # the output's new logical size, for `move`
 
-tools/headless/stop.sh
+kill $example
+tools/headless/stop.sh my-task
 ```
+
+## Sharing the machine
+
+Several agents may be working at once, in this repository or one that uses these scripts. Each gets a session of its own,
+with its own pointer, keyboard and output scale:
+
+- **Name your session** after what you are doing, as `my-task` above. Without a name there is a single session, which
+  anyone else who leaves the name out would get too.
+- **Read what `start.sh` prints,** and source the env file only if it succeeds (`&&`). When a session with the name is
+  running, it says which checkout started it, and fails: pick another name.
+- **Stop only your own.** `stop.sh` leaves a session started from another checkout alone, unless it gets `--force`.
+  `ls -d "$XDG_RUNTIME_DIR"/silica-headless*` lists the sessions, and each one's `owner` file says whose it is.
+- **Stop examples by their process id,** not with `pkill`, which would stop another session's too.
 
 ## Client-side decorations
 
@@ -84,7 +97,6 @@ Cargo workspace and builds offline. It needs `at-spi2-core` (for `at-spi2-regist
 
 Give each command a moment (0.2 s is enough) before the next one or a screenshot, so the example has drawn the frame.
 
-- Stop examples with `pkill -x gallery`, not `pkill -f`, which also matches the shell that runs it.
 - `start.sh` keeps an idle `wtype` running. A `wtype` keyboard only exists while `wtype` runs, and without a second one
   the window would get keyboard focus with the key already held, which winit doesn't report as a press.
 - `start.sh` returns as soon as the compositor is up, and its output can be piped. The processes it leaves running
@@ -95,6 +107,6 @@ Give each command a moment (0.2 s is enough) before the next one or a screenshot
 - `silica-wayland`'s examples (`windows`, `panel`) show what winit can't: the dropdown list in `windows` is a popup
   surface of its own, which sway slides and resizes to fit the output, and `panel` reserves space at the top of each
   output with layer-shell. `wl-copy` and `wl-paste` (with `--primary`) check the clipboard and primary selection.
-- Sway's own log is in `$XDG_RUNTIME_DIR/silica-headless/sway.log`. Errors about Xwayland and swaybg are harmless.
-- The scripts keep their state in `$XDG_RUNTIME_DIR/silica-headless`, because the paths of Wayland sockets must be
-  short. `start.sh` refuses to start a second compositor while one is running.
+- Sway's own log is `sway.log` in the session's state directory. Errors about Xwayland and swaybg are harmless.
+- The scripts keep a session's state in `$XDG_RUNTIME_DIR/silica-headless-NAME`, because the paths of Wayland sockets
+  must be short. The env file sets `SILICA_HEADLESS` to it.
