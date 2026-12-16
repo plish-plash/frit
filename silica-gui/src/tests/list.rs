@@ -620,7 +620,9 @@ fn a_pressed_row_stays_while_the_list_scrolls() {
 #[test]
 fn a_long_grid_fits_its_cells_to_the_width() {
     let mut gui = test_gui();
-    let list = ListView::builder("Items", label_row)
+    // On one line, so that every cell is as tall however narrow it is.
+    let cell = |gui: &mut Gui, name: &String| Label::builder(name).ellipsize().build(gui).into();
+    let list = ListView::builder("Items", cell)
         .items(names(5_000))
         .layout(ListLayout::Grid { cell_width: 60 })
         .build(&mut gui, |_, _| {});

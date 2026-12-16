@@ -381,6 +381,33 @@ fn label_draws_text_wrapped_as_measured() {
     assert_eq!(drawn, area.content_rect.size);
 }
 
+#[test]
+fn a_word_wider_than_its_label_is_broken() {
+    let mut gui = test_gui();
+    let path = "/home/me/a/very/long/path/without/any/spaces/to/break/it/at.txt";
+    let size = |gui: &mut Gui, text: &str, width: Limit| {
+        let label = Label::builder(text).build(gui);
+        let root = NodeBuilder::new()
+            .modify_style(|style| {
+                style.cross_align = Align::Start;
+                style.max_size = SizeLimit::new(width, Limit::Unbounded);
+            })
+            .child(label)
+            .build(gui);
+        gui.set_root(root);
+        gui.layout();
+        gui.get_area(label).unwrap().content_rect.size
+    };
+    let line = size(&mut gui, path, Limit::Unbounded);
+    let broken = size(&mut gui, path, Limit::Max(150));
+    assert!(line.width > 150 && broken.width <= 150);
+    assert!(broken.height >= line.height * (line.width / 150));
+    // Words that fit on a line aren't broken: the second goes on a line of its own.
+    let word = size(&mut gui, "unbroken", Limit::Unbounded);
+    let two = size(&mut gui, "unbroken unbroken", Limit::Max(word.width * 3 / 2));
+    assert_eq!(two, PhysicalSize::new(word.width, word.height * 2));
+}
+
 // Scaling
 
 #[test]

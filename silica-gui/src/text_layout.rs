@@ -2,7 +2,9 @@
 
 use std::ops::Range;
 
-use parley::{Alignment, AlignmentOptions, Cluster, FontStyle, FontWeight, Layout, LineHeight, StyleProperty};
+use parley::{
+    Alignment, AlignmentOptions, Cluster, FontStyle, FontWeight, Layout, LineHeight, OverflowWrap, StyleProperty,
+};
 use silica_theme::TextBrush;
 
 use crate::{ColorRole, Font, FontSystem, PhysicalSize, ScaleFactor, ToPhysical};
@@ -32,7 +34,8 @@ impl From<TextAlign> for Alignment {
 /// What a [`TextLayout`] does with text wider than the width it is laid out in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum TextOverflow {
-    /// Breaks it into lines at that width.
+    /// Breaks it into lines at that width, between words. A word wider than that, such as a path, starts a line of its
+    /// own and is broken inside where it doesn't fit, so that all of it is shown.
     #[default]
     Wrap,
     /// Keeps it on one line, and shows as much of its start as fits followed by an ellipsis (…), for text whose width
@@ -326,6 +329,7 @@ fn build(
     builder.push_default(StyleProperty::FontSize(font.size));
     builder.push_default(StyleProperty::LineHeight(LineHeight::Absolute(font.line_height)));
     builder.push_default(StyleProperty::FontWeight(FontWeight::new(font.weight as f32)));
+    builder.push_default(StyleProperty::OverflowWrap(OverflowWrap::BreakWord));
     builder.push_default(StyleProperty::Locale(font_system.locale()));
     for (range, style) in spans {
         if let Some(weight) = style.weight {

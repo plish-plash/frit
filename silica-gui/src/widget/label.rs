@@ -70,8 +70,9 @@ impl Builder for LabelBuilder<'_> {
 /// Text, measured and drawn with the theme's fonts in the foreground color where it is drawn (unless it has a color
 /// role): the theme's foreground, or what a widget around it set, such as a disabled button's dimmed color.
 ///
-/// The text wraps to the width its node is given, or with [`LabelBuilder::ellipsize`], ends in an ellipsis where it
-/// doesn't fit. The label's measured size is the size of its text.
+/// The text wraps to the width its node is given, breaking a word only if it is wider than that on its own, or with
+/// [`LabelBuilder::ellipsize`], ends in an ellipsis where it doesn't fit. The label's measured size is the size of its
+/// text.
 ///
 /// Create one with [`Label::builder`].
 pub struct Label {

@@ -2,8 +2,8 @@ use std::{marker::PhantomData, ops::Range, time::Duration};
 
 use euclid::SideOffsets2D;
 use parley::{
-    Affinity, BoundingBox, Cursor, FontWeight, Layout, LineHeight, PlainEditor, PlainEditorDriver, Selection,
-    StyleProperty,
+    Affinity, BoundingBox, Cursor, FontWeight, Layout, LineHeight, OverflowWrap, PlainEditor, PlainEditorDriver,
+    Selection, StyleProperty,
 };
 use silica_theme::TextBrush;
 use web_time::Instant;
@@ -548,6 +548,8 @@ impl<K: TextKind> TextField<K> {
         styles.insert(StyleProperty::FontSize(font.size));
         styles.insert(StyleProperty::LineHeight(LineHeight::Absolute(font.line_height)));
         styles.insert(StyleProperty::FontWeight(FontWeight::new(font.weight as f32)));
+        // As labels do, a multi-line field breaks a word that is wider than it, rather than clipping it.
+        styles.insert(StyleProperty::OverflowWrap(OverflowWrap::BreakWord));
         styles.insert(StyleProperty::Locale(self.font_system.locale()));
         self.editor.set_scale(self.scale.get());
         self.drive(|_| ());
