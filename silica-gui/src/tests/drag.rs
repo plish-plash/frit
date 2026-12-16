@@ -215,6 +215,13 @@ fn a_host_that_runs_drags_takes_them_and_they_dont_drop_back_on_their_source() {
     assert_eq!(gui.drag_motion(center(&gui, panel)), Some(DragKind::Text));
     gui.drag_drop(data).execute(&mut gui, &mut ());
     assert_eq!(*dropped.borrow(), ["Venus"]);
+
+    // Once one that was dropped elsewhere is over, the list takes what is dragged to it from there.
+    start_dragging(&mut gui, list, 1);
+    platform_drag(&mut gui).expect("a drag for the host");
+    gui.drag_ended();
+    gui.drag_enter([DragKind::Text]);
+    assert_eq!(gui.drag_motion(center(&gui, list)), Some(DragKind::Text));
 }
 
 #[test]

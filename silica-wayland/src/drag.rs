@@ -149,6 +149,18 @@ impl<A: App> Wayland<A> {
 }
 
 impl<A: App> Runtime<A> {
+    /// The app's own drag from `source` ended, dropped or cancelled, in one of its windows or elsewhere: tells the GUI
+    /// it started in. Returns whether it was the drag's source.
+    pub(crate) fn drag_source_ended(&mut self, source: &WlDataSource) -> bool {
+        let ours = self.state.selections.borrow_mut().drag_ended(source);
+        if ours {
+            // There is one drag at a time, so no other window has one to end.
+            for window in &mut self.state.windows {
+                window.gui.drag_ended();
+            }
+        }
+        ours
+    }
     /// The drag over a window moved to `(x, y)` in its surface's logical coordinates: tells the GUI, and tells the
     /// source which type the GUI accepts there, if any.
     fn drag_moved(&mut self, x: f64, y: f64) {

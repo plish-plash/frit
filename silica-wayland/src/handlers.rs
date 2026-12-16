@@ -525,16 +525,14 @@ impl<A: App> DataSourceHandler for Runtime<A> {
     }
     // A drag's source is cancelled when it is dropped where nothing accepts it, as well as when it is replaced.
     fn cancelled(&mut self, _: &Connection, _: &QueueHandle<Self>, source: &WlDataSource) {
-        let mut selections = self.state.selections.borrow_mut();
-        if !selections.drag_ended(source) {
-            selections.clipboard_cancelled(source);
+        if !self.drag_source_ended(source) {
+            self.state.selections.borrow_mut().clipboard_cancelled(source);
         }
-        drop(selections);
         self.update();
     }
     fn dnd_dropped(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource) {}
     fn dnd_finished(&mut self, _: &Connection, _: &QueueHandle<Self>, source: &WlDataSource) {
-        self.state.selections.borrow_mut().drag_ended(source);
+        self.drag_source_ended(source);
     }
     fn action(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource, _: DndAction) {}
 }

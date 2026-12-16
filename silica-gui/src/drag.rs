@@ -399,6 +399,13 @@ impl Gui {
         executor
     }
 
+    /// Tells the GUI that the drag the host ran for it ([`HostRequest::Drag`]) is over, wherever it was dropped or
+    /// cancelled. Until then, the widget the drag started from and the nodes around it don't take it back, so without
+    /// this they would refuse a drag from elsewhere that comes next.
+    pub fn drag_ended(&mut self) {
+        self.drag_source = None;
+    }
+
     /// Routes an input event during a drag that started in this GUI: the pointer moves the drag, releasing the primary
     /// button drops it and Escape cancels it. Widgets see pointer events blocked, and no other events. Everything is
     /// consumed.

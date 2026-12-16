@@ -56,7 +56,7 @@ pub enum HostRequest {
     /// platform's drag with it, citing the press of the primary button that is still held. The GUI then sees it as a
     /// drag from elsewhere (with [`Gui::drag_enter`] and the rest) wherever it goes over the GUI, and the host gives
     /// the data to [`Gui::drag_drop`] if it is dropped there. The press is the platform's from then: the GUI isn't told
-    /// of its release.
+    /// of its release. Call [`Gui::drag_ended`] when the platform says the drag is over, wherever it ended.
     Drag(DragData),
 }
 
