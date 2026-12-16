@@ -407,6 +407,23 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
             list.items[index] = item;
         }
     }
+    /// Scrolls the item at `index` into view, after the next layout, so it also works right after the items changed.
+    /// Selecting items from code doesn't scroll to them, so call this too where the user should see what was selected,
+    /// such as an item that was just renamed or added. The focus and the selection stay as they are. Does nothing if
+    /// the list has been deleted.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `index` is out of range.
+    pub fn reveal_item(&self, gui: &mut Gui, index: usize) {
+        let Some(list) = gui.get_widget(*self) else {
+            return;
+        };
+        let len = list.items.len();
+        assert!(index < len, "list index {index} is out of range for {len} items");
+        let row = list.state.borrow().rows[index];
+        gui.reveal(row);
+    }
     fn parts(&self, gui: &Gui) -> Option<ListParts<T>> {
         let list = gui.get_widget(*self)?;
         Some(ListParts {
@@ -653,6 +670,9 @@ impl Widget for ListRow {
         if let Some(rect) = self.state.borrow_mut().rects.get_mut(self.index) {
             *rect = area.background_rect;
         }
+    }
+    fn reveal_rect(&self, area: &Area) -> PhysicalRect {
+        area.border_rect()
     }
     fn input(&mut self, input: &GuiInput, context: &mut InputContext) -> InputAction {
         let rect = context.area().background_rect;

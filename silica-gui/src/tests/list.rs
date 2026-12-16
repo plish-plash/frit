@@ -275,6 +275,36 @@ fn moving_to_an_item_scrolls_it_into_view() {
 }
 
 #[test]
+fn revealing_an_item_scrolls_to_it() {
+    for layout in [ListLayout::Rows, ListLayout::Grid] {
+        let mut gui = test_gui();
+        let list = ListView::builder("Items", label_row)
+            .items(names(80))
+            .layout(layout)
+            .build(&mut gui, |_, _| {});
+        show(&mut gui, list, 300, 150);
+        let viewport = gui.get_parent(gui.get_widget(list).unwrap().content()).unwrap();
+        // Lays out the list, and checks that the whole row of the item at `index` is in view.
+        let assert_shown = |gui: &mut Gui, index: usize| {
+            gui.layout();
+            let view = gui.get_area(viewport).unwrap().content_rect;
+            let (_, rect) = gui.node_anchor(row(gui, list, index)).unwrap();
+            assert!(view.contains_rect(&rect), "{layout:?}: {rect:?} in {view:?}");
+        };
+        list.reveal_item(&mut gui, 60);
+        assert_shown(&mut gui, 60);
+        // Before the layout that places a new item.
+        list.insert(&mut gui, 80, "New".to_string());
+        list.reveal_item(&mut gui, 80);
+        assert_shown(&mut gui, 80);
+        list.set_items(&mut gui, names(100));
+        list.reveal_item(&mut gui, 0);
+        assert_shown(&mut gui, 0);
+        assert_eq!((gui.focused(), list.selected_index(&gui)), (None, None));
+    }
+}
+
+#[test]
 fn assistive_technology_sees_a_list_box() {
     let mut gui = test_gui();
     let list = ListView::multiple_builder("Items", label_row)
