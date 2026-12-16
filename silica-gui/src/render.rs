@@ -470,6 +470,8 @@ pub struct GuiRenderer<'a> {
     /// target coordinates: what is inside it needn't be added again.
     pub(crate) input_cover: PhysicalRect,
     pub(crate) scale: ScaleFactor,
+    /// The timers widgets asked for while they were drawn: when each widget's [`timer`](crate::Widget::timer) is due.
+    pub(crate) timers: Vec<(crate::NodeId, web_time::Instant)>,
     /// Where icons are found: the GUI's icon provider, then the theme.
     pub(crate) icons: &'a mut IconLookup,
 }
@@ -502,12 +504,18 @@ impl<'a> GuiRenderer<'a> {
             scroll: Vec::new(),
             input_cover: PhysicalRect::zero(),
             scale,
+            timers: Vec::new(),
             icons,
         }
     }
     /// The scale factor the GUI is drawn at. Themes and widgets convert their logical sizes with it.
     pub fn scale(&self) -> ScaleFactor {
         self.scale
+    }
+    /// Whether any of `rect`, in layout coordinates, is inside the scroll areas around it.
+    pub(crate) fn shows(&self, rect: PhysicalRect) -> bool {
+        let region = self.region();
+        (region.clip).is_none_or(|clip| clip.intersects(&rect.translate(region.offset)))
     }
     /// The theme, for drawing with.
     pub fn theme(&self) -> &Rc<Theme> {

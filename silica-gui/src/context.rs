@@ -117,13 +117,28 @@ impl<'a> InputContext<'a> {
 /// What [`Widget::draw`] gets: the renderer to draw with, the widget's area, and the foreground color for text and
 /// icons.
 pub struct DrawContext<'r, 'a> {
+    node: NodeId,
     renderer: &'r mut GuiRenderer<'a>,
     area: &'r Area,
 }
 
 impl<'r, 'a> DrawContext<'r, 'a> {
-    pub(crate) fn new(renderer: &'r mut GuiRenderer<'a>, area: &'r Area) -> Self {
-        DrawContext { renderer, area }
+    pub(crate) fn new(node: NodeId, renderer: &'r mut GuiRenderer<'a>, area: &'r Area) -> Self {
+        DrawContext { node, renderer, area }
+    }
+    /// Asks for the widget's [`timer`](Widget::timer) to be called once, after `delay`, replacing a timer it asked for
+    /// before, for a widget that moves by itself while it is shown, such as a progress bar for a task of unknown
+    /// length: its `timer` requests a redraw, and it asks again when it is drawn.
+    ///
+    /// Nothing is asked for if the widget is scrolled out of view, and a widget that isn't shown isn't drawn, so it
+    /// doesn't wake the app while nobody sees it. It is drawn again, and can go on, when it comes back into view. It is
+    /// drawn whenever anything else changes too, which would put off a timer of a fixed delay for as long as the
+    /// changes go on, so work out where it is from the time, and ask for what is left until it next moves.
+    pub fn request_timer(&mut self, delay: std::time::Duration) {
+        if self.renderer.shows(self.area.border_rect()) {
+            let at = web_time::Instant::now() + delay;
+            self.renderer.timers.push((self.node, at));
+        }
     }
     /// The widget's area. Draw within it.
     pub fn area(&self) -> &'r Area {

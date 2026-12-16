@@ -859,7 +859,7 @@ impl Gui {
             renderer.draw_surface(*surface, node.area.border_rect(), open);
         }
         if let Some(widget) = node.widget.as_mut() {
-            widget.draw(&mut DrawContext::new(renderer, &node.area));
+            widget.draw(&mut DrawContext::new(id, renderer, &node.area));
         }
         let focusable = node.widget.as_ref().is_some_and(|widget| widget.focusable());
         renderer.add_input_region(region, node.area.border_rect(), focusable, first_quad);
@@ -946,6 +946,7 @@ impl Gui {
                 targets.push((Some(index), size));
             }
         }
+        let mut timers = Vec::new();
         for (target, size) in targets {
             let surface = target.map(|index| self.popups[index].node);
             let mut tops = Vec::new();
@@ -982,9 +983,11 @@ impl Gui {
                     indicators,
                 );
             }
+            timers.append(&mut renderer.timers);
             drop(renderer);
             frame.upload(gpu, resources);
         }
+        self.add_timers(timers);
         self.needs_redraw = false;
     }
     /// Draws the frame that [`prepare`](Self::prepare) prepared into `pass`, which the host has begun on the render

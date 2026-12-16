@@ -178,9 +178,9 @@ pub trait Widget: Upcast + 'static {
     /// does. The events run with the next events the host runs. The default does nothing.
     fn dismissed(&mut self, context: &mut FocusContext) {}
     /// Called once when the timer the widget asked for is due ([`InputContext::request_timer`],
-    /// [`FocusContext::request_timer`]), for what happens over time without input: a caret blinking, or a held
-    /// button repeating. A widget has one timer at a time, and asks again here to be called again. Queue events and
-    /// request redraws on `context`, as in [`input`](Self::input). Timers aren't exact: the host calls this as soon as
+    /// [`FocusContext::request_timer`], [`DrawContext::request_timer`]), for what happens over time without input: a
+    /// caret blinking, or a held button repeating. A widget has one timer at a time, and asks again here to be called
+    /// again. Queue events and request redraws on `context`, as in [`input`](Self::input). Timers aren't exact: the host calls this as soon as
     /// it can after the timer is due, and a widget deleted first isn't called. The default does nothing.
     ///
     /// Timers need the host's help (see [`Gui::next_timer`]); a host that doesn't call [`Gui::handle_timers`] never

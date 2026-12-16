@@ -306,25 +306,29 @@ fn build_gui(gui: &mut Gui) -> NodeId {
         // A tab bar always comes with its panel, which holds the content. Here all four tabs share it, and the handler
         // is told which tab is selected; the `settings` example gives each tab its own page instead.
         .child({
+            let slider =
+                Slider::builder("Slider", 0.0..=1.0)
+                    .value(0.3)
+                    .grow()
+                    .build(gui, move |mut context, value| {
+                        let gui = context.gui();
+                        label.set_text(gui, &format!("Moved Slider {}", value));
+                        progress.set_value(gui, value);
+                    });
+            // The check box makes the progress bar one for a task of unknown length, which moves by itself.
+            let unknown = Button::checkbox_builder("Unknown Progress").build(gui, move |mut context, toggled| {
+                let gui = context.gui();
+                label.set_text(gui, &format!("Checkbox {}", if toggled { "On" } else { "Off" }));
+                if toggled {
+                    progress.set_indeterminate(gui);
+                } else {
+                    progress.set_value(gui, slider.value(gui));
+                }
+            });
             let content = Gui::row()
                 .gap(MetricRole::SPACING_RELATED)
-                .child(
-                    Button::checkbox_builder("Checkbox").build(gui, move |mut context, toggled| {
-                        label.set_text(
-                            context.gui(),
-                            &format!("Checkbox {}", if toggled { "On" } else { "Off" }),
-                        );
-                    }),
-                )
-                .child(
-                    Slider::builder("Slider", 0.0..=1.0)
-                        .grow()
-                        .build(gui, move |mut context, value| {
-                            let gui = context.gui();
-                            label.set_text(gui, &format!("Moved Slider {}", value));
-                            progress.set_value(gui, value);
-                        }),
-                )
+                .child(unknown)
+                .child(slider)
                 .build(gui);
             TabView::event_builder(content)
                 .tabs(["One", "Two", "Three", "Four"])
