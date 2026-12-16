@@ -8,8 +8,10 @@ mod form;
 mod group;
 mod label;
 mod list;
+mod list_core;
 mod menu;
 mod more;
+mod outline;
 mod picture;
 mod popover_button;
 mod progress;
@@ -24,11 +26,12 @@ mod table;
 mod tabs;
 mod text;
 mod titlebar;
+mod tree;
 
 pub use self::{
     action_bar::*, breadcrumbs::*, builder::*, button::*, dropdown::*, form::*, group::*, label::*, list::*, more::*,
     picture::*, popover_button::*, progress::*, scroll::*, segmented::*, slider::*, spin::*, split::*, splitter::*,
-    table::*, tabs::*, text::*, titlebar::*,
+    table::*, tabs::*, text::*, titlebar::*, tree::*,
 };
 pub(crate) use self::{exclusive::*, menu::*};
 use crate::*;
@@ -269,6 +272,21 @@ pub trait Widget: Upcast + 'static {
     /// the kind [`drop_kind`](Self::drop_kind) accepted. The widget queues its events and requests on `context`, as
     /// in [`input`](Self::input). The default does nothing.
     fn accept_drop(&mut self, data: &DragData, pointer: PhysicalPoint, context: &mut InputContext) {}
+    /// Whether the widget is in the way of something dragged to `pointer` (in the same coordinates as `area`), which is
+    /// inside its border box, and so of the widgets under it. The default is `true`. A widget that lies over others and
+    /// takes the pointer in only part of its area, such as a splitter's grip, returns `false` elsewhere.
+    fn covers(&self, pointer: PhysicalPoint, area: &Area, theme: &Theme) -> bool {
+        true
+    }
+    /// Whether the widget opens when something dragged is held over it for a moment, to show places to drop it that
+    /// aren't shown now, as a tree view's collapsed item expands. The default is `false`.
+    fn opens_for_drag(&self) -> bool {
+        false
+    }
+    /// Opens the widget, after something dragged was held over it while [`opens_for_drag`](Self::opens_for_drag). The
+    /// widget queues its events and requests on `context`, as in [`input`](Self::input). Like a
+    /// [timer](Self::timer), it needs the host's help. The default does nothing.
+    fn open_for_drag(&mut self, context: &mut InputContext) {}
 }
 
 impl<T: Widget> Upcast for T {

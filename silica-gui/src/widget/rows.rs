@@ -38,6 +38,8 @@ pub(super) struct Rows {
     len: usize,
     /// The least width of a grid's cells in grid units, or `None` for one item to a line as wide as the list.
     cell_width: Option<i32>,
+    /// Whether a list scrolled to its end stays there when items are added, as a log does.
+    follows_end: bool,
     /// How many items are in a line.
     columns: usize,
     /// The height of each line that has been laid out, in physical pixels. It may be from before the list's width
@@ -69,19 +71,26 @@ pub(super) struct Rows {
     kept: Option<Anchor>,
     /// The item to scroll to in the next [`update`].
     reveal: Option<usize>,
-    /// How far the content scrolled, and the scroll position, when [`update`] last had nothing left to do.
+    /// The item scrolled to last, until the list is scrolled otherwise: it stays in view if the view gets smaller, as
+    /// when a window gets less room than it asked for.
+    revealed: Option<usize>,
+    /// How far the content scrolled, the scroll position and the height of the view, when [`update`] last had nothing
+    /// left to do.
     range: i32,
     settled_at: f64,
+    settled_view: i32,
     /// Whether the rows have been laid out or changed since then.
     changed: bool,
 }
 
 impl Rows {
-    /// No rows, in lines of one, or of cells at least `cell_width` grid units wide.
-    pub fn new(cell_width: Option<i32>) -> Self {
+    /// No rows, in lines of one, or of cells at least `cell_width` grid units wide. With `follows_end`, a list
+    /// scrolled to its end stays there when items are added, rather than keeping what is at the top of the view there.
+    pub fn new(cell_width: Option<i32>, follows_end: bool) -> Self {
         Rows {
             len: 0,
             cell_width,
+            follows_end,
             columns: 1,
             heights: Vec::new(),
             estimate: 0,
@@ -98,8 +107,10 @@ impl Rows {
             anchor: None,
             kept: None,
             reveal: None,
+            revealed: None,
             range: 0,
             settled_at: 0.0,
+            settled_view: 0,
             changed: true,
         }
     }
@@ -212,7 +223,7 @@ impl Rows {
         }
         self.anchor = Some(if self.len == 0 || self.range <= 0 || position <= 0.0 {
             Anchor::Start
-        } else if position >= 1.0 {
+        } else if position >= 1.0 && self.follows_end {
             Anchor::End
         } else if let Some(kept) = self.kept.filter(|_| position == self.settled_at) {
             kept
@@ -305,62 +316,63 @@ impl Rows {
             self.lines = self.rows.iter().map(|(index, row)| (*index, row.node)).collect();
         }
     }
-    /// Notes that an item was inserted at `index`, in a list scrolled as in `scroll`.
-    pub fn inserted(&mut self, index: usize, scroll: &ScrollState) {
+    /// Notes that `count` items were inserted at `index`, in a list scrolled as in `scroll`.
+    pub fn inserted(&mut self, index: usize, count: usize, scroll: &ScrollState) {
         self.keep_place(scroll);
         let was_at_end = index == self.len && index == self.window.end;
-        self.len += 1;
+        self.len += count;
         if self.columns == 1 {
-            self.heights.insert(index, None);
+            self.heights.splice(index..index, std::iter::repeat_n(None, count));
         } else {
             self.forget_lines_from(index);
         }
-        let shift = |other: usize| if other >= index { other + 1 } else { other };
+        let shift = |other: usize| if other >= index { other + count } else { other };
         self.renumber(|other| Some(shift(other)));
         if let Some(Anchor::Item(item, _)) = &mut self.anchor {
             *item = shift(*item);
         }
         self.reveal = self.reveal.map(shift);
+        self.revealed = self.revealed.map(shift);
         self.current = self.current.map(shift);
         if index < self.window.start {
-            self.window = self.window.start + 1..self.window.end + 1;
+            self.window = self.window.start + count..self.window.end + count;
         } else if index < self.window.end || was_at_end {
-            self.window.end += 1;
             // Inserting many items before the next layout builds no more rows than scrolling does.
-            if self.window.len() > self.window_len.max(MIN_BUILT) {
-                self.window.end -= 1;
-            }
+            let most = self.window.start + self.window_len.max(MIN_BUILT);
+            self.window.end = (self.window.end + count).min(most.max(self.window.end));
         }
         self.changed = true;
     }
-    /// Notes that the item at `index` was removed, from a list scrolled as in `scroll`, and returns its row to delete,
-    /// if it was built.
-    pub fn removed(&mut self, index: usize, scroll: &ScrollState) -> Option<NodeId> {
+    /// Notes that `count` items from `index` on were removed, from a list scrolled as in `scroll`, and returns the
+    /// rows to delete, of those that were built.
+    pub fn removed(&mut self, index: usize, count: usize, scroll: &ScrollState) -> Vec<NodeId> {
         self.keep_place(scroll);
-        self.len -= 1;
+        let end = index + count;
+        self.len -= count;
         if self.columns == 1 {
-            self.heights.remove(index);
+            self.heights.drain(index..end);
         } else {
             self.forget_lines_from(index);
         }
-        let row = self.row(index);
-        self.renumber(|other| match other.cmp(&index) {
-            std::cmp::Ordering::Less => Some(other),
-            std::cmp::Ordering::Equal => None,
-            std::cmp::Ordering::Greater => Some(other - 1),
-        });
-        let shift = |other: usize| if other > index { other - 1 } else { other };
+        let removed = self.rows.range(index..end).map(|(_, row)| row.node).collect();
+        let shift = |other: usize| match other {
+            other if other < index => Some(other),
+            other if other < end => None,
+            other => Some(other - count),
+        };
+        self.renumber(shift);
         if let Some(Anchor::Item(item, _)) = &mut self.anchor {
-            *item = shift(*item).min(self.len.saturating_sub(1));
+            *item = shift(*item).unwrap_or(index).min(self.len.saturating_sub(1));
         }
-        self.reveal = self.reveal.filter(|reveal| *reveal != index).map(shift);
-        self.current = self.current.filter(|current| *current != index).map(shift);
-        let before = usize::from(index < self.window.start);
-        let within = usize::from(self.window.contains(&index));
-        self.window = self.window.start - before..self.window.end - before - within;
+        self.reveal = self.reveal.and_then(shift);
+        self.revealed = self.revealed.and_then(shift);
+        self.current = self.current.and_then(shift);
+        // How many of those removed were before `position`.
+        let before = |position: usize| position.clamp(index, end) - index;
+        self.window = self.window.start - before(self.window.start)..self.window.end - before(self.window.end);
         self.window = self.at_least_min(self.window.clone());
         self.changed = true;
-        row
+        removed
     }
     /// Notes that every item was replaced, with `len` others, in a list scrolled as in `scroll`. The list stays
     /// scrolled to about the same index.
@@ -371,7 +383,7 @@ impl Rows {
         if let Some(Anchor::Item(item, _)) = &mut self.anchor {
             *item = (*item).min(len.saturating_sub(1));
         }
-        (self.reveal, self.current) = (None, None);
+        (self.reveal, self.revealed, self.current) = (None, None, None);
         let start = match self.anchor {
             Some(Anchor::Item(item, _)) => item,
             Some(Anchor::End) => len,
@@ -397,6 +409,7 @@ impl Rows {
         }
         self.renumber(|index| Some(moved[index]));
         self.reveal = self.reveal.map(|index| moved[index]);
+        self.revealed = self.revealed.map(|index| moved[index]);
         self.current = self.current.map(|index| moved[index]);
         if from_start {
             self.anchor = Some(Anchor::Start);
@@ -610,6 +623,14 @@ pub(super) fn update(gui: &mut Gui, rows: &SharedRows, scroll: &ScrollState, con
         return;
     };
     let view = scroll.view.get().height;
+    {
+        let mut rows = rows.borrow_mut();
+        if rows.anchor.is_none() && position != rows.settled_at {
+            rows.revealed = None;
+        } else if view < rows.settled_view {
+            rows.reveal = rows.reveal.or(rows.revealed);
+        }
+    }
     let theme = gui.theme().clone();
     let (anchor, offset, range) = {
         let mut rows = rows.borrow_mut();
@@ -667,10 +688,13 @@ pub(super) fn update(gui: &mut Gui, rows: &SharedRows, scroll: &ScrollState, con
     };
     rows.kept = in_place.then_some(anchor);
     (rows.anchor, rows.changed) = (None, false);
-    (rows.range, rows.settled_at) = (range, scroll.position().y);
+    (rows.range, rows.settled_at, rows.settled_view) = (range, scroll.position().y, view);
     // The scroll areas around the list show the row too.
-    if let Some(row) = rows.reveal.take().and_then(|index| rows.row(index)) {
-        gui.reveal(row);
+    if let Some(index) = rows.reveal.take() {
+        rows.revealed = Some(index);
+        if let Some(row) = rows.row(index) {
+            gui.reveal(row);
+        }
     }
 }
 

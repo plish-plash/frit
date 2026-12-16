@@ -80,6 +80,7 @@ All sizes are in logical pixels, on a grid of **4**.
 | `window.padding`, `panel.padding` | 16 | As much as a section's space, so content is as far from a border as sections are from each other. |
 | `control.height` | 28 | A 20-pixel line of body text with 4 pixels above and below. |
 | `list.row_padding` | 4 above and below, 16 at the sides | The sides match `panel.padding`, so a row's content lines up with the content around the list. |
+| `tree.indent` | 16 | An icon's width, so the arrow before an item is as easy to hit as an icon, and a deep tree still fits in a sidebar. |
 | `separator.width` | 1 | The same as a container's border. |
 
 ## Typography

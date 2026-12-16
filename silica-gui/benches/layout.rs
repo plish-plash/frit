@@ -124,6 +124,37 @@ fn long_list(theme: &Rc<Theme>) {
         gui.layout();
         before.elapsed()
     });
+
+    // As a tree of 100 items with 500 in each: expanding and collapsing all of them, and one.
+    let (mut gui, tree) = {
+        let mut gui = self::gui(theme, 800);
+        let tree = TreeView::builder("Items", |gui, item: &usize| {
+            let name = Label::builder(&format!("Item number {item}")).build(gui);
+            name.into()
+        })
+        .grow()
+        .build(&mut gui, |_, _| {});
+        let top = tree.extend(&mut gui, None, [0]);
+        for item in tree.extend(&mut gui, Some(top[0]), 0..100) {
+            tree.extend(&mut gui, Some(item), 0..ITEMS / 100);
+            tree.set_expanded(&mut gui, item, true);
+        }
+        tree.set_expanded(&mut gui, top[0], true);
+        let root = gui.root();
+        gui.add_child(root, tree);
+        gui.layout();
+        (gui, tree)
+    };
+    let top = tree.children(&gui, None)[0];
+    let one = tree.children(&gui, Some(top))[0];
+    for (name, item) in [("one item", one), ("all", top)] {
+        time(&format!("a tree, {name} expanded or collapsed"), &mut |iteration| {
+            let before = Instant::now();
+            tree.set_expanded(&mut gui, item, iteration % 2 == 0);
+            gui.layout();
+            before.elapsed()
+        });
+    }
 }
 
 /// A change to time a layout after.

@@ -27,6 +27,7 @@ metrics:
   tab.gap: 4
   spin.min_width: 96
   list.row_padding: [4, 16]
+  tree.indent: 16
   splitter.grab: 4
   scrollbar.width: 16
   icon.size: 16
@@ -73,14 +74,14 @@ states:
 visuals:
   button:
     normal:
-      rect: { min: [36, 0], max: [68, 32] }
+      rect: { min: [54, 0], max: [86, 32] }
       insets: 14
-      inner: { min: [70, 0], max: [102, 32] }
+      inner: { min: [88, 0], max: [120, 32] }
       colors: { fill: "#fcfcfc", border: "#cecece", highlight: "#ffffff", shadow: "#bbbbbb" }
     hover:
-      rect: { min: [36, 0], max: [68, 32] }
+      rect: { min: [54, 0], max: [86, 32] }
       insets: 14
-      inner: { min: [70, 0], max: [102, 32] }
+      inner: { min: [88, 0], max: [120, 32] }
       colors: { fill: "#fcfcfc", border: "#bbbbbb", highlight: "#ffffff", shadow: "#bbbbbb" }
     press:
       rect: { min: [34, 34], max: [66, 66] }
@@ -88,9 +89,9 @@ visuals:
       inner: { min: [0, 34], max: [32, 66] }
       colors: { fill: "#f0f0f0", border: "#cecece", highlight: "#ffffff", shadow: "#d9d9d9" }
     toggled:
-      rect: { min: [36, 0], max: [68, 32] }
+      rect: { min: [54, 0], max: [86, 32] }
       insets: 14
-      inner: { min: [70, 0], max: [102, 32] }
+      inner: { min: [88, 0], max: [120, 32] }
       colors: { fill: "#c1e6ff", border: "#9dd6fd", highlight: "#ffffff", shadow: "#8ac3e9" }
     toggled_press:
       rect: { min: [34, 34], max: [66, 66] }
@@ -99,15 +100,15 @@ visuals:
       colors: { fill: "#c1e6ff", border: "#9dd6fd", highlight: "#ffffff", shadow: "#b2e0ff" }
   button.default:
     normal:
-      rect: { min: [36, 0], max: [68, 32] }
+      rect: { min: [54, 0], max: [86, 32] }
       insets: 14
-      inner: { min: [70, 0], max: [102, 32] }
+      inner: { min: [88, 0], max: [120, 32] }
       colors: { fill: "#f7fff5", border: "#b1dcac", highlight: "#ffffff", shadow: "#9ec999" }
       foreground: "#022901"
     hover:
-      rect: { min: [36, 0], max: [68, 32] }
+      rect: { min: [54, 0], max: [86, 32] }
       insets: 14
-      inner: { min: [70, 0], max: [102, 32] }
+      inner: { min: [88, 0], max: [120, 32] }
       colors: { fill: "#f7fff5", border: "#9ec999", highlight: "#ffffff", shadow: "#9ec999" }
       foreground: "#022901"
     press:
@@ -118,15 +119,15 @@ visuals:
       foreground: "#022901"
   button.delete:
     normal:
-      rect: { min: [36, 0], max: [68, 32] }
+      rect: { min: [54, 0], max: [86, 32] }
       insets: 14
-      inner: { min: [70, 0], max: [102, 32] }
+      inner: { min: [88, 0], max: [120, 32] }
       colors: { fill: "#fffbfb", border: "#feb9c1", highlight: "#ffffff", shadow: "#e9a6ae" }
       foreground: "#3d0916"
     hover:
-      rect: { min: [36, 0], max: [68, 32] }
+      rect: { min: [54, 0], max: [86, 32] }
       insets: 14
-      inner: { min: [70, 0], max: [102, 32] }
+      inner: { min: [88, 0], max: [120, 32] }
       colors: { fill: "#fffbfb", border: "#e9a6ae", highlight: "#ffffff", shadow: "#e9a6ae" }
       foreground: "#3d0916"
     press:
@@ -137,15 +138,15 @@ visuals:
       foreground: "#3d0916"
   button.warning:
     normal:
-      rect: { min: [36, 0], max: [68, 32] }
+      rect: { min: [54, 0], max: [86, 32] }
       insets: 14
-      inner: { min: [70, 0], max: [102, 32] }
+      inner: { min: [88, 0], max: [120, 32] }
       colors: { fill: "#fffbf9", border: "#fbbfa1", highlight: "#ffffff", shadow: "#e7ac8f" }
       foreground: "#381400"
     hover:
-      rect: { min: [36, 0], max: [68, 32] }
+      rect: { min: [54, 0], max: [86, 32] }
       insets: 14
-      inner: { min: [70, 0], max: [102, 32] }
+      inner: { min: [88, 0], max: [120, 32] }
       colors: { fill: "#fffbf9", border: "#e7ac8f", highlight: "#ffffff", shadow: "#e7ac8f" }
       foreground: "#381400"
     press:
@@ -156,15 +157,15 @@ visuals:
       foreground: "#381400"
   button.create:
     normal:
-      rect: { min: [36, 0], max: [68, 32] }
+      rect: { min: [54, 0], max: [86, 32] }
       insets: 14
-      inner: { min: [70, 0], max: [102, 32] }
+      inner: { min: [88, 0], max: [120, 32] }
       colors: { fill: "#f4fffd", border: "#90e0d5", highlight: "#ffffff", shadow: "#7dccc2" }
       foreground: "#002723"
     hover:
-      rect: { min: [36, 0], max: [68, 32] }
+      rect: { min: [54, 0], max: [86, 32] }
       insets: 14
-      inner: { min: [70, 0], max: [102, 32] }
+      inner: { min: [88, 0], max: [120, 32] }
       colors: { fill: "#f4fffd", border: "#7dccc2", highlight: "#ffffff", shadow: "#7dccc2" }
       foreground: "#002723"
     press:
@@ -175,15 +176,15 @@ visuals:
       foreground: "#002723"
   button.send:
     normal:
-      rect: { min: [36, 0], max: [68, 32] }
+      rect: { min: [54, 0], max: [86, 32] }
       insets: 14
-      inner: { min: [70, 0], max: [102, 32] }
+      inner: { min: [88, 0], max: [120, 32] }
       colors: { fill: "#fbfcff", border: "#c1cbff", highlight: "#ffffff", shadow: "#aeb7ef" }
       foreground: "#181a45"
     hover:
-      rect: { min: [36, 0], max: [68, 32] }
+      rect: { min: [54, 0], max: [86, 32] }
       insets: 14
-      inner: { min: [70, 0], max: [102, 32] }
+      inner: { min: [88, 0], max: [120, 32] }
       colors: { fill: "#fbfcff", border: "#aeb7ef", highlight: "#ffffff", shadow: "#aeb7ef" }
       foreground: "#181a45"
     press:
@@ -231,14 +232,14 @@ visuals:
       colors: { fill: "#f9f9f9", border: "#d9d9d9" }
   button.segment:
     normal:
-      rect: { min: [36, 0], max: [68, 32] }
+      rect: { min: [54, 0], max: [86, 32] }
       insets: 14
-      inner: { min: [70, 0], max: [102, 32] }
+      inner: { min: [88, 0], max: [120, 32] }
       colors: { fill: "#fcfcfc", border: "#cecece", highlight: "#ffffff", shadow: "#bbbbbb" }
     hover:
-      rect: { min: [36, 0], max: [68, 32] }
+      rect: { min: [54, 0], max: [86, 32] }
       insets: 14
-      inner: { min: [70, 0], max: [102, 32] }
+      inner: { min: [88, 0], max: [120, 32] }
       colors: { fill: "#fcfcfc", border: "#bbbbbb", highlight: "#ffffff", shadow: "#bbbbbb" }
     press:
       rect: { min: [34, 34], max: [66, 66] }
@@ -246,9 +247,9 @@ visuals:
       inner: { min: [0, 34], max: [32, 66] }
       colors: { fill: "#f0f0f0", border: "#cecece", highlight: "#ffffff", shadow: "#d9d9d9" }
     toggled:
-      rect: { min: [36, 0], max: [68, 32] }
+      rect: { min: [54, 0], max: [86, 32] }
       insets: 14
-      inner: { min: [70, 0], max: [102, 32] }
+      inner: { min: [88, 0], max: [120, 32] }
       colors: { fill: "#c1e6ff", border: "#9dd6fd", highlight: "#ffffff", shadow: "#8ac3e9" }
     toggled_press:
       rect: { min: [34, 34], max: [66, 66] }
@@ -324,10 +325,13 @@ visuals:
       colors: { border: "#bbbbbb" }
   arrow.up.small:
     normal:
-      rect: { min: [18, 0], max: [34, 16] }
+      rect: { min: [36, 0], max: [52, 16] }
   arrow.down.small:
     normal:
       rect: { min: [0, 0], max: [16, 16] }
+  arrow.right.small:
+    normal:
+      rect: { min: [18, 0], max: [34, 16] }
 icons:
   list-add: icons/list-add.svg
   list-remove: icons/list-remove.svg

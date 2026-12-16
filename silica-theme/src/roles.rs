@@ -467,6 +467,9 @@ impl MetricRole {
     pub const SPIN_BUTTON_WIDTH: MetricRole = MetricRole("spin.button_width");
     /// The space between a list view's row (or grid cell) and its content: side offsets.
     pub const LIST_ROW_PADDING: MetricRole = MetricRole("list.row_padding");
+    /// How far an item of a tree view is indented from the item it is inside, which is also the width of the arrow
+    /// before each item. About an icon's width.
+    pub const TREE_INDENT: MetricRole = MetricRole("tree.indent");
     /// How far to either side of a splitter's divider it can be grabbed, over the panes. The divider itself is a line
     /// [`SEPARATOR_WIDTH`](Self::SEPARATOR_WIDTH) thick, which would be hard to hit alone.
     pub const SPLITTER_GRAB: MetricRole = MetricRole("splitter.grab");
@@ -507,6 +510,7 @@ impl MetricRole {
         Self::SPIN_MIN_WIDTH,
         Self::SPIN_BUTTON_WIDTH,
         Self::LIST_ROW_PADDING,
+        Self::TREE_INDENT,
         Self::SPLITTER_GRAB,
         Self::SCROLLBAR_WIDTH,
         Self::ICON_SIZE,
@@ -614,8 +618,10 @@ impl VisualRole {
     pub const GRIP_COLUMN: VisualRole = VisualRole("grip.column");
     /// A small arrow pointing up, as on a spin box's up button, which is half a control tall.
     pub const ARROW_UP_SMALL: VisualRole = VisualRole("arrow.up.small");
-    /// A small arrow pointing down, as on a spin box's down button.
+    /// A small arrow pointing down, as on a spin box's down button, or before a tree view's expanded item.
     pub const ARROW_DOWN_SMALL: VisualRole = VisualRole("arrow.down.small");
+    /// A small arrow pointing right, as before a tree view's collapsed item.
+    pub const ARROW_RIGHT_SMALL: VisualRole = VisualRole("arrow.right.small");
     /// The arrow beside the heading of the column a table is sorted by, ascending, so pointing up. Falls back to
     /// [`ARROW_UP_SMALL`](Self::ARROW_UP_SMALL). It should look different from a dropdown button's arrow, since the
     /// heading opens nothing.
@@ -664,6 +670,7 @@ impl VisualRole {
         Self::ARROW_DOWN,
         Self::ARROW_UP_SMALL,
         Self::ARROW_DOWN_SMALL,
+        Self::ARROW_RIGHT_SMALL,
         Self::GRIP,
         Self::TRACK,
         Self::PROGRESS,

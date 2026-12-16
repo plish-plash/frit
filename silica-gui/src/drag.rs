@@ -4,7 +4,10 @@ use std::{
     any::{Any, TypeId},
     path::PathBuf,
     rc::Rc,
+    time::Duration,
 };
+
+use web_time::Instant;
 
 use crate::{render::ScrollRegion, *};
 
@@ -102,6 +105,9 @@ impl DragData {
 /// How a drop target hands what was dropped to its handler.
 type Deliver = Rc<dyn Fn(&mut EventExecutor, &DragData)>;
 
+/// Whether a drop target accepts drops now.
+type Condition = Rc<dyn Fn(&Gui) -> bool>;
+
 /// What a node accepts when something is dragged onto it, and what it does with it. Set one with
 /// [`Builder::drop_target`] or [`Gui::set_drop_target`].
 ///
@@ -114,6 +120,7 @@ pub struct DropTarget {
     kind: DragKind,
     alternative: CommandId,
     deliver: Deliver,
+    condition: Option<Condition>,
 }
 
 impl DropTarget {
@@ -131,6 +138,7 @@ impl DropTarget {
                     executor.queue(&on_drop, text.to_string());
                 }
             }),
+            condition: None,
         }
     }
     /// Accepts files, whose paths `on_drop` gets. `alternative` is the command that does the same from the keyboard,
@@ -148,6 +156,7 @@ impl DropTarget {
                     executor.queue(&on_drop, files.to_vec());
                 }
             }),
+            condition: None,
         }
     }
     /// Accepts values of the app's own type `T`, which `on_drop` gets. `alternative` is the command that does the same
@@ -166,6 +175,21 @@ impl DropTarget {
                     executor.queue(&on_drop, value.clone());
                 }
             }),
+            condition: None,
+        }
+    }
+    /// Accepts drops only while `condition` holds too, replacing a condition given before. It is asked while something
+    /// is dragged over the node and when it is dropped, so the ring shows only where a drop does something: a folder
+    /// doesn't take files that are in it already, for example.
+    pub fn only_if(mut self, condition: impl Fn(&Gui) -> bool + 'static) -> Self {
+        self.condition = Some(Rc::new(condition));
+        self
+    }
+    /// Accepts drops only while `condition` holds too, beside the condition it has.
+    pub(crate) fn also_only_if(self, condition: impl Fn(&Gui) -> bool + 'static) -> Self {
+        match self.condition.clone() {
+            Some(before) => self.only_if(move |gui| before(gui) && condition(gui)),
+            None => self.only_if(condition),
         }
     }
     /// The kind of data it accepts.
@@ -188,6 +212,8 @@ pub(crate) struct DragState {
     target: Option<(NodeId, DragKind)>,
     /// Whether the host doesn't know where the drag is (see [`Gui::drag_anywhere`]).
     anywhere: bool,
+    /// The widget under the pointer that opens if the drag is held over it ([`Widget::opens_for_drag`]), and when.
+    opening: Option<(NodeId, Instant)>,
 }
 
 impl Gui {
@@ -248,6 +274,7 @@ impl Gui {
             data: Some(data),
             target: None,
             anywhere: false,
+            opening: None,
         });
         self.update_drag_target();
     }
@@ -294,6 +321,7 @@ impl Gui {
             data: None,
             target: None,
             anywhere: false,
+            opening: None,
         });
     }
     /// Moves the drag from elsewhere to `point`, in the coordinates of [`set_area`](Self::set_area), and returns the
@@ -327,6 +355,7 @@ impl Gui {
         };
         let drag = self.drag.as_mut()?;
         drag.anywhere = true;
+        drag.opening = None;
         if drag.target != target {
             drag.target = target;
             self.needs_redraw = true;
@@ -432,8 +461,13 @@ impl Gui {
         let Some(kinds) = self.drag.as_ref().map(|drag| drag.kinds.clone()) else {
             return;
         };
-        let target = self.drop_target_at(&kinds);
+        let under = self.node_under_drag();
+        let target = self.drop_target_at(under, &kinds);
+        let opening = self.opening_at(under);
         let drag = self.drag.as_mut().unwrap();
+        if drag.opening.map(|(node, _)| node) != opening {
+            drag.opening = opening.map(|node| (node, Instant::now() + OPEN_DELAY));
+        }
         if drag.target != target {
             drag.target = target;
             self.needs_redraw = true;
@@ -444,20 +478,48 @@ impl Gui {
             CursorIcon::NoDrop
         };
     }
-    /// The node under the pointer that accepts one of `kinds`, with the kind it takes: the topmost node under it, or
-    /// the nearest of its ancestors, that does. Only the root's tree takes drops.
-    fn drop_target_at(&self, kinds: &[DragKind]) -> Option<(NodeId, DragKind)> {
+    /// The topmost node under the pointer, for a drag. Only the root's tree takes drops.
+    fn node_under_drag(&self) -> Option<NodeId> {
         if !self.pointer_inside || self.pointer_surface.is_some() || self.popups.iter().any(|popup| popup.modal) {
             return None;
         }
-        let mut node = self.node_at(self.top_node(), self.base_region(self.top_node()), self.pointer);
-        while let Some(id) = node {
-            if let Some(kind) = self.accepted_kind(id, kinds) {
-                return Some((id, kind));
-            }
-            node = self.parents.get(id).copied();
+        self.node_at(self.top_node(), self.base_region(self.top_node()), self.pointer)
+    }
+    /// The node that accepts one of `kinds`, with the kind it takes: `under`, or the nearest of its ancestors that
+    /// does.
+    fn drop_target_at(&self, under: Option<NodeId>, kinds: &[DragKind]) -> Option<(NodeId, DragKind)> {
+        std::iter::successors(under, |id| self.parents.get(*id).copied())
+            .find_map(|id| Some((id, self.accepted_kind(id, kinds)?)))
+    }
+    /// The widget that opens if a drag is held over `under`: its own or its nearest ancestor's, but not one that the
+    /// drag started from.
+    fn opening_at(&self, under: Option<NodeId>) -> Option<NodeId> {
+        std::iter::successors(under, |id| self.parents.get(*id).copied()).find(|id| {
+            let widget = self.nodes[*id].widget.as_ref();
+            widget.is_some_and(|widget| widget.opens_for_drag())
+                && self.enabled(*id)
+                && !self.drag_source.is_some_and(|source| self.is_inside(source, *id))
+        })
+    }
+    /// When the widget that a drag is held over opens, if one does.
+    pub(crate) fn open_for_drag_due(&self) -> Option<Instant> {
+        self.drag.as_ref()?.opening.map(|(_, at)| at)
+    }
+    /// Opens the widget that a drag was held over, if it is due at `now`.
+    pub(crate) fn open_due_for_drag(&mut self, now: Instant, executor: &mut EventExecutor) {
+        let Some(drag) = &mut self.drag else {
+            return;
+        };
+        let Some((id, _)) = drag.opening.take_if(|(_, at)| *at <= now) else {
+            return;
+        };
+        if let Some(node) = self.nodes.get_mut(id)
+            && let Some(widget) = node.widget.as_mut()
+        {
+            executor.current = Some(CurrentWidget::of(id, widget.as_ref()));
+            widget.open_for_drag(&mut InputContext::new(&node.area, executor, &self.theme, false));
+            executor.current = None;
         }
-        None
     }
     /// The kind of `kinds` that `id` accepts, if it accepts one: its drop target's, or its widget's
     /// ([`Widget::drop_kind`]). A disabled node accepts nothing, nor does the node the drag started from or one around
@@ -467,12 +529,15 @@ impl Gui {
             return None;
         }
         if let Some(target) = self.tables.drop_targets.get(id) {
-            return (kinds.contains(&target.kind) && target.alternative.is_enabled(self)).then_some(target.kind);
+            let accepts = kinds.contains(&target.kind)
+                && target.alternative.is_enabled(self)
+                && target.condition.as_ref().is_none_or(|condition| condition(self));
+            return accepts.then_some(target.kind);
         }
         self.nodes[id].widget.as_ref()?.drop_kind(kinds)
     }
     /// The topmost node under `point` in `id`'s subtree, seen through `region`: the last child, deepest first, whose
-    /// border box holds it.
+    /// border box holds it and whose widget [covers](Widget::covers) it.
     fn node_at(&self, id: NodeId, region: ScrollRegion, point: PhysicalPoint) -> Option<NodeId> {
         let node = self.nodes.get(id)?;
         if node.area.hidden || node.style.visibility != Visibility::Visible || !region.contains(point) {
@@ -488,7 +553,10 @@ impl Gui {
                 return Some(hit);
             }
         }
-        node.area.border_rect().contains(point - region.offset).then_some(id)
+        let point = point - region.offset;
+        let covers = node.area.border_rect().contains(point)
+            && (node.widget.as_ref()).is_none_or(|widget| widget.covers(point, &node.area, &self.theme));
+        covers.then_some(id)
     }
     /// The node the drop ring is drawn around: the drag's target, if it is shown.
     pub(crate) fn drop_indicator(&self) -> Option<NodeId> {
@@ -498,6 +566,10 @@ impl Gui {
 
 /// How far the pointer moves from a press before it is a drag, in logical pixels.
 const DRAG_DISTANCE: f32 = 4.0;
+
+/// How long something dragged is held over a widget before the widget opens ([`Widget::opens_for_drag`]): long enough
+/// that dragging across it doesn't.
+const OPEN_DELAY: Duration = Duration::from_millis(700);
 
 /// The drop ring role matching a focus indicator role, so that the ring has the shape the node's focus indicator has.
 pub(crate) fn drop_role(focus_role: VisualRole) -> VisualRole {

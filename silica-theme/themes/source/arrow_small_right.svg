@@ -1,0 +1,5 @@
+<svg width="8" height="8" viewBox="0 0 8 8" xmlns="http://www.w3.org/2000/svg">
+  <!-- The small arrow pointing right, before a tree's collapsed item: the triangle of arrow_small.svg, turned. A single
+       shape, drawn in the foreground color. -->
+  <polygon points="2.27,1 2.27,7 7.46,4" fill="#000"/>
+</svg>

@@ -305,6 +305,52 @@ fn revealing_an_item_scrolls_to_it() {
 }
 
 #[test]
+fn a_revealed_item_stays_in_view_when_the_view_shrinks() {
+    let mut gui = test_gui();
+    let list = ListView::builder("Items", label_row)
+        .items(names(1000))
+        .build(&mut gui, |_, _| {});
+    list.reveal_item(&mut gui, 700);
+    let root = Gui::column().child(list).build(&mut gui);
+    gui.set_root(root);
+    let resize = |gui: &mut Gui, height| {
+        gui.set_fixed_size(list, FixedSize::new(Some(200), Some(height)));
+        gui.layout();
+    };
+    // As when a window first gets less room than it asked for.
+    resize(&mut gui, 600);
+    assert!(items_in_view(&gui, list).contains(&700));
+    resize(&mut gui, 300);
+    assert!(items_in_view(&gui, list).contains(&700));
+    // Not once the user has scrolled.
+    resize(&mut gui, 600);
+    let center = view(&gui, list).center();
+    send(&mut gui, InputEvent::MouseMotion(center));
+    send(&mut gui, wheel_down(5.0));
+    gui.layout();
+    let first = items_in_view(&gui, list).start;
+    resize(&mut gui, 100);
+    assert_eq!(items_in_view(&gui, list).start, first);
+}
+
+#[test]
+fn keys_with_alt_are_left_to_the_app() {
+    let mut gui = test_gui();
+    let list = ListView::builder("Items", label_row)
+        .items(names(5))
+        .selected_index(2)
+        .build(&mut gui, |_, _| panic!("the selection doesn't change"));
+    show(&mut gui, list, 200, 300);
+    gui.set_focus(gui.get_widget(list).unwrap().content());
+    let alt = Modifiers {
+        alt: true,
+        ..Modifiers::NONE
+    };
+    let (_, unhandled) = send(&mut gui, key(alt, Key::ArrowUp));
+    assert!(unhandled.is_some());
+}
+
+#[test]
 fn assistive_technology_sees_a_list_box() {
     let mut gui = test_gui();
     let list = ListView::multiple_builder("Items", label_row)

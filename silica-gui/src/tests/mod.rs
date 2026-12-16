@@ -34,6 +34,7 @@ mod timer;
 mod titlebar;
 mod tooltip;
 mod tree;
+mod tree_view;
 
 use std::{cell::RefCell, rc::Rc};
 

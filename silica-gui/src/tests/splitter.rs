@@ -235,3 +235,26 @@ fn assistive_technology_sees_a_splitter() {
     executor.execute(&mut gui, &mut ());
     assert_eq!(*moved.borrow(), [100 + Splitter::KEY_STEP]);
 }
+
+#[test]
+fn panes_take_drops_under_the_grip() {
+    let mut gui = test_gui();
+    let (first, second) = (TextField::builder("First"), TextField::builder("Second"));
+    let first = first.build(&mut gui, |_, _| {});
+    let second = second.build(&mut gui, |_, _| {});
+    let splitter = Splitter::builder("Panes", first, second)
+        .position(200)
+        .grow()
+        .build(&mut gui);
+    column_gui(&mut gui, &[splitter.into()]);
+    gui.drag_enter([DragKind::Text]);
+    for pane in [NodeId::from(first), second.into()] {
+        let center = gui.get_area(pane).unwrap().border_rect().center();
+        gui.drag_motion(center);
+        assert_eq!(gui.drag_target(), Some(pane));
+    }
+    // Not where the divider would be grabbed.
+    let edge = gui.get_area(first).unwrap().border_rect();
+    gui.drag_motion(PhysicalPoint::new(edge.max_x() - 1, edge.center().y));
+    assert_eq!(gui.drag_target(), None);
+}

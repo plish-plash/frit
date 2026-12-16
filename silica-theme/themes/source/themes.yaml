@@ -22,6 +22,7 @@ atlas:
     dropdown_arrow: { svg: dropdown_arrow.svg }
     arrow_small_down: { svg: arrow_small.svg }
     arrow_small_up: { svg: arrow_small.svg, flip: true }
+    arrow_small_right: { svg: arrow_small_right.svg }
     # The inset frame of text fields. The insets are its border in layout.
     panel_inset: { svg: panel_inset.svg, insets: [2, 1, 2, 1] }
     # A window's title bar, when silica draws it: flat, with a line at the bottom. The insets are its border.
@@ -109,6 +110,7 @@ themes:
         spin.min_width: 96
         # The sides are `panel.padding`, so that a row's content lines up with the content around the list.
         list.row_padding: [4, 16]
+        tree.indent: 16
         # How far to either side of its 1-pixel line a splitter's divider can be grabbed.
         splitter.grab: 4
         scrollbar.width: 16
@@ -360,6 +362,8 @@ themes:
           normal: { image: arrow_small_up }
         arrow.down.small:
           normal: { image: arrow_small_down }
+        arrow.right.small:
+          normal: { image: arrow_small_right }
 
       # Icons, named as in the freedesktop icon naming specification: SVGs in the themes' directory, not in the atlas,
       # rasterized at the size they are drawn. They have no colors: they are drawn in the foreground color.
@@ -614,4 +618,6 @@ themes:
           normal: { image: arrow_small_up }
         arrow.down.small:
           normal: { image: arrow_small_down }
+        arrow.right.small:
+          normal: { image: arrow_small_right }
       icons: *icons

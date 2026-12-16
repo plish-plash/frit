@@ -81,6 +81,7 @@ A theme must define these roles, or roles they fall back to. Apps can use roles 
 | `spin.min_width` | The minimum width of a spin box, including its buttons. |
 | `spin.button_width` | The width of a spin box's up and down buttons. |
 | `list.row_padding` | Side offsets: the space between a list view's row (or grid cell) and its content. Its sides should match `panel.padding`, so that a row's content lines up with the content around the list. |
+| `tree.indent` | How far an item of a tree view is indented from the item it is inside, which is also the width of the space for the arrow before each item. |
 | `splitter.grab` | How far to either side of a splitter's divider it can be grabbed, over the panes. The divider is a line `separator.width` thick, in the `separator` color, which would be hard to hit alone. |
 | `scrollbar.width` | The thickness of a scroll area's scrollbars, and the size of the empty square where two of them meet. |
 | `icon.size` | The size of an icon's square. Icons are drawn as large as fits in it. |
@@ -121,7 +122,8 @@ All metrics except `button.padding`, `field.padding`, `segment.overlap`, `list.r
 | `arrow.down` | The arrow at the right of a dropdown button, at its size in the atlas, centered. |
 | `grip` | Grip lines on a handle that is dragged sideways, such as a horizontal slider's, at their size in the atlas, centered on the handle, in the same state as the handle. Give it colors (such as the border color of `button.handle`): an image without colors would be drawn in the foreground color. |
 | `grip.column` | Grip lines on a handle that is dragged up and down, such as a vertical slider's. Falls back to `grip`. |
-| `arrow.up.small`, `arrow.down.small` | The arrows on a spin box's up and down buttons, which are half a control tall, at their size in the atlas, centered. |
+| `arrow.up.small`, `arrow.down.small` | The arrows on a spin box's up and down buttons, which are half a control tall, at their size in the atlas, centered. The one pointing down is also before a tree view's expanded items. |
+| `arrow.right.small` | The arrow before a tree view's collapsed items, at its size in the atlas, centered. |
 | `arrow.up.small.sort`, `arrow.down.small.sort` | The arrow beside the heading of the column a table is sorted by: up for ascending, down for descending. They fall back to the small arrows, and should look different from `arrow.down`, which says that a button opens something. |
 | `track` | The track of a slider or scrollbar, behind the handle, over the whole slider. |
 | `track.scrollbar` | The track of a scrollbar, behind the handle, over the whole scrollbar: square, since it isn't something to press and it lines the edge of the scrolled content. Falls back to `track`. |
@@ -136,7 +138,7 @@ All metrics except `button.padding`, `field.padding`, `segment.overlap`, `list.r
 | `drop.square` | The drop ring around something with square corners, shaped like `focus.square`. Falls back to `drop`. |
 | `drop.square.field` | The drop ring around a text field, shaped like `focus.square.field`. Falls back to `drop.square`. |
 
-Of these, `button`, `checkmark`, `arrow.down`, `arrow.up.small`, `arrow.down.small`, `grip`, `track`, `progress`, `list.row`, `splitter`, `focus` and `drop` must be defined; the others fall back to them.
+Of these, `button`, `checkmark`, `arrow.down`, `arrow.up.small`, `arrow.down.small`, `arrow.right.small`, `grip`, `track`, `progress`, `list.row`, `splitter`, `focus` and `drop` must be defined; the others fall back to them.
 
 ## Metric
 

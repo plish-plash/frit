@@ -208,6 +208,9 @@ struct Grip {
 }
 
 impl Widget for Grip {
+    fn covers(&self, pointer: PhysicalPoint, _area: &Area, theme: &Theme) -> bool {
+        self.state.zone(theme).contains(pointer)
+    }
     fn input(&mut self, input: &GuiInput, context: &mut InputContext) -> InputAction {
         let rect = self.state.zone(context.theme());
         let over = !input.blocked && input.pointer_over(rect);
