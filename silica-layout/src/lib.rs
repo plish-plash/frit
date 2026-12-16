@@ -496,7 +496,8 @@ pub enum Columns {
     /// As many columns, and as wide, as the node's widget says ([`LayoutWidget::column_widths`]), as in the rows of a
     /// table, which are nodes of their own whose columns line up. Each child is measured in its column's width, and
     /// gets that width even if it measures more. The grid measures as wide as the widget's columns are in unbounded
-    /// space, or the space it has if that is less. One column, if the node has no widget.
+    /// space, or the space it has if that is less. The children in a column with no width are
+    /// [dropped](Area::dropped). One column, if the node has no widget.
     Custom,
 }
 
@@ -782,7 +783,7 @@ pub struct Area {
     /// too.
     pub hidden: bool,
     /// Whether the node's parent dropped it to make room for its other children ([`Shrink::Drop`],
-    /// [`Shrink::SqueezeOrDrop`]). A dropped node
+    /// [`Shrink::SqueezeOrDrop`]), or left its column of a [`Columns::Custom`] grid no width. A dropped node
     /// takes no space and no gaps, like a collapsed one, and is hidden. Its [`measured_size`](Self::measured_size) is
     /// still its size from before it was dropped.
     pub dropped: bool,

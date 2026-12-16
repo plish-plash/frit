@@ -45,19 +45,17 @@ impl Gui {
             Some((_, row)) => self.shown_indicator(row),
         }
     }
-    /// After a layout, if the focused widget's row dropped it, moves the focus to the row's drop indicator. If the
-    /// indicator itself had the focus, and isn't shown any more, moves it to the last widget in the row, next to which
-    /// the indicator usually was.
+    /// After a layout, if the focused widget's row dropped it, moves the focus to the row's drop indicator. If there is
+    /// none, as in a table's header, or it was the indicator that had the focus and isn't shown any more, moves it to
+    /// the last widget in the row that takes it.
     pub(crate) fn keep_focus_shown(&mut self) {
-        let Some((dropped, row)) = self.focused.and_then(|focused| self.dropped_around(focused)) else {
+        let Some((_, row)) = self.focused.and_then(|focused| self.dropped_around(focused)) else {
             return;
         };
         let next = if let Some(indicator) = self.shown_indicator(row) {
             self.focusable_in(indicator).first().copied()
-        } else if self.nodes[dropped].style.shrink == Shrink::DropIndicator {
-            self.focusable_in(row).last().copied()
         } else {
-            None
+            self.focusable_in(row).last().copied()
         };
         if next.is_some() {
             self.set_focus_state(next, self.focus_visible);

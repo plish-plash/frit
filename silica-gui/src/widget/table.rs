@@ -1,7 +1,7 @@
 //! The columns of a table: what an app says about them, and the header and the widths that the rows share
 //! (ARCHITECTURE.md, Tables). [`ListView`] shows them in its table layout.
 
-use std::{cell::RefCell, cmp::Ordering, rc::Rc};
+use std::{cell::RefCell, cmp::Ordering, ops::Range, rc::Rc};
 
 use crate::*;
 
@@ -82,8 +82,11 @@ impl<T: 'static> Column<T> {
         self.width = width;
         self
     }
-    /// Gives this column the width the others leave, so that the columns fill the table. Its [width](Self::width) is
-    /// then the least it has before the other columns give way. One column grows: the first, unless another is told to.
+    /// Gives this column the width the others leave, so that the columns fill the table. It is the main one, such as a
+    /// file's name: it is never narrower than its [width](Self::width), or than the user made it, unless the whole table
+    /// is. When there isn't room for every column, the others are made narrower, as far as their headings, and then
+    /// left out from the last, until there is room again. So put the columns in the order they matter in. One column
+    /// grows: the first, unless another is told to.
     pub fn grow(mut self) -> Self {
         self.grow = true;
         self
@@ -166,7 +169,8 @@ struct ColumnState {
     start_width: i32,
     /// The width it was given since, in logical pixels.
     width: Option<i32>,
-    /// The width of its heading, in physical pixels, since the header was last measured. Columns aren't narrower.
+    /// The width of its heading, in physical pixels, since the header was last measured. Columns that are shown aren't
+    /// narrower.
     min: i32,
 }
 
@@ -242,6 +246,26 @@ impl TableState {
             Limit::Unbounded => wanted,
         }
     }
+    /// Whether there is room for the column at `index`.
+    fn is_shown(&self, index: usize) -> bool {
+        self.laid_out.get(index).is_none_or(|width| *width > 0)
+    }
+    /// The nearest column after the one at `index` that there is room for, or before it.
+    fn neighbor(&self, index: usize, after: bool) -> Option<usize> {
+        if after {
+            (index + 1..self.columns.len()).find(|index| self.is_shown(*index))
+        } else {
+            (0..index).rev().find(|index| self.is_shown(*index))
+        }
+    }
+    /// The heading that Tab goes to: the one the keyboard was at, or the nearest one shown.
+    fn tab_stop(&self) -> usize {
+        let current = self.current;
+        (Some(current).filter(|index| self.is_shown(*index)))
+            .or_else(|| self.neighbor(current, false))
+            .or_else(|| self.neighbor(current, true))
+            .unwrap_or(current)
+    }
     /// Moves the keyboard to the heading of the column at `index`, which is then the header's stop for Tab.
     pub fn set_current(&mut self, index: usize) {
         self.current = index;
@@ -268,8 +292,13 @@ impl TableState {
             return;
         }
         for (index, column) in self.columns.iter_mut().enumerate() {
+            // One that is left out comes back as wide as it was.
+            if widths[index] == 0 {
+                continue;
+            }
             let width = (widths[index] as f32 / scale.get()).round() as i32;
-            // The growing column is wider than it has to be, and still gives way first when the table gets narrower.
+            // The growing column is wider than it has to be, and still keeps no more than it wanted when the table gets
+            // narrower.
             column.width = Some(if index == self.growing {
                 width.min(from.wanted[index])
             } else {
@@ -296,57 +325,58 @@ struct Widths {
     given: Vec<Option<i32>>,
 }
 
-/// The widths of columns that want `wanted` in `space`. The one at `growing` takes what is left over. If they don't
-/// fit, the widest are made narrower, down to `mins`, and if that isn't enough, the last are cut off.
-fn fit(mut wanted: Vec<i32>, mins: &[i32], growing: usize, space: i32) -> Vec<i32> {
-    let total: i32 = wanted.iter().sum();
-    if total <= space {
-        wanted[growing] += space - total;
-        return wanted;
+/// The widths of columns that want `wanted` in `space`. The one at `growing` takes what is left over, and keeps the
+/// width it wants if they don't fit. Then the widest of the others are made narrower, down to `mins`, and if that isn't
+/// enough, the last of them are left out, with no width. Alone, the growing column is as wide as there is space.
+fn fit(wanted: Vec<i32>, mins: &[i32], growing: usize, space: i32) -> Vec<i32> {
+    let space = space.max(0);
+    let mut others: Vec<usize> = (0..wanted.len()).filter(|index| *index != growing).collect();
+    // What the growing column leaves.
+    let left = space - wanted[growing];
+    while !others.is_empty() && others.iter().map(|index| mins[*index]).sum::<i32>() > left {
+        others.pop();
     }
-    if mins.iter().sum::<i32>() >= space {
-        let mut left = space.max(0);
-        return (mins.iter())
-            .map(|min| {
-                let width = left.min(*min);
-                left -= width;
-                width
-            })
-            .collect();
-    }
-    // The widest that columns can be so that they fit.
-    let limited = |limit: i32| (wanted.iter().zip(mins)).map(move |(width, min)| (*width).min(limit).max(*min));
+    // The widest that the others can be so that they fit.
+    let limited = |index: &usize, limit: i32| wanted[*index].min(limit).max(mins[*index]);
+    let sum = |limit: i32| others.iter().map(|index| limited(index, limit)).sum::<i32>();
     let (mut low, mut high) = (0, space);
     while low < high {
         let middle = (low + high + 1) / 2;
-        if limited(middle).sum::<i32>() <= space {
+        if sum(middle) <= left {
             low = middle;
         } else {
             high = middle - 1;
         }
     }
-    let mut widths: Vec<i32> = limited(low).collect();
-    let mut left = space - widths.iter().sum::<i32>();
-    for (width, wanted) in widths.iter_mut().zip(&wanted) {
-        if left > 0 && *width == low && *wanted > low {
-            *width += 1;
+    let mut widths = vec![0; wanted.len()];
+    for index in &others {
+        widths[*index] = limited(index, low);
+    }
+    let mut left = left - sum(low);
+    for index in &others {
+        if left > 0 && widths[*index] == low && wanted[*index] > low {
+            widths[*index] += 1;
             left -= 1;
         }
     }
+    widths[growing] = space - widths.iter().sum::<i32>();
     widths
 }
 
 /// The widths of columns after the divider after the one at `divider` moves by `delta`: the columns on the side it
-/// moves to give up width, the nearest first, each down to its least width, to the one on the other side.
+/// moves to give up width, the nearest first, each down to its least width, to the one on the other side. Columns that
+/// are left out, with no width, take no part.
 fn exchange(widths: &[i32], mins: &[i32], divider: usize, delta: i32) -> Vec<i32> {
     let mut widths = widths.to_vec();
-    if divider + 1 >= widths.len() {
+    let shown = |range: Range<usize>| range.filter(|index| widths[*index] > 0).collect::<Vec<_>>();
+    let (before, after) = (shown(0..divider + 1), shown(divider + 1..widths.len()));
+    let (Some(last), Some(first)) = (before.last().copied(), after.first().copied()) else {
         return widths;
-    }
-    let (taker, givers): (usize, Vec<usize>) = if delta > 0 {
-        (divider, (divider + 1..widths.len()).collect())
+    };
+    let (taker, givers) = if delta > 0 {
+        (last, after)
     } else {
-        (divider + 1, (0..=divider).rev().collect())
+        (first, before.into_iter().rev().collect())
     };
     let mut left = delta.abs();
     for giver in givers {
@@ -469,13 +499,12 @@ impl Heading {
         let rect = area.border_rect();
         let grab = theme.metric(MetricRole::SPLITTER_GRAB).unwrap_or(0.0).round() as i32;
         let grab = grab.to_physical(area.scale);
-        let count = self.table.borrow().columns.len();
-        if self.index + 1 < count && pointer.x >= rect.max_x() - grab {
+        let table = self.table.borrow();
+        let before = table.neighbor(self.index, false);
+        if table.neighbor(self.index, true).is_some() && pointer.x >= rect.max_x() - grab {
             Some(self.index)
-        } else if self.index > 0 && pointer.x < rect.min_x() + grab {
-            Some(self.index - 1)
         } else {
-            None
+            before.filter(|_| pointer.x < rect.min_x() + grab)
         }
     }
     fn set_state(&mut self, state: ButtonState, context: &mut InputContext) {
@@ -504,18 +533,20 @@ impl Heading {
             Key::ArrowRight => 1,
             _ => return false,
         };
-        let count = self.table.borrow().columns.len();
+        let (before, after) = {
+            let table = self.table.borrow();
+            (table.neighbor(self.index, false), table.neighbor(self.index, true))
+        };
         if !resize {
-            if let Some(index) = self.index.checked_add_signed(step).filter(|index| *index < count) {
+            if let Some(index) = if step > 0 { after } else { before } {
                 context.queue(&self.notify, HeaderEvent::Focus(index));
             }
             return true;
         }
-        if count > 1 {
-            // The last column has no divider after it, so the keys move the one before it.
-            let divider = self.index.min(count - 2);
+        // The last column has no divider after it, so the keys move the one before it.
+        if let Some(divider) = after.map(|_| self.index).or(before) {
             let scale = context.area().scale;
-            let delta = (step as i32) * Self::KEY_STEP.to_physical(scale);
+            let delta = step * Self::KEY_STEP.to_physical(scale);
             let mut table = self.table.borrow_mut();
             let from = table.current_widths(context.theme());
             table.move_divider(divider, delta, &from, scale);
@@ -628,7 +659,7 @@ impl Widget for Heading {
                 PhysicalPoint::new(cell.max_x() - width, cell.min_y()),
                 PhysicalSize::new(width, cell.height()),
             );
-            let last = self.index + 1 == table.columns.len();
+            let last = table.neighbor(self.index, true).is_none();
             for line in [Some(below), (!last).then_some(after)].into_iter().flatten() {
                 context.renderer().draw_theme_quad(render::Quad {
                     rect: line.to_box2d(),
@@ -666,7 +697,13 @@ impl Widget for Heading {
         }
     }
     fn focusable(&self) -> bool {
-        self.table.borrow().current == self.index
+        self.table.borrow().tab_stop() == self.index
+    }
+    fn focus_changed(&mut self, focused: bool, _context: &mut FocusContext) {
+        // It may be in place of one that was left out.
+        if focused {
+            self.table.borrow_mut().current = self.index;
+        }
     }
     fn focus_role(&self) -> VisualRole {
         VisualRole::FOCUS_SQUARE
@@ -765,12 +802,14 @@ mod tests {
         let fit = |space| fit(vec![100, 50, 40], &mins, 0, space);
         // The growing column takes what is left over.
         assert_eq!(fit(300), [210, 50, 40]);
-        // The widest give way first, then the next, and none below its least width.
-        assert_eq!(fit(150), [60, 50, 40]);
-        assert_eq!(fit(130), [45, 45, 40]);
-        assert_eq!(fit(80), [25, 30, 25]);
-        // Below that, the last are cut off.
-        assert_eq!(fit(55), [20, 30, 5]);
+        // It keeps its width, and the widest of the others give way first, none below its least width.
+        assert_eq!(fit(185), [100, 45, 40]);
+        assert_eq!(fit(170), [100, 35, 35]);
+        assert_eq!(fit(140), [100, 30, 10]);
+        // Then the last are left out, and what they leave goes to those that are shown.
+        assert_eq!(fit(139), [100, 39, 0]);
+        assert_eq!(fit(129), [129, 0, 0]);
+        assert_eq!(fit(55), [55, 0, 0]);
         assert_eq!(fit(0), [0, 0, 0]);
     }
 
@@ -783,5 +822,7 @@ mod tests {
         assert_eq!(exchange(0, 40), [140, 30, 20]);
         assert_eq!(exchange(0, 500), [150, 30, 10]);
         assert_eq!(exchange(1, -30), [90, 30, 70]);
+        // A column that is left out takes no part.
+        assert_eq!(super::exchange(&[100, 0, 40], &mins, 0, -10), [90, 0, 50]);
     }
 }

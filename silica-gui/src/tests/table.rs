@@ -75,16 +75,58 @@ fn cells_line_up_with_the_headings() {
         let row = gui.get_widget(list).unwrap().row(index);
         assert_eq!(spans(&gui, gui.children(row)), shown);
     }
-    // Too narrow, the widest give way first, and the table never overflows.
+    // Too narrow, the growing column keeps its width, the others share what is left, and the table never overflows.
     resize(&mut gui, list, 330, 300);
     let narrow = spans(&gui, &headings(&gui, list));
     let narrow_widths = widths(&narrow);
-    assert!(narrow_widths.iter().max().unwrap() - narrow_widths.iter().min().unwrap() <= 1);
+    assert_eq!(narrow_widths[0], 120);
+    assert!((narrow_widths[1] - narrow_widths[2]).abs() <= 1 && narrow_widths[2] < 120);
     let row = gui.get_widget(list).unwrap().row(0);
     assert_eq!(spans(&gui, gui.children(row)), narrow);
     // With room again, they are as wide as before.
     resize(&mut gui, list, 500, 300);
     assert_eq!(spans(&gui, &headings(&gui, list)), shown);
+}
+
+#[test]
+fn columns_without_room_are_left_out() {
+    let mut gui = test_gui();
+    let list = ListView::table_builder("Items", columns())
+        .items(ITEMS)
+        .build(&mut gui, |_, _| {});
+    show(&mut gui, list, 500, 300);
+    let nodes = headings(&gui, list);
+    let wide = spans(&gui, &nodes);
+    send(&mut gui, tap(Key::Tab));
+    send(&mut gui, tap(Key::End));
+    for _ in 0..2 {
+        send(&mut gui, tap(Key::ArrowRight));
+    }
+    assert_eq!(gui.focused(), Some(nodes[2]));
+    // The last goes first, with its cells.
+    resize(&mut gui, list, 240, 300);
+    let hidden = |gui: &Gui, nodes: &[NodeId]| -> Vec<bool> {
+        (nodes.iter()).map(|node| gui.get_area(*node).unwrap().hidden).collect()
+    };
+    assert_eq!(hidden(&gui, &nodes), [false, false, true]);
+    let row = gui.get_widget(list).unwrap().row(0);
+    assert_eq!(hidden(&gui, gui.children(row)), [false, false, true]);
+    // The focus goes to the nearest heading, which moves the divider between the two that are left.
+    assert_eq!(gui.focused(), Some(nodes[1]));
+    let shift = Modifiers {
+        shift: true,
+        ..Modifiers::NONE
+    };
+    let before = widths(&spans(&gui, &nodes[..2]));
+    send(&mut gui, key(shift, Key::ArrowLeft));
+    gui.layout();
+    let after = widths(&spans(&gui, &nodes[..2]));
+    assert_eq!(after, [before[0] - Splitter::KEY_STEP, before[1] + Splitter::KEY_STEP]);
+    assert_eq!(list.column_widths(&gui)[2], 120);
+    // With room, it is back.
+    list.set_column_widths(&mut gui, [120, 120]);
+    resize(&mut gui, list, 500, 300);
+    assert_eq!(spans(&gui, &nodes), wide);
 }
 
 #[test]

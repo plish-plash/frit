@@ -565,6 +565,7 @@ impl GridLayout {
                     available_space,
                     horizontal,
                     gap,
+                    false,
                     units,
                     context,
                 );
@@ -590,6 +591,7 @@ impl GridLayout {
                     available_space,
                     horizontal,
                     gap,
+                    true,
                     units,
                     context,
                 );
@@ -696,6 +698,7 @@ impl GridLayout {
     }
     /// Measures each child in the space its column has in `limits`, one for each column. Returns the size of the grid
     /// across the main axis (its length along it depends on the columns), and the length of the longest child along it.
+    /// With `drop_empty`, the children of columns with no width are dropped, and take no space across it either.
     #[allow(clippy::too_many_arguments)]
     fn measure_in<Id: Key, Widget: LayoutWidget>(
         nodes: &mut SlotMap<Id, Node<Id, Widget>>,
@@ -705,6 +708,7 @@ impl GridLayout {
         available_space: PhysicalSizeLimit,
         horizontal: bool,
         gap: i32,
+        drop_empty: bool,
         units: Units,
         context: &mut Widget::Context,
     ) -> (PhysicalSize, Vec<ChildMeasurement<Id>>, i32) {
@@ -714,7 +718,12 @@ impl GridLayout {
         let mut measured = Vec::with_capacity(child_ids.len());
         for (index, child_id) in child_ids.iter().enumerate() {
             let limit = available_space.with_axis(horizontal, limits[index % columns]);
-            let size = measure_node(nodes, children, *child_id, limit, units, context);
+            let dropped = drop_empty && limits[index % columns] == Limit::Max(0);
+            let size = if dropped {
+                PhysicalSize::zero()
+            } else {
+                measure_node(nodes, children, *child_id, limit, units, context)
+            };
             longest = longest.max(length(size, horizontal));
             let row_size = &mut row_sizes[index / columns];
             *row_size = length(size, !horizontal).max(*row_size);
@@ -722,7 +731,7 @@ impl GridLayout {
                 id: *child_id,
                 limit,
                 size,
-                dropped: false,
+                dropped,
             });
         }
         let cross_size = row_sizes.iter().sum::<i32>() + gaps(gap, row_sizes.len());
@@ -868,7 +877,9 @@ impl GridLayout {
                     set_length(&mut size, horizontal, fitting);
                 }
                 let child_rect = place_child(node, size, cell, h, v);
-                layout_node(nodes, children, child.id, child_rect, Some(child.limit), units, context);
+                if !child.dropped {
+                    layout_node(nodes, children, child.id, child_rect, Some(child.limit), units, context);
+                }
                 if horizontal {
                     cell.origin.y += row_size + gap;
                 } else {

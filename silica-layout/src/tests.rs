@@ -794,6 +794,25 @@ fn custom_columns_are_as_wide_as_the_widget_says() {
     assert_eq!(tree.area(grid).measured_size, PhysicalSize::new(70, 20));
 }
 
+#[test]
+fn the_children_of_a_column_with_no_width_are_dropped() {
+    let mut tree = Tree::default();
+    let children = [tree.leaf(10, 20), tree.leaf(70, 90)];
+    let widget = Fixed {
+        columns: vec![100, 0],
+        ..Default::default()
+    };
+    let mut node = Node::new(Style::default(), Some(widget));
+    node.style.layout = Layout::Grid(Columns::Custom);
+    let grid = tree.nodes.insert(node);
+    tree.children.insert(grid, children.to_vec());
+    tree.layout(grid, 100, 50);
+    assert_eq!(tree.rect(children[0]), rect(0, 0, 100, 20));
+    assert!(tree.area(children[1]).dropped && tree.area(children[1]).hidden);
+    // It doesn't make the row taller.
+    assert_eq!(tree.area(grid).measured_size.height, 20);
+}
+
 // Scrolling
 
 /// A scroll layout around a content node that scrolls along the axes in `overflow` and holds `child`, with a

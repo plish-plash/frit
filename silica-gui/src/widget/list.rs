@@ -112,8 +112,9 @@ type DragItems<T> = (CommandId, Rc<dyn Fn(&[&T]) -> DragData>);
 ///   an app can offer [`set_sort`](WidgetId::set_sort) for rows and grids too.
 /// - The columns always fill the table's width, one of them growing to take what the others leave. Dragging the divider
 ///   between two headings gives width to the column on one side from the other. When the table is too narrow for its
-///   columns, the widest give way first, as far as their headings. There is no horizontal scrolling, so a table should
-///   have few enough columns to fit; the rest can go in a pane beside it.
+///   columns, the [growing](Column::grow) one keeps its width, the others get narrower, as far as their headings, and
+///   then the last are left out until there is room again. There is no horizontal scrolling, so a table should have few
+///   enough columns to fit; the rest can go in a pane beside it.
 /// - The header is one stop for Tab. Left and Right move between the headings, Enter or Space sorts, and Shift+Left and
 ///   Shift+Right move the divider after the heading (before it, for the last).
 ///
@@ -506,8 +507,8 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
         gui.request_redraw();
     }
     /// The widths of the columns in logical pixels, to remember: those the user gave them, or they started with. The
-    /// column that grows may be wider, and when they don't fit, others are narrower. Empty if the list has no columns
-    /// or has been deleted.
+    /// column that grows may be wider, and when they don't fit, others are narrower or left out. Empty if the list has
+    /// no columns or has been deleted.
     pub fn column_widths(&self, gui: &Gui) -> Vec<i32> {
         (gui.get_widget(*self).and_then(|list| list.table.as_ref()))
             .map(|table| table.state.borrow().wanted_widths(gui.theme()))
