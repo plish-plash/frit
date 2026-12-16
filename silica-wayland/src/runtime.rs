@@ -346,6 +346,10 @@ pub(crate) fn run<A: App>(themes: Themes, app: A, hooks: Hooks<A>) {
         event_loop
             .dispatch(timeout, &mut runtime)
             .expect("failed to dispatch events");
+        let emptied = runtime.state.selections.borrow_mut().check_emptied();
+        if emptied {
+            runtime.update();
+        }
     }
     // The windows go before the connection is flushed, so that the compositor sees them close.
     runtime.state.windows.clear();

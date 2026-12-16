@@ -98,7 +98,9 @@ pub(crate) struct Selections<A: App> {
     /// another app's offer back yet.
     cleared: bool,
     /// Whether the clipboard may have changed since the windows' GUIs were last told.
-    pub(crate) changed: bool,
+    changed: bool,
+    /// Whether something was offered on the clipboard when it was last looked at ([`Selections::check_emptied`]).
+    offered: bool,
     primary: Option<(PrimarySelectionSource, String)>,
     /// The app's own drag, while the compositor runs it.
     pub(crate) drag: Option<crate::drag::OwnDrag>,
@@ -124,6 +126,7 @@ impl<A: App> Selections<A> {
             clipboard: None,
             cleared: false,
             changed: false,
+            offered: false,
             primary: None,
             drag: None,
         }
@@ -170,6 +173,17 @@ impl<A: App> Selections<A> {
     pub fn selection_offered(&mut self) {
         self.cleared = false;
         self.changed = true;
+    }
+    /// Notices that the clipboard was emptied, which smithay-client-toolkit doesn't report: it only drops the offer.
+    /// Compositors say so when a window gets the focus, before or after the focus itself, so this is called after every
+    /// batch of events. Returns whether the windows must be told.
+    pub fn check_emptied(&mut self) -> bool {
+        let device = self.data_device.as_ref();
+        let offered = device.is_some_and(|device| device.data().selection_offer().is_some());
+        let emptied = self.offered && !offered;
+        self.offered = offered;
+        self.changed |= emptied;
+        emptied
     }
     /// Whether the clipboard may have changed since this was last asked.
     pub fn take_changed(&mut self) -> bool {
