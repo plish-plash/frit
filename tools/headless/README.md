@@ -21,7 +21,7 @@ sleep 2
 echo "move 300 70" > "$POINTER"             # logical pixels from the top left of the 800 × 600 output
 echo "press" > "$POINTER"
 echo "release" > "$POINTER"
-echo "press middle" > "$POINTER"           # or "press right"; release the same button
+echo "press middle" > "$POINTER"           # or right, back or forward; release the same button
 echo "release middle" > "$POINTER"
 echo "scroll 3" > "$POINTER"                # three wheel notches down
 wtype -M ctrl s -m ctrl                     # Ctrl+S

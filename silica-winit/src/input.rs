@@ -170,6 +170,8 @@ impl silica_gui::MouseButtonEvent for MouseButtonEvent {
             MouseButton::Left => PointerButton::Primary,
             MouseButton::Right => PointerButton::Secondary,
             MouseButton::Middle => PointerButton::Middle,
+            MouseButton::Back => PointerButton::Back,
+            MouseButton::Forward => PointerButton::Forward,
             _ => PointerButton::Other,
         }
     }

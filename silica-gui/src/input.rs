@@ -43,6 +43,12 @@ pub enum PointerButton {
     Secondary,
     /// The middle button, often the wheel.
     Middle,
+    /// The button that goes back, usually at the side by the thumb. A command can run on it
+    /// ([`CommandBuilder::pointer_button`]).
+    Back,
+    /// The button that goes forward, usually in front of the back button. A command can run on it, as on
+    /// [`Back`](Self::Back).
+    Forward,
     /// Any other button.
     Other,
 }
@@ -650,6 +656,9 @@ impl Gui {
     ///   button](Self::set_default_button).
     /// - While a **modal** popup is open, it sees every event first, and everything below it sees the event blocked.
     ///   Focus stays inside it.
+    /// - A press of the mouse's **back or forward button** runs the enabled [`Command`] with it
+    ///   ([`CommandBuilder::pointer_button`]), wherever the pointer is, and the widgets don't see it. Without such a
+    ///   command, while a modal popup is open or while the pointer is captured, it is like any other button's.
     /// - A **wheel** event is offered, through [`Widget::wheel`], to the topmost widget under the pointer and then to
     ///   its ancestors, until one scrolls.
     ///
@@ -707,6 +716,9 @@ impl Gui {
         if self.dragging_inside() {
             return (self.drag_input(&kind), None);
         }
+        if let Some(command) = self.command_for_press(&kind) {
+            return (self.run_command_on_press(&kind, command), None);
+        }
         let route = self.route(&kind);
         let Dispatched {
             mut executor,
@@ -745,6 +757,24 @@ impl Gui {
             _ => false,
         };
         self.file_dialog_shown() && !ends
+    }
+    /// The enabled command that `kind` runs, if it is a press of a mouse button with one. None does while a modal popup
+    /// is open, since commands belong to the window under it, or while a widget has captured the pointer, as in a drag.
+    fn command_for_press(&self, kind: &InputKind) -> Option<CommandId> {
+        let InputKind::PointerDown { button, .. } = kind else {
+            return None;
+        };
+        let blocked = self.captured.is_some() || self.popups.iter().any(|popup| popup.modal);
+        command::command_for_button(&self.commands, *button).filter(|_| !blocked)
+    }
+    /// Runs `command` for the press `kind`, which the widgets don't see: it isn't a press of what is under the pointer,
+    /// which keeps its hover state and the cursor.
+    fn run_command_on_press(&mut self, kind: &InputKind, command: CommandId) -> EventExecutor {
+        let mut executor = EventExecutor::new();
+        executor.queue_command(command);
+        executor.take_events(&mut self.deferred);
+        self.update_tooltip(kind, None, false);
+        executor
     }
     /// Works out where `kind` goes: through which popups, to which captured widget, along which focus chain, and what
     /// it does as a key if nothing uses it.

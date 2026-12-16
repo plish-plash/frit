@@ -40,6 +40,8 @@ wayland_client::delegate_noop!(State: ignore ZwlrVirtualPointerV1);
 const BTN_LEFT: u32 = 0x110;
 const BTN_RIGHT: u32 = 0x111;
 const BTN_MIDDLE: u32 = 0x112;
+const BTN_SIDE: u32 = 0x113;
+const BTN_EXTRA: u32 = 0x114;
 
 fn main() {
     let conn = Connection::connect_to_env().expect("no Wayland display: set WAYLAND_DISPLAY");
@@ -68,6 +70,8 @@ fn main() {
                     [] => BTN_LEFT,
                     ["middle"] => BTN_MIDDLE,
                     ["right"] => BTN_RIGHT,
+                    ["back"] => BTN_SIDE,
+                    ["forward"] => BTN_EXTRA,
                     _ => {
                         eprintln!("vpointer: unknown button: {line}");
                         continue;

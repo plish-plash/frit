@@ -30,7 +30,7 @@
 //!   Handlers get an [`EventContext`] with mutable access to the [`Gui`] and to app state.
 //! - **Commands.** An action the app offers, such as Save, is a [`Command`]: defined once with its name, icon, shortcut
 //!   and handler, and shown by the controls built from it ([`Button::command_builder`]), which are enabled and disabled
-//!   with it. Its shortcut works anywhere in the window.
+//!   with it. Its shortcut works anywhere in the window, and so does the mouse's back or forward button, if it has one.
 //! - **Accessibility.** Widgets describe themselves to assistive technology; see [`accessibility`].
 //! - **Theming.** Widgets don't choose colors or images: they name roles ([`ColorRole`], [`VisualRole`]), and the
 //!   [`Theme`] (from `silica-theme`) says how each looks. It has built-in light and dark themes, and loads others from

@@ -40,6 +40,11 @@ pub(crate) struct MouseButtonEvent {
 pub(crate) const BTN_LEFT: u32 = 0x110;
 const BTN_RIGHT: u32 = 0x111;
 const BTN_MIDDLE: u32 = 0x112;
+// Most mice send these two for their side buttons, and some the two after them.
+const BTN_SIDE: u32 = 0x113;
+const BTN_EXTRA: u32 = 0x114;
+const BTN_FORWARD: u32 = 0x115;
+const BTN_BACK: u32 = 0x116;
 
 impl silica_gui::MouseButtonEvent for MouseButtonEvent {
     fn button(&self) -> PointerButton {
@@ -48,6 +53,8 @@ impl silica_gui::MouseButtonEvent for MouseButtonEvent {
             BTN_LEFT => PointerButton::Primary,
             BTN_RIGHT => PointerButton::Secondary,
             BTN_MIDDLE => PointerButton::Middle,
+            BTN_SIDE | BTN_BACK => PointerButton::Back,
+            BTN_EXTRA | BTN_FORWARD => PointerButton::Forward,
             _ => PointerButton::Other,
         }
     }

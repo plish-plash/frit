@@ -11,8 +11,9 @@ new_key_type! {
 ///
 /// Controls are built from a command ([`Button::command_builder`]), and take everything from it: they show its name and
 /// icon, they are enabled and disabled with it, and they report its shortcut to assistive technology. Its shortcut
-/// works anywhere in its window while it is enabled, whether or not a control shows it. Create one with
-/// [`Command::builder`]; its handle is a [`CommandId`].
+/// works anywhere in its window while it is enabled, whether or not a control shows it, and so does its mouse button,
+/// if it goes back or forward ([`CommandBuilder::pointer_button`]). Create one with [`Command::builder`]; its handle is
+/// a [`CommandId`].
 ///
 /// Commands belong to a [`Gui`], so each window has its own. They aren't deleted with the controls that show them,
 /// but stay until the `Gui` is dropped, unless a node owns them ([`CommandBuilder::owner`]).
@@ -25,6 +26,7 @@ pub struct Command {
     /// Whether the window runs the command on its shortcut, rather than a widget handling the key itself
     /// ([`CommandBuilder::widget_shortcut`]).
     window_shortcut: bool,
+    pointer_button: Option<PointerButton>,
     role: Option<CommandRole>,
     enabled: bool,
     /// Runs the command, or opens its form.
@@ -49,6 +51,7 @@ impl Command {
             icon_only: false,
             shortcut: None,
             window_shortcut: true,
+            pointer_button: None,
             role: None,
             enabled: true,
             owner: None,
@@ -64,6 +67,7 @@ pub struct CommandBuilder {
     icon_only: bool,
     shortcut: Option<Shortcut>,
     window_shortcut: bool,
+    pointer_button: Option<PointerButton>,
     role: Option<CommandRole>,
     enabled: bool,
     owner: Option<NodeId>,
@@ -113,6 +117,24 @@ impl CommandBuilder {
         self.window_shortcut = false;
         self
     }
+    /// Sets the mouse button that runs the command, for one that goes back or forward: [`PointerButton::Back`] or
+    /// [`PointerButton::Forward`]. A press of it works anywhere in the window, whatever is under the pointer, while the
+    /// command is enabled, but not while a modal popup is open, like a [`shortcut`](Self::shortcut), or during a drag.
+    ///
+    /// Many mice have no such buttons, so offer the command in a control too, and give it a shortcut.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `button` is any other, since those belong to what is under the pointer.
+    pub fn pointer_button(mut self, button: PointerButton) -> Self {
+        assert!(
+            matches!(button, PointerButton::Back | PointerButton::Forward),
+            "the command \"{}\" can't run on {button:?}: only Back and Forward belong to the window",
+            self.name
+        );
+        self.pointer_button = Some(button);
+        self
+    }
     /// Sets what the command does, which the buttons built from it show by color, such as [`CommandRole::DELETE`] or
     /// an app's own role. Menu items built from it look like any other. Without one, its buttons are drawn as
     /// [`VisualRole::BUTTON`]. Most commands have none: a role is for the few actions worth telling apart at a glance.
@@ -144,7 +166,8 @@ impl CommandBuilder {
     /// # Panics
     ///
     /// Panics if another command in `gui` has the same [`shortcut`](Self::shortcut), which would make one of them
-    /// unreachable from the keyboard. [Widget shortcuts](Self::widget_shortcut) can be the same as any other.
+    /// unreachable from the keyboard, or the same [`pointer_button`](Self::pointer_button).
+    /// [Widget shortcuts](Self::widget_shortcut) can be the same as any other.
     pub fn build<F>(self, gui: &mut Gui, on_run: F) -> CommandId
     where
         F: Fn(EventContext) + 'static,
@@ -188,9 +211,9 @@ impl CommandBuilder {
     ///
     /// The command goes wherever others do, and its buttons and menu items show its name followed by "…", since
     /// choosing it does nothing yet. The form opens below the button that ran it, where the menu was if a menu item
-    /// did, and for its shortcut, below the focused widget's current item ([`Widget::reveal_rect`]), such as a list's
-    /// current row. The focus moves to its first control; if that is a single-line text field, its text is selected.
-    /// The form closes if the command is disabled.
+    /// did, and for its shortcut or mouse button, below the focused widget's current item ([`Widget::reveal_rect`]),
+    /// such as a list's current row. The focus moves to its first control; if that is a single-line text field, its
+    /// text is selected. The form closes if the command is disabled.
     ///
     /// A form is a few controls. An action that needs more, or a decision the user must make before going on, is a
     /// [`Dialog`]; settings, which apply at once, go in a [`PopoverButton`] (DESIGN.md, principle 12).
@@ -245,12 +268,21 @@ impl CommandBuilder {
                 other.name, self.name
             );
         }
+        if let Some(button) = self.pointer_button
+            && let Some(other) = (gui.commands.values()).find(|command| command.pointer_button == Some(button))
+        {
+            panic!(
+                "the commands \"{}\" and \"{}\" both run on the mouse button {button:?}",
+                other.name, self.name
+            );
+        }
         gui.commands.insert_with_key(|id| Command {
             name: self.name,
             icon: self.icon,
             icon_only: self.icon_only,
             shortcut: self.shortcut,
             window_shortcut: self.window_shortcut,
+            pointer_button: self.pointer_button,
             role: self.role,
             enabled: self.enabled,
             on_run: on_run(id),
@@ -398,4 +430,11 @@ pub(crate) fn command_for_key(commands: &SlotMap<CommandId, Command>, key: &KeyI
         let runs = command.enabled && command.window_shortcut;
         (runs && command.shortcut.is_some_and(|shortcut| shortcut.matches(key))).then_some(id)
     })
+}
+
+/// The enabled command in `commands` that a press of the mouse button `button` runs.
+pub(crate) fn command_for_button(commands: &SlotMap<CommandId, Command>, button: PointerButton) -> Option<CommandId> {
+    (commands.iter())
+        .find(|(_, command)| command.enabled && command.pointer_button == Some(button))
+        .map(|(id, _)| id)
 }

@@ -264,9 +264,10 @@ fn build_gui(gui: &mut Gui) -> NodeId {
                         }),
                 )
                 // Breadcrumbs: a path, whose items after the first are dropped into a menu when the window is too
-                // narrow for them. Going back to an item removes the ones after it.
-                .child(
-                    Breadcrumbs::builder(
+                // narrow for them. Going back to an item removes the ones after it, and so does the Back command, which
+                // runs on the mouse's back button too, wherever the pointer is.
+                .child({
+                    let location = Breadcrumbs::builder(
                         "Location",
                         [
                             "Computer",
@@ -283,8 +284,22 @@ fn build_gui(gui: &mut Gui) -> NodeId {
                     .grow()
                     .build(gui, move |mut context, folder| {
                         label.set_text(context.gui(), &format!("Went to {folder}"));
-                    }),
-                )
+                    });
+                    Command::builder("Back")
+                        .shortcut(Shortcut::new(Modifiers::ALT, Key::ArrowLeft))
+                        .pointer_button(PointerButton::Back)
+                        .build(gui, move |mut context| {
+                            let gui = context.gui();
+                            let mut items = location.items(gui);
+                            if items.len() > 1 {
+                                items.pop();
+                                let text = format!("Back to {}", items[items.len() - 1]);
+                                location.set_items(gui, items.into_iter().map(|folder| (folder, folder)));
+                                label.set_text(gui, &text);
+                            }
+                        });
+                    location
+                })
                 .build(gui),
         )
         .child(progress)

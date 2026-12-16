@@ -100,6 +100,61 @@ fn shortcuts_dont_run_commands_under_a_modal_popup() {
 }
 
 #[test]
+fn the_back_button_runs_its_command_over_any_widget() {
+    let mut gui = test_gui();
+    let runs = Rc::new(Cell::new(0));
+    let back = {
+        let runs = runs.clone();
+        Command::builder("Back")
+            .pointer_button(PointerButton::Back)
+            .build(&mut gui, move |_| runs.set(runs.get() + 1))
+    };
+    let field = TextField::builder("Name").build(&mut gui, |_, _| {});
+    column_gui(&mut gui, &[field.into()]);
+    let press_side = |button| InputEvent::MouseButton(Mouse { button, pressed: true });
+    let center = gui.get_area(field).unwrap().content_rect.center();
+    send(&mut gui, InputEvent::MouseMotion(center));
+    let cursor = gui.cursor();
+    let (_, unhandled) = send(&mut gui, press_side(PointerButton::Back));
+    assert_eq!((runs.get(), unhandled), (1, None));
+    // It isn't a press of the field.
+    assert_eq!((gui.cursor(), gui.focused()), (cursor, None));
+    send(&mut gui, press_side(PointerButton::Forward));
+    assert_eq!(runs.get(), 1);
+    // Not in the middle of a drag, such as selecting text.
+    send(&mut gui, press());
+    send(&mut gui, press_side(PointerButton::Back));
+    send(&mut gui, release());
+    assert_eq!(runs.get(), 1);
+    // Nor under a modal popup.
+    let popup = NodeBuilder::new().build(&mut gui);
+    gui.add_popup(popup, PopupAnchor::Pointer, true);
+    send(&mut gui, press_side(PointerButton::Back));
+    gui.remove_popup(popup);
+    assert_eq!(runs.get(), 1);
+    // While it is disabled, the host can use the button.
+    back.set_enabled(&mut gui, false);
+    send(&mut gui, InputEvent::MouseOut);
+    let (_, unhandled) = send(&mut gui, press_side(PointerButton::Back));
+    assert_eq!((runs.get(), unhandled), (1, Some(press_side(PointerButton::Back))));
+}
+
+#[test]
+#[should_panic(expected = "only Back and Forward")]
+fn a_command_cant_run_on_the_primary_button() {
+    let _ = Command::builder("Open").pointer_button(PointerButton::Primary);
+}
+
+#[test]
+#[should_panic(expected = "both run on the mouse button")]
+fn two_commands_cant_share_a_mouse_button() {
+    let mut gui = test_gui();
+    for name in ["Back", "Undo"] {
+        (Command::builder(name).pointer_button(PointerButton::Back)).build(&mut gui, |_| {});
+    }
+}
+
+#[test]
 #[should_panic(expected = "both have the shortcut")]
 fn two_commands_cant_share_a_shortcut() {
     let mut gui = test_gui();
