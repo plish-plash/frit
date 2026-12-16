@@ -308,3 +308,26 @@ fn a_text_field_in_a_popup_has_its_context_menu() {
     send(&mut gui, tap(Key::Escape));
     assert_eq!(gui.popups.len(), 1);
 }
+
+#[test]
+fn a_popover_keeps_the_selection_the_app_chose() {
+    for (range, expected) in [(None, "x"), (Some(0..6), "x.pdf"), (Some(0..0), "xreport.pdf")] {
+        let mut gui = test_gui();
+        let field: Rc<Cell<Option<WidgetId<TextField>>>> = Rc::default();
+        let built = field.clone();
+        let button = PopoverButton::builder("Name").build(&mut gui, move |mut context| {
+            let mut builder = TextField::builder("Name").text("report.pdf");
+            if let Some(range) = range.clone() {
+                builder = builder.selection(range);
+            }
+            let field = builder.build(context.gui(), |_, _| {});
+            built.set(Some(field));
+            field
+        });
+        column_gui(&mut gui, &[button.into()]);
+        gui.layout();
+        click(&mut gui, button);
+        typed(&mut gui, "x");
+        assert_eq!(field.get().unwrap().text(&gui), expected);
+    }
+}

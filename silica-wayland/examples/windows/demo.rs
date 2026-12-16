@@ -182,7 +182,12 @@ impl Demo {
                     let selected = files.selected_indices(gui);
                     let name = selected.first().and_then(|index| files.item(gui, *index));
                     let name = name.map(|path| file_name(&path)).unwrap_or_default();
-                    let field = TextField::builder("Name").text(&name).build(gui, |_, _| {});
+                    // Typing replaces the name, but not the extension.
+                    let stem = Path::new(&name).file_stem().map_or(0, |stem| stem.len());
+                    let field = TextField::builder("Name")
+                        .text(&name)
+                        .selection(0..stem)
+                        .build(gui, |_, _| {});
                     (field, field)
                 },
                 move |mut context, field| {

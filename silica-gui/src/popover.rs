@@ -181,7 +181,8 @@ impl Gui {
             }
         }
     }
-    /// Selects the text of `node` if it is a single-line text field, so that typing replaces it.
+    /// Selects the text of `node` if it is a single-line text field, so that typing replaces it, unless the app chose
+    /// what is selected.
     fn select_field_text(&mut self, node: NodeId) {
         let widget = self.nodes.get_mut(node).and_then(|node| node.widget.as_mut());
         let Some(widget) = widget.map(|widget| widget.as_any_mut()) else {

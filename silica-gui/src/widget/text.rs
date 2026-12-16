@@ -39,6 +39,8 @@ pub struct TextFieldBuilder<K: TextKind = PlainText> {
     node: NodeBuilder,
     name: String,
     text: Zeroizing<String>,
+    /// The part of the text selected at first, if the app chose one.
+    selection: Option<Range<usize>>,
     rows: Option<u32>,
     on_submit: Option<EventFn<K::Text, TextField<K>>>,
     on_focus_lost: Option<EventFn<K::Text, TextField<K>>>,
@@ -101,6 +103,7 @@ impl<K: TextKind> TextFieldBuilder<K> {
                 }),
             name: name.to_string(),
             text: Zeroizing::default(),
+            selection: None,
             rows: None,
             on_submit: None,
             on_focus_lost: None,
@@ -170,6 +173,12 @@ impl TextFieldBuilder<PlainText> {
         self.on_focus_lost = Some(EventFn::new(on_focus_lost));
         self
     }
+    /// Sets the part of the text that is selected at first, as [`WidgetId::set_selection`] does, such as a file's name
+    /// without its extension. Building the field panics if `range` isn't a range of the text.
+    pub fn selection(mut self, range: Range<usize>) -> Self {
+        self.selection = Some(range);
+        self
+    }
     /// Makes the field multi-line: Enter starts a new line, the text wraps to the field's width, and the field is at
     /// least `rows` lines tall and grows with its text. Put it in a scroll area to limit its height; the scroll area
     /// follows the caret.
@@ -182,7 +191,12 @@ impl TextFieldBuilder<PlainText> {
     where
         F: Fn(EventContext<TextField>, String) + 'static,
     {
-        self.build_field(gui, on_changed)
+        let selection = self.selection.clone();
+        let field = self.build_field(gui, on_changed);
+        if let Some(range) = selection {
+            field.set_selection(gui, range);
+        }
+        field
     }
 }
 
@@ -400,6 +414,8 @@ pub struct TextField<K: TextKind = PlainText> {
     undo: Vec<Snapshot>,
     redo: Vec<Snapshot>,
     last_edit: Option<EditKind>,
+    /// Whether the app chose what is selected since it last set the text, so a popover that opens leaves it as it is.
+    selection_chosen: bool,
     on_changed: EventFn<K::Text, TextField<K>>,
     on_submit: Option<EventFn<K::Text, TextField<K>>>,
     /// Called with the text when the field loses keyboard focus, for a widget built on it.
@@ -458,6 +474,7 @@ impl<K: TextKind> TextField<K> {
             undo: Vec::new(),
             redo: Vec::new(),
             last_edit: None,
+            selection_chosen: false,
             on_changed: EventFn::new(on_changed),
             on_submit: None,
             on_focus_lost: None,
@@ -558,6 +575,7 @@ impl<K: TextKind> TextField<K> {
         self.undo.clear();
         self.redo.clear();
         self.last_edit = None;
+        self.selection_chosen = false;
         self.scroll_x = 0.0;
     }
     /// The text a single-line field can hold: line breaks become spaces.
@@ -704,9 +722,9 @@ impl<K: TextKind> TextField<K> {
             changed: self.current_text() != before,
         }
     }
-    /// Selects the text of a single-line field, so that typing replaces it.
+    /// Selects the text of a single-line field, so that typing replaces it, unless the app chose what is selected.
     pub(crate) fn select_line(&mut self) {
-        if !self.multi_line() {
+        if !self.multi_line() && !self.selection_chosen {
             self.select_all();
         }
     }
@@ -1497,6 +1515,35 @@ impl<K: TextKind> Widget for TextField<K> {
             }
             _ => false,
         }
+    }
+}
+impl WidgetId<TextField> {
+    /// Selects `range` of the text, in bytes, with the caret at its end; an empty range only places the caret. The text
+    /// stays as it is, and so does the focus. Does nothing if the field has been deleted.
+    ///
+    /// When a popover or a command's form opens, the text of the single-line field with the focus is selected, so that
+    /// typing replaces it, unless the app chose a selection, with this or [`TextFieldBuilder::selection`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if `range` isn't a range of [`text`](Self::text): if it is out of bounds, or doesn't start and end
+    /// between characters, as slicing the text would.
+    pub fn set_selection(&self, gui: &mut Gui, range: Range<usize>) {
+        let Some(field) = gui.get_widget_mut(*self) else {
+            return;
+        };
+        field.remove_preedit();
+        let text = field.current_text();
+        assert!(
+            text.get(range.clone()).is_some(),
+            "{range:?} isn't a range of the field's text, {:?}",
+            text.as_str()
+        );
+        field.last_edit = None;
+        field.selection_chosen = true;
+        field.drive(|driver| driver.select_byte_range(range.start, range.end));
+        field.follow_caret();
+        self.enable_commands(gui);
     }
 }
 impl<K: TextKind> WidgetId<TextField<K>> {

@@ -319,6 +319,26 @@ fn clicking_places_the_caret() {
 }
 
 #[test]
+fn the_app_selects_part_of_the_text() {
+    let mut gui = test_gui();
+    let (field, changes) = field_gui(&mut gui, TextField::builder("Name").text("né à"));
+    field.set_selection(&mut gui, 0..3);
+    assert!(changes.borrow().is_empty());
+    type_chars(&mut gui, "x");
+    assert_eq!(field.text(&gui), "x à");
+}
+
+#[test]
+#[should_panic(expected = "0..2 isn't a range of the field's text")]
+fn selecting_part_of_a_character_panics() {
+    let mut gui = test_gui();
+    TextField::builder("Name")
+        .text("né")
+        .selection(0..2)
+        .build(&mut gui, |_, _| {});
+}
+
+#[test]
 fn typing_doesnt_trigger_plain_shortcuts() {
     let mut gui = test_gui();
     let clicks = Rc::new(Cell::new(0));
