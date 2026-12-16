@@ -61,7 +61,8 @@ pub enum InputPurpose {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TextInput {
     /// The caret, in the coordinates of [`Gui::set_area`], with scrolling applied. For a widget in a popup on a
-    /// surface of its own, they are still the root surface's: the popup's position is added.
+    /// surface of its own, they are still the root surface's: the popup's position is added. From
+    /// [`Gui::popup_text_input`], they are the popup surface's.
     pub area: PhysicalRect,
     /// What kind of text it is.
     pub purpose: InputPurpose,
@@ -1072,6 +1073,19 @@ impl Gui {
         Some(TextInput {
             area: rect.translate(self.region_of(id).offset),
             purpose: widget.text_input_purpose(),
+        })
+    }
+    /// As [`text_input`](Self::text_input), but with the area in the coordinates of `popup`'s own surface (see
+    /// [`HostCapabilities::popup_surfaces`]), wherever the focused widget is.
+    ///
+    /// For hosts whose windowing system takes the area relative to the surface with the text input focus, as Wayland
+    /// does: while that is a popup's surface, this is the area to give it. Which surface it is, is the windowing
+    /// system's choice: some give a popup with a grab the focus, and others leave it with the window.
+    pub fn popup_text_input(&self, popup: impl Into<NodeId>) -> Option<TextInput> {
+        let input = self.text_input()?;
+        Some(TextInput {
+            area: input.area.translate(-self.surface_origin(Some(popup.into()))),
+            ..input
         })
     }
     pub(crate) fn is_focusable(&self, id: NodeId) -> bool {

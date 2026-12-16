@@ -117,7 +117,8 @@
 //!    closes;
 //! 2. calls [`Gui::dismiss_popup`] when its windowing system dismisses a popup, such as when the user clicks outside a
 //!    menu, and runs the executor it returns;
-//! 3. passes pointer events on a popup's surface to [`Gui::handle_popup_input`], in that surface's coordinates;
+//! 3. passes pointer events on a popup's surface to [`Gui::handle_popup_input`], in that surface's coordinates, and
+//!    while the surface has the text input focus, gives its input method the area from [`Gui::popup_text_input`];
 //! 4. after [`Gui::prepare`], which prepares every surface, renders each popup's surface with [`Gui::render_popup`],
 //!    with the same resources as the root, so with the same format.
 //!

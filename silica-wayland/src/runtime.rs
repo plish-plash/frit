@@ -987,19 +987,23 @@ impl<A: App> Wayland<A> {
         false
     }
     /// Enables the input method while a text field has the focus in the window with text input focus, and tells it
-    /// where the caret is and whether a password is typed.
+    /// where the caret is and whether a password is typed. While a popup has a grab, the surface with the text input
+    /// focus may be the popup's or still the window's, and the caret is given relative to whichever it is.
     pub(crate) fn update_text_input(&mut self) {
         let Some(text_input) = &self.text_input else {
             return;
         };
-        let Some((id, _)) = text_input.surface.as_ref().and_then(|surface| self.find(surface)) else {
+        let Some((id, popup)) = text_input.surface.as_ref().and_then(|surface| self.find(surface)) else {
             return;
         };
         let input = text_input.input.clone();
         let Some(window) = self.window_mut(id) else {
             return;
         };
-        let wanted = window.gui.text_input();
+        let wanted = match popup {
+            Some(popup) => window.gui.popup_text_input(popup),
+            None => window.gui.text_input(),
+        };
         if wanted == window.ime {
             return;
         }

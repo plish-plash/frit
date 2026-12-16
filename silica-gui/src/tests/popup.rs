@@ -289,6 +289,27 @@ fn host_gives_a_popup_a_surface() {
 }
 
 #[test]
+fn text_input_in_a_popup_on_its_own_surface() {
+    let mut gui = test_gui();
+    gui.set_host_capabilities(HostCapabilities {
+        popup_surfaces: true,
+        ..Default::default()
+    });
+    let field = TextField::builder("Name").build(&mut gui, |_, _| {});
+    let popup = Gui::column().child(field).build(&mut gui);
+    let anchor = anchor_at(&mut gui, 100, 100);
+    gui.add_popup(popup, anchor, true);
+    let size = gui.get_area(popup).unwrap().border_rect().size;
+    let origin = PhysicalPoint::new(100, 110);
+    gui.place_popup(popup, PhysicalRect::new(origin, size));
+    draw(&mut gui);
+    // The popup's field has the focus. Its caret is on the popup's surface, at the popup's position on the window's.
+    let on_popup = gui.popup_text_input(popup).unwrap().area;
+    assert!(PhysicalRect::from_size(size).contains_rect(&on_popup));
+    assert_eq!(gui.text_input().unwrap().area, on_popup.translate(origin.to_vector()));
+}
+
+#[test]
 fn click_on_the_window_closes_a_popup_on_its_own_surface() {
     let mut gui = test_gui();
     gui.set_host_capabilities(HostCapabilities {
