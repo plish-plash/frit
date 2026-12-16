@@ -21,7 +21,7 @@ use smithay_client_toolkit::{
     },
     shm::slot::Buffer,
 };
-use wayland_client::protocol::wl_surface::WlSurface;
+use wayland_client::protocol::{wl_output::WlOutput, wl_surface::WlSurface};
 use wayland_protocols::xdg::{
     dialog::v1::client::xdg_dialog_v1::XdgDialogV1,
     foreign::zv2::client::{zxdg_exported_v2::ZxdgExportedV2, zxdg_imported_v2::ZxdgImportedV2},
@@ -39,8 +39,8 @@ pub(crate) enum Role {
     Toplevel(Window),
     /// A layer surface (`wlr-layer-shell`): a panel, an overlay.
     Layer(LayerSurface),
-    /// A lock surface (`ext-session-lock`).
-    Lock(SessionLockSurface),
+    /// A lock surface (`ext-session-lock`), and the output it covers.
+    Lock(SessionLockSurface, WlOutput),
 }
 
 impl Role {
@@ -48,7 +48,7 @@ impl Role {
         match self {
             Role::Toplevel(window) => window.wl_surface(),
             Role::Layer(layer) => layer.wl_surface(),
-            Role::Lock(lock) => lock.wl_surface(),
+            Role::Lock(lock, _) => lock.wl_surface(),
         }
     }
 }

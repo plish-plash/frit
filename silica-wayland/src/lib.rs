@@ -151,15 +151,16 @@ pub fn run_shell<A: ShellApp>(themes: impl Into<Themes>, app: A) {
 pub trait ShellApp: App {
     /// An output (a monitor) was connected, once its details have arrived, so [`Wayland::output_info`] has them. Also
     /// called before [`App::start`] for each output present then whose details have arrived, and later for the
-    /// others. The default does nothing.
+    /// others. A lock screen covers it with [`Wayland::create_lock_surface`]. The default does nothing.
     fn output_added(&mut self, context: &mut AppContext<Self>, output: &WlOutput) {
         let _ = (context, output);
     }
-    /// An output was disconnected. The compositor closes the shell surfaces on it. The default does nothing.
+    /// An output was disconnected. The shell surfaces on it are closed. The default does nothing.
     fn output_removed(&mut self, context: &mut AppContext<Self>, output: &WlOutput) {
         let _ = (context, output);
     }
-    /// The compositor closed a layer surface, for example because its output went away. Its id is no longer valid. The
+    /// The compositor closed a layer surface, for example because its output went away, or a lock surface's output went
+    /// away while the session is locked. Its id is no longer valid. The
     /// default does nothing.
     fn surface_closed(&mut self, context: &mut AppContext<Self>, surface: WindowId) {
         let _ = (context, surface);

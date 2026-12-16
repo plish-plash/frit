@@ -378,6 +378,12 @@ impl<A: App> Runtime<A> {
         }
     }
     pub(crate) fn output_removed(&mut self, output: WlOutput) {
+        // The compositor closes the layer surfaces on it, but not a lock surface.
+        if let Some(surface) = self.state.lock_surface_on(&output) {
+            self.state.remove(surface);
+            let closed = self.hooks.surface_closed;
+            self.call(|app, context| closed(app, context, surface));
+        }
         if let Some(index) = self.announced_outputs.iter().position(|announced| *announced == output) {
             self.announced_outputs.remove(index);
             let removed = self.hooks.output_removed;
@@ -927,7 +933,7 @@ impl<A: App> Wayland<A> {
             None => match &window.role {
                 Role::Toplevel(toplevel) => Some(toplevel.xdg_surface().clone()),
                 Role::Layer(_) => None,
-                Role::Lock(_) => return None,
+                Role::Lock(..) => return None,
             },
         };
         let positioner = self.positioner(&placement, window)?;
@@ -1160,24 +1166,78 @@ impl<A: App> Wayland<A> {
     /// [`ShellApp::lock_changed`](crate::ShellApp::lock_changed) says whether the compositor confirmed the lock.
     /// Returns the lock surfaces, in the order `build` was called, or `None` if the compositor doesn't support the
     /// protocol or the session is already locked by this app.
+    ///
+    /// An output connected later has no lock surface, and the compositor shows nothing on it until the app adds one
+    /// with [`create_lock_surface`](Self::create_lock_surface).
     pub fn lock(&mut self, mut build: impl FnMut(&mut Gui, &WlOutput) -> NodeId) -> Option<Vec<WindowId>> {
         if self.lock.is_some() {
             return None;
         }
         let lock = self.lock_state.lock(&self.qh).ok()?;
         let mut ids = Vec::new();
-        // Outputs connected while the session is locked need a lock surface too, which they don't get yet.
         for output in self.outputs() {
-            let wl_surface = self.compositor.create_surface(&self.qh);
-            let surface = lock.create_lock_surface(wl_surface, &output, &self.qh);
-            let id = self.next_window_id();
-            let gui = self.new_gui(|gui| build(gui, &output), false);
-            let scale = self.output_scale(Some(&output));
-            self.insert(id, Role::Lock(surface), gui, (0, 0), scale);
-            ids.push(id);
+            ids.push(self.insert_lock_surface(&lock, &output, |gui| build(gui, &output)));
         }
         self.lock = Some(lock);
         Some(ids)
+    }
+    /// Adds a lock surface on `output`, whose GUI's root `build` builds, while this app has the session locked, for an
+    /// output connected since [`lock`](Self::lock). Call it from
+    /// [`ShellApp::output_added`](crate::ShellApp::output_added), for every output, whether or not the session is
+    /// locked:
+    ///
+    /// ```no_run,ignore-windows,ignore-apple
+    /// # use silica_gui::*;
+    /// # use silica_app::{App, AppContext};
+    /// # use silica_wayland::*;
+    /// # struct LockScreen;
+    /// # impl App for LockScreen {
+    /// #     type Message = ();
+    /// #     fn start(&mut self, _: &mut AppContext<Self>) {}
+    /// # }
+    /// # fn build_lock_screen(gui: &mut Gui) -> NodeId { Gui::column().build(gui) }
+    /// impl ShellApp for LockScreen {
+    ///     fn output_added(&mut self, context: &mut AppContext<Self>, output: &WlOutput) {
+    ///         if let Some(wayland) = context.wayland() {
+    ///             wayland.create_lock_surface(output, build_lock_screen);
+    ///         }
+    ///     }
+    /// }
+    /// ```
+    ///
+    /// Returns `None`, without calling `build`, if this app hasn't locked the session or `output` has a lock surface
+    /// already. When an output goes, its lock surface is closed
+    /// ([`ShellApp::surface_closed`](crate::ShellApp::surface_closed)).
+    pub fn create_lock_surface(
+        &mut self,
+        output: &WlOutput,
+        build: impl FnOnce(&mut Gui) -> NodeId,
+    ) -> Option<WindowId> {
+        let lock = self.lock.clone()?;
+        if self.lock_surface_on(output).is_some() {
+            return None;
+        }
+        Some(self.insert_lock_surface(&lock, output, build))
+    }
+    /// The lock surface on `output`, if it has one.
+    fn lock_surface_on(&self, output: &WlOutput) -> Option<WindowId> {
+        (self.windows.iter())
+            .find(|window| matches!(&window.role, Role::Lock(_, covered) if covered == output))
+            .map(|window| window.id)
+    }
+    fn insert_lock_surface(
+        &mut self,
+        lock: &SessionLock,
+        output: &WlOutput,
+        build: impl FnOnce(&mut Gui) -> NodeId,
+    ) -> WindowId {
+        let wl_surface = self.compositor.create_surface(&self.qh);
+        let surface = lock.create_lock_surface(wl_surface, output, &self.qh);
+        let id = self.next_window_id();
+        let gui = self.new_gui(build, false);
+        let scale = self.output_scale(Some(output));
+        self.insert(id, Role::Lock(surface, output.clone()), gui, (0, 0), scale);
+        id
     }
     /// Unlocks the session (after the user authenticated) and closes the lock surfaces.
     pub fn unlock(&mut self) {
@@ -1187,7 +1247,7 @@ impl<A: App> Wayland<A> {
         let locks: Vec<WindowId> = self
             .windows
             .iter()
-            .filter(|window| matches!(window.role, Role::Lock(_)))
+            .filter(|window| matches!(window.role, Role::Lock(..)))
             .map(|window| window.id)
             .collect();
         for id in locks {

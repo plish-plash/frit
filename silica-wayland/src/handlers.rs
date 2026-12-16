@@ -310,7 +310,7 @@ impl<A: App> SessionLockHandler for Runtime<A> {
         self.state.lock = None;
         self.state
             .windows
-            .retain(|window| !matches!(window.role, crate::window::Role::Lock(_)));
+            .retain(|window| !matches!(window.role, crate::window::Role::Lock(..)));
         let changed = self.hooks.lock_changed;
         self.call(|app, context| changed(app, context, LockState::Finished));
     }
