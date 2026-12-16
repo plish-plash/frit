@@ -58,8 +58,16 @@ surfaces:
   window:
     rect: { min: [34, 68], max: [40, 74] }
     insets: 2
+    colors: { fill: "#191919", border: "#606060" }
+  window.inactive:
+    rect: { min: [34, 68], max: [40, 74] }
+    insets: 2
     colors: { fill: "#191919", border: "#3a3a3a" }
   titlebar:
+    rect: { min: [68, 136], max: [74, 142] }
+    insets: [0, 0, 2, 0]
+    colors: { fill: "#111111", border: "#606060" }
+  titlebar.inactive:
     rect: { min: [68, 136], max: [74, 142] }
     insets: [0, 0, 2, 0]
     colors: { fill: "#191919", border: "#3a3a3a" }
@@ -205,6 +213,10 @@ visuals:
     normal: { color: "#00000000" }
     hover: { color: "#2a2a2a" }
     press: { color: "#313131" }
+  button.titlebar.inactive:
+    normal: { color: "#00000000", foreground: "#b4b4b4" }
+    hover: { color: "#2a2a2a", foreground: "#eeeeee" }
+    press: { color: "#313131", foreground: "#eeeeee" }
   button.tab:
     normal:
       rect: { min: [66, 102], max: [98, 134] }

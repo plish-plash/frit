@@ -46,6 +46,15 @@ impl Default for WindowControls {
 /// by [`MetricRole::SPACING_UNRELATED`]. A title that doesn't fit there ends in an ellipsis: the title bar's measured
 /// width doesn't include it, so a window sized to its content isn't widened by its title.
 ///
+/// In a title bar too narrow for the rest, the app actions drop into a "…" menu, the last first, then the "…" goes,
+/// then the minimize button and then the maximize button, so that the window can be closed from its title bar for as
+/// long as there is room for one button. [`WindowFrame::min_width`] is how wide a window must be for its "…" and every
+/// button.
+///
+/// While the window isn't the active one ([`set_active`](WidgetId::set_active)), the title is in
+/// [`ColorRole::FOREGROUND_DIM`], and the title bar and its buttons are drawn as [`SurfaceRole::TITLEBAR_INACTIVE`] and
+/// [`VisualRole::BUTTON_TITLEBAR_INACTIVE`].
+///
 /// The app action bar goes at the start, before the title ([`Gui::set_app_actions`]); apps can't put anything else in
 /// it.
 ///
@@ -169,6 +178,45 @@ impl WidgetId<TitleBar> {
         gui.set_name(button, name);
         icon.set_icon(gui, role);
     }
+    /// Shows whether the window is the active one, the one the desktop gives the keyboard, as a new title bar's is.
+    /// Does nothing if the title bar has been deleted.
+    pub fn set_active(&self, gui: &mut Gui, active: bool) {
+        let Some(bar) = gui.get_widget(*self) else {
+            return;
+        };
+        let (title, buttons) = (bar.title, [bar.minimize, bar.maximize, bar.close]);
+        if gui.get_widget(title).is_none_or(|title| title.active == active) {
+            return;
+        }
+        if let Some(title) = gui.get_widget_mut(title) {
+            title.active = active;
+        }
+        let (surface, button_role) = if active {
+            (SurfaceRole::TITLEBAR, VisualRole::BUTTON_TITLEBAR)
+        } else {
+            (SurfaceRole::TITLEBAR_INACTIVE, VisualRole::BUTTON_TITLEBAR_INACTIVE)
+        };
+        gui.set_surface(*self, Some(surface));
+        for button in buttons {
+            button.set_visual_role(gui, button_role);
+        }
+    }
+    /// Its width with every button shown and the app actions in their "…" menu, in physical pixels, its margin
+    /// included. Zero if the title bar has been deleted.
+    pub(crate) fn min_width(&self, gui: &mut Gui) -> i32 {
+        let unbounded = PhysicalSizeLimit::new(Limit::Unbounded, Limit::Unbounded);
+        let Some(actions) = gui.get_widget(*self).map(|bar| bar.actions) else {
+            return 0;
+        };
+        let width = gui.measure_node(*self, unbounded).width;
+        let Some(actions) = actions else {
+            return width;
+        };
+        // Alone, an action narrower than the "…" stays instead of it.
+        let natural = gui.measure_node(actions, unbounded).width;
+        let least = gui.measure_node(actions, PhysicalSizeLimit::new(Limit::Max(0), Limit::Unbounded));
+        width - natural + least.width.min(natural)
+    }
     /// Shows the app action bar with `commands` at the start, before the title, or none if it is empty.
     pub(crate) fn set_actions(&self, gui: &mut Gui, commands: &[CommandId]) {
         let Some(bar) = gui.get_widget_mut(*self) else {
@@ -181,7 +229,9 @@ impl WidgetId<TitleBar> {
             return;
         }
         let items: Vec<ActionBarItem> = commands.iter().copied().map(ActionBarItem::from).collect();
-        let actions = ActionBar::build_kind(gui, ActionBar::node_builder(), ActionBarKind::App, &items);
+        // Down to its "…", and the first thing to go when not even that fits.
+        let node = ActionBar::node_builder().modify_style(|style| style.shrink = Shrink::SqueezeOrDrop(0));
+        let actions = ActionBar::build_kind(gui, node, ActionBarKind::App, &items);
         gui.insert_child(*self, 0, actions);
         if let Some(bar) = gui.get_widget_mut(*self) {
             bar.actions = Some(actions.into());
@@ -255,6 +305,9 @@ impl TitleBarBuilder {
             WindowRequest::ToggleMaximized,
         );
         let (close, _) = control(gui, "Close", IconRole::WINDOW_CLOSE, WindowRequest::Close);
+        // After the app actions, and never the close button.
+        gui.modify_style(minimize, |style| style.shrink = Shrink::SqueezeOrDrop(1));
+        gui.modify_style(maximize, |style| style.shrink = Shrink::SqueezeOrDrop(2));
         let bar = self.node.build_widget(
             gui,
             TitleBar {
@@ -297,6 +350,8 @@ struct TitleText {
     font_system: FontSystem,
     /// The title, which ends in an ellipsis where it doesn't fit.
     text: TextLayout,
+    /// Whether the window is the active one; otherwise the title is dim.
+    active: bool,
 }
 
 impl TitleText {
@@ -307,6 +362,7 @@ impl TitleText {
             bounds,
             font_system: font_system.clone(),
             text,
+            active: true,
         }
     }
     /// Shows the title, `title`, in place of the one shown.
@@ -341,11 +397,15 @@ impl Widget for TitleText {
         let x = title_x(self.bounds.get(), rect, text.size().width);
         let origin = PhysicalPoint::new(x, rect.min_y() + (rect.height() - text.size().height) / 2);
         let renderer = context.renderer();
-        let color = renderer.foreground();
-        // Even the ellipsis alone may not fit.
-        renderer.push_scroll_area(rect, PhysicalVector::zero());
-        renderer.draw_text(text, origin, color);
-        renderer.pop_scroll_area();
+        let color = if self.active {
+            renderer.foreground()
+        } else {
+            renderer.text_color(ColorRole::FOREGROUND_DIM)
+        };
+        // Even the ellipsis alone may not fit, and part of one would look like a mistake.
+        if text.size().width <= rect.width() {
+            renderer.draw_text(text, origin, color);
+        }
     }
     fn accessibility(
         &self,

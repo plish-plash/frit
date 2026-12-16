@@ -557,9 +557,15 @@ impl SurfaceRole {
     /// The frame of a window, when silica draws its decorations because the desktop doesn't: around the title bar and
     /// the window's content. Its nine-slice's insets are the frame's border.
     pub const WINDOW: SurfaceRole = SurfaceRole("window");
+    /// The frame of a window that isn't the active one. Falls back to [`WINDOW`](Self::WINDOW), whose border it must be
+    /// as thick as, so that the content doesn't move when the window is activated.
+    pub const WINDOW_INACTIVE: SurfaceRole = SurfaceRole("window.inactive");
     /// A window's title bar, when silica draws it, inside the [`WINDOW`](Self::WINDOW) frame. Its nine-slice's insets are
     /// the title bar's border, such as a line along the bottom that separates it from the content.
     pub const TITLEBAR: SurfaceRole = SurfaceRole("titlebar");
+    /// The title bar of a window that isn't the active one. Falls back to [`TITLEBAR`](Self::TITLEBAR), whose border it
+    /// must be as thick as.
+    pub const TITLEBAR_INACTIVE: SurfaceRole = SurfaceRole("titlebar.inactive");
     /// The surface roles every theme must define.
     pub const BUILT_IN: &[SurfaceRole] = &[Self::PANEL, Self::POPUP, Self::FIELD, Self::WINDOW, Self::TITLEBAR];
 }
@@ -606,6 +612,9 @@ impl VisualRole {
     /// The buttons on a window's title bar (minimize, maximize, close), when silica draws it because the desktop
     /// doesn't. They show icons in the title bar's foreground.
     pub const BUTTON_TITLEBAR: VisualRole = VisualRole("button.titlebar");
+    /// The buttons on the title bar of a window that isn't the active one. Falls back to
+    /// [`BUTTON_TITLEBAR`](Self::BUTTON_TITLEBAR).
+    pub const BUTTON_TITLEBAR_INACTIVE: VisualRole = VisualRole("button.titlebar.inactive");
     /// The check mark of a check box that is on.
     pub const CHECKMARK: VisualRole = VisualRole("checkmark");
     /// An arrow pointing down, as on a dropdown button.

@@ -99,7 +99,9 @@ All metrics except `button.padding`, `field.padding`, `segment.overlap`, `list.r
 | `popup.tooltip` | Optional. A tooltip, around its text (with `field.padding` between them): a short description of a widget, shown while the pointer rests on it. Without it, `popup`. |
 | `field` | Where the user enters a value: text fields. |
 | `window` | The frame of a window, around its title bar and content, when silica draws the window's decorations because the desktop doesn't. |
+| `window.inactive` | Optional. The frame of a window that isn't the active one, so that the active one stands out. Falls back to `window`, whose insets it must have, so that the content doesn't move when the window is activated. |
 | `titlebar` | A window's title bar, when silica draws it, inside the `window` frame. Its border separates it from the content, such as a line along the bottom. |
+| `titlebar.inactive` | Optional. The title bar of a window that isn't the active one, whose title is in `foreground.dim`. Falls back to `titlebar`, whose insets it must have. |
 
 | Visual role | Used for |
 |---|---|
@@ -117,6 +119,7 @@ All metrics except `button.padding`, `field.padding`, `segment.overlap`, `list.r
 | `button.dropdown` | Dropdown buttons. |
 | `button.handle` | The handles of sliders and scrollbars. |
 | `button.titlebar` | The minimize, maximize and close buttons on a title bar silica draws. They show icons, in the foreground color of their look. |
+| `button.titlebar.inactive` | Optional. The same buttons while the window isn't the active one. They still work, so they should look as usual when hovered or pressed. Falls back to `button.titlebar`. |
 | `button.segment` | The segments of a segmented control. Their looks need an `inner` image, which is drawn along the sides where a segment is joined to its neighbors, so those edges are square; each segment after the first is drawn over the one before it by `segment.overlap`. Toggled on is a selected segment, which should have the `selection` color and must not look pressed. |
 | `checkmark` | The check mark drawn on a check box that is on, at its size in the atlas, centered. |
 | `arrow.down` | The arrow at the right of a dropdown button, at its size in the atlas, centered. |

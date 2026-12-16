@@ -64,8 +64,9 @@ impl Gui {
 /// What a desktop backend puts around the app's content: the app action bar, and, when the desktop doesn't draw the
 /// window's decorations, a frame with a [`TitleBar`].
 ///
-/// - **Decorated** (client-side decorations): a [`SurfaceRole::WINDOW`] with the title bar above the content, and the
-///   app action bar at the start of the title bar, before the title.
+/// - **Decorated** (client-side decorations): a [`SurfaceRole::WINDOW`], or a [`SurfaceRole::WINDOW_INACTIVE`] while
+///   the window isn't the active one, with the title bar above the content, and the app action bar at the start of the
+///   title bar, before the title.
 /// - **Undecorated**, with app actions: the app action bar along the top of the window, at its start, above the
 ///   content, [`MetricRole::WINDOW_PADDING`] from the window's edges and from the content.
 /// - **Undecorated**, without: the content alone.
@@ -83,12 +84,15 @@ pub struct WindowFrame {
     titlebar: Option<WidgetId<TitleBar>>,
     title: String,
     decorated: bool,
+    /// Whether the window is the active one.
+    active: bool,
     /// The app actions shown.
     actions: Vec<CommandId>,
 }
 
 impl WindowFrame {
-    /// A frame around `gui`'s root, undecorated, for a window titled `title`, showing the app's actions if it has any.
+    /// A frame around `gui`'s root, undecorated, for an active window titled `title`, showing the app's actions if it
+    /// has any.
     pub fn new(gui: &mut Gui, title: &str) -> Self {
         let content = gui.root();
         let mut frame = WindowFrame {
@@ -98,6 +102,7 @@ impl WindowFrame {
             titlebar: None,
             title: title.to_string(),
             decorated: false,
+            active: true,
             actions: Vec::new(),
         };
         frame.update(gui);
@@ -132,6 +137,44 @@ impl WindowFrame {
         self.decorated = decorated;
         self.rebuild(gui);
         true
+    }
+    /// Shows whether the window is the active one, as the desktop says, if the frame is decorated: the frame and the
+    /// title bar of an inactive window are drawn in the theme's inactive looks. Its size doesn't change.
+    pub fn set_active(&mut self, gui: &mut Gui, active: bool) {
+        if active != self.active {
+            self.active = active;
+            self.show_active(gui);
+        }
+    }
+    /// Draws the frame and the title bar, if there are any, for whether the window is the active one.
+    fn show_active(&self, gui: &mut Gui) {
+        let (Some(node), Some(titlebar)) = (self.node, self.titlebar) else {
+            return;
+        };
+        let surface = if self.active {
+            SurfaceRole::WINDOW
+        } else {
+            SurfaceRole::WINDOW_INACTIVE
+        };
+        gui.set_surface(node, Some(surface));
+        titlebar.set_active(gui, self.active);
+    }
+    /// The least width of the window, in whole logical pixels, at which its title bar shows every window control, with
+    /// the app actions in their "…" menu: the least a backend should let the user resize the window to. In a narrower
+    /// window, as a tiling desktop may make it, the title bar drops controls, but never the close button. Zero while
+    /// the frame isn't decorated. It depends on the theme, the scale, the app actions and the controls shown.
+    ///
+    /// This measures the GUI, which is laid out again before it is next drawn.
+    pub fn min_width(&self, gui: &mut Gui) -> u32 {
+        let (Some(node), Some(titlebar)) = (self.node, self.titlebar) else {
+            return 0;
+        };
+        let titlebar = titlebar.min_width(gui);
+        // The title bar extends over the frame's padding with its margin, which its width includes.
+        let scale = gui.scale_factor();
+        let frame = &gui.nodes[node];
+        let around = frame.border.to_physical(scale).horizontal() + frame.padding.to_physical(scale).horizontal();
+        ((titlebar + around).max(0) as f32 / scale.get()).ceil() as u32
     }
     /// Takes the root `gui` has now as the content, and shows the app actions it has now. Returns whether either
     /// changed, and with them perhaps the size the frame and its content ask for.
@@ -205,5 +248,6 @@ impl WindowFrame {
         let node = node.child(top).child(self.content).build(gui);
         gui.set_window_frame(Some(node));
         self.node = Some(node);
+        self.show_active(gui);
     }
 }

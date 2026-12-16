@@ -33,6 +33,7 @@ Depth is a convention for how the edges of controls are drawn. It suggests a sli
 - **Rounded corners mark what can be pressed:** buttons, check boxes, dropdown buttons, the outer corners of segmented controls, tabs, and slider handles. A slider's track has its handle's rounded ends. The active tab is the one exception: it can't be pressed, but it keeps the tabs' rounded top corners, so that the active and inactive tabs look like one row of tabs.
 - **Everything else is square:** the window, panels, popups, menus, tooltips, text fields, spin boxes and scrollbars.
 - **Containers are framed by a 1-pixel line** in the separator color, the same line as a separator or a splitter's divider, so a merged border, a divider and a frame look alike. The title bar silica draws is flat, with that line along its bottom.
+- **The active window's title bar is darker than the window,** in both themes (step 4 in the light theme, step 1 in the dark one), so that it can be told from the others at a glance, without comparing titles. It and the window's frame have a stronger line too (step 8). An inactive window's title bar is the window's own color, with the usual line, and its title and icons are dim, though no dimmer than other dim text, since a title is read to choose a window. In the dark theme a lighter title bar would stand out more, but it would have the fill of the buttons on it.
 - **Tabs:** an inactive tab is a button with a square bottom, standing on its panel. The active tab has the same rounded top corners, but it is flat, in the panel's fill, framed on its top and sides by the panel's line and open at the bottom, so it reads as part of the panel.
 
 ## States
@@ -43,7 +44,7 @@ Depth is a convention for how the edges of controls are drawn. It suggests a sli
 - **Focus** is an inner ring in the accent color, 2 pixels wide, inside the control's border, rounded inside rounded controls and square inside square ones.
 - **Selection** is a fill in the selection color, blue at step 5 (see [Color](#color)), lighter than the accent in the light theme and darker in the dark theme, so that text on it keeps its contrast.
 - **Drop targets** show the focus ring's shape in green, so that a target isn't mistaken for the focus.
-- **Flat items** (list rows, menu items, a spin box's steppers, the title bar's buttons) show hover with a fill: gray (step 4, and step 5 pressed) for things that act, and the selection color for the items of a menu, where hovering chooses. A splitter's grab strip is a step darker, so that it shows over a hovered row.
+- **Flat items** (list rows, menu items, a spin box's steppers, the title bar's buttons) show hover with a fill: gray (step 4, and step 5 pressed, or 6 and 7 on the light theme's darker active title bar) for things that act, and the selection color for the items of a menu, where hovering chooses. A splitter's grab strip is a step darker, so that it shows over a hovered row.
 
 ## Color
 
@@ -53,16 +54,16 @@ Depth is a convention for how the edges of controls are drawn. It suggests a sli
 | Step | Radix's purpose | Light theme | Dark theme |
 |---|---|---|---|
 | (white, black) | | Highlights | Shadows |
-| 1 | App background | Raised fills | Inset fills (fields, tracks, pressed controls); buttons' borders |
-| 2 | Subtle background | The window, panels, popups, the title bar and the active tab | The same |
+| 1 | App background | Raised fills | Inset fills (fields, tracks, pressed controls); buttons' borders; the active window's title bar |
+| 2 | Subtle background | The window, panels, popups, an inactive window's title bar and the active tab | The same |
 | 3 | Element background | Inset fills | The highlight inside an inset control |
-| 4 | Hovered element | Hovered list rows, steppers and title bar buttons | The same; raised fills |
-| 5 | Pressed or selected element | The selection and the progress bar, in blue; pressed steppers and title bar buttons; a hovered splitter | The same; hovered raised fills |
-| 6 | Subtle borders | Containers' lines and separators; the shadow inside an inset control; a pressed splitter | Containers' lines and separators; a pressed splitter; raised controls' highlights |
-| 7 | Borders of controls | Buttons' borders | Hovered raised controls' highlights |
-| 8 | Strong borders | Fields' frames, grip lines and the progress bar's border; buttons' shadows and hovered borders | Fields' frames, grip lines and the progress bar's border |
+| 4 | Hovered element | Hovered list rows and steppers; the active window's title bar | Hovered list rows, steppers and title bar buttons; raised fills |
+| 5 | Pressed or selected element | The selection and the progress bar, in blue; pressed steppers; a hovered splitter | The same; pressed title bar buttons; hovered raised fills |
+| 6 | Subtle borders | Containers' lines and separators; the shadow inside an inset control; a pressed splitter; the active title bar's hovered buttons | Containers' lines and separators; a pressed splitter; raised controls' highlights |
+| 7 | Borders of controls | Buttons' borders; the active title bar's pressed buttons | Hovered raised controls' highlights |
+| 8 | Strong borders | Fields' frames, the active window's frame, grip lines and the progress bar's border; buttons' shadows and hovered borders | Fields' frames, the active window's frame, grip lines and the progress bar's border |
 | 10 | Solid color | The accent (the focus ring) in blue, and drop targets in green | |
-| 11 | Low-contrast text | Dim text | Dim text; the accent and drop targets |
+| 11 | Low-contrast text | Dim text, and an inactive window's title and title bar icons | The same; the accent and drop targets |
 | 12 | High-contrast text | Text | Text |
 
 - **Contrast is checked with APCA** (DESIGN.md, Color and contrast), by tests in `silica-theme`. Where a role's step falls short, it takes the first step that meets it: the accent is step 10 in the light theme and 11 in the dark, since APCA rates light on dark lower than dark on light.

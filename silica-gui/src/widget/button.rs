@@ -1133,6 +1133,15 @@ impl<K: 'static> Widget for Button<K> {
             }
     }
 }
+impl WidgetId<Button<WindowControl>> {
+    /// Draws the button as `role`, as its title bar's window is activated or not. Does nothing if the button has been
+    /// deleted.
+    pub(crate) fn set_visual_role(&self, gui: &mut Gui, role: VisualRole) {
+        if let Some(button) = gui.get_widget_mut(*self) {
+            button.role = role;
+        }
+    }
+}
 impl<K: 'static> WidgetId<Button<K>> {
     /// Whether the check box is checked, the segment or content button selected or the tab active. `false` if the
     /// button has been deleted.

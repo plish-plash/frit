@@ -120,7 +120,7 @@ fn an_undecorated_frame_shows_the_app_actions_along_the_top() {
     assert_eq!(content_rect.min_y() - button.max_y(), padding);
     assert_eq!(content_rect.min_x(), padding);
     // A button showing the command's icon alone.
-    let buttons = gui.children(children[0]).to_vec();
+    let buttons = items(&gui, children[0]);
     assert_eq!(buttons.len(), 1);
     assert_eq!(gui.children(buttons[0]).len(), 1);
     assert_eq!(gui.name(buttons[0]), Some("New"));
@@ -148,7 +148,7 @@ fn a_decorated_frame_shows_the_app_actions_in_its_title_bar() {
     frame.update(&mut gui);
     // At the start, before the title.
     let bar = gui.children(titlebar)[0];
-    assert_eq!(gui.children(bar).len(), 2);
+    assert_eq!(items(&gui, bar).len(), 2);
     // Without decorations, the bar moves out of the title bar.
     frame.set_decorated(&mut gui, false);
     assert!(frame.titlebar().is_none());

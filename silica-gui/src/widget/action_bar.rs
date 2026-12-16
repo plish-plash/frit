@@ -25,9 +25,8 @@ pub(crate) enum ActionBarKind {
 /// - the **app action bar**, a few app-wide commands in the title bar, or along the top of the window where silica
 ///   draws no title bar ([`Gui::set_app_actions`]).
 ///
-/// A toolbar or selection action bar that is too narrow for its buttons drops the last ones into the menu of a "…"
-/// button at its end (a [`MoreButton`]), so put the most important first. No button is shortened. The app action bar
-/// is always shown whole.
+/// An action bar that is too narrow for its buttons drops the last ones into the menu of a "…" button at its end (a
+/// [`MoreButton`]), so put the most important first. No button is shortened.
 ///
 /// Assistive technology sees a toolbar. Create one with [`ActionBar::builder`].
 pub struct ActionBar;
@@ -66,9 +65,7 @@ impl ActionBar {
             let node = item.build(gui, kind);
             gui.add_child(bar, node);
         }
-        if kind == ActionBarKind::Toolbar {
-            Self::let_items_drop(gui, bar);
-        }
+        Self::let_items_drop(gui, bar);
         bar
     }
     /// Lets `bar` drop the items that don't fit, the last first, into the menu of a "…" button at its end.

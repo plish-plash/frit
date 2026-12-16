@@ -141,9 +141,17 @@ themes:
           colors: { fill: gray step 2, border: gray step 6 }
         popup: *light_panel
         popup.tooltip: *light_panel
-        # The frame of a window that silica decorates: a panel around the title bar and the content.
-        window: *light_panel
+        # The frame of a window that silica decorates: a panel around the title bar and the content, with a stronger
+        # border while the window is the active one.
+        window:
+          image: flat_box
+          colors: { fill: gray step 2, border: gray step 8 }
+        window.inactive: *light_panel
+        # Darker than the window while it is the active one.
         titlebar:
+          image: titlebar
+          colors: { fill: gray step 4, border: gray step 8 }
+        titlebar.inactive:
           image: titlebar
           colors: { fill: gray step 2, border: gray step 6 }
         field:
@@ -257,14 +265,22 @@ themes:
           normal: { color: "#00000000" }
           hover: { color: blue step 5 }
           press: { color: blue step 5 }
-        # A spin box's steppers and the minimize, maximize and close buttons on a title bar: flat, and gray rather than
-        # the selection color when hovered, since they act rather than choose: Radix Colors' hovered and pressed
-        # backgrounds.
-        button.flat.stepper: &light_flat_button
+        # A spin box's steppers and (below) the buttons on a title bar: flat, and gray rather than the selection color
+        # when hovered, since they act rather than choose: Radix Colors' hovered and pressed backgrounds.
+        button.flat.stepper:
           normal: { color: "#00000000" }
           hover: { color: gray step 4 }
           press: { color: gray step 5 }
-        button.titlebar: *light_flat_button
+        # Darker than the stepper's, to show on the active window's title bar.
+        button.titlebar:
+          normal: { color: "#00000000" }
+          hover: { color: gray step 6 }
+          press: { color: gray step 7 }
+        # In an inactive window, their icons are dim, like the title, until they are hovered.
+        button.titlebar.inactive:
+          normal: { color: "#00000000", foreground: gray step 11 }
+          hover: { color: gray step 4, foreground: gray step 12 }
+          press: { color: gray step 5, foreground: gray step 12 }
         button.tab:
           normal:
             image: tab
@@ -427,8 +443,14 @@ themes:
           colors: { fill: gray step 2, border: gray step 6 }
         popup: *dark_panel
         popup.tooltip: *dark_panel
-        window: *dark_panel
+        window:
+          image: flat_box
+          colors: { fill: gray step 2, border: gray step 8 }
+        window.inactive: *dark_panel
         titlebar:
+          image: titlebar
+          colors: { fill: gray step 1, border: gray step 8 }
+        titlebar.inactive:
           image: titlebar
           colors: { fill: gray step 2, border: gray step 6 }
         field:
@@ -532,11 +554,18 @@ themes:
           normal: { color: "#00000000" }
           hover: { color: blue step 5 }
           press: { color: blue step 5 }
-        button.flat.stepper: &dark_flat_button
+        button.flat.stepper:
           normal: { color: "#00000000" }
           hover: { color: gray step 4 }
           press: { color: gray step 5 }
-        button.titlebar: *dark_flat_button
+        button.titlebar:
+          normal: { color: "#00000000" }
+          hover: { color: gray step 4 }
+          press: { color: gray step 5 }
+        button.titlebar.inactive:
+          normal: { color: "#00000000", foreground: gray step 11 }
+          hover: { color: gray step 4, foreground: gray step 12 }
+          press: { color: gray step 5, foreground: gray step 12 }
         button.tab:
           normal:
             image: tab

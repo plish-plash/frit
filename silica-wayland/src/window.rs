@@ -137,6 +137,8 @@ pub(crate) struct ToplevelState {
     pub maximized: bool,
     pub fullscreen: bool,
     pub tiled: bool,
+    /// Whether the window is the active one, which its frame shows.
+    pub activated: bool,
 }
 
 impl ToplevelState {
@@ -146,6 +148,7 @@ impl ToplevelState {
             maximized: configure.is_maximized(),
             fullscreen: configure.is_fullscreen(),
             tiled: configure.is_tiled(),
+            activated: configure.is_activated(),
         }
     }
 }
@@ -180,6 +183,8 @@ pub(crate) struct AppWindow {
     pub frame: Option<WindowFrame>,
     /// How much a frame adds to the content's size, in logical pixels.
     frame_size: (u32, u32),
+    /// The controls the title bar was last given, once it has been.
+    controls: Option<WindowControls>,
     /// The invisible border around a frame where the pointer resizes the window, in logical pixels: zero unless the
     /// window has a frame, floats, and its surface can be transparent.
     pub resize_border: u32,
@@ -276,6 +281,7 @@ impl AppWindow {
             title: String::new(),
             frame: None,
             frame_size: (0, 0),
+            controls: None,
             resize_border: 0,
             grab_inside: 0,
             toplevel_state: ToplevelState::default(),
@@ -399,17 +405,20 @@ impl AppWindow {
         if changed {
             self.frame_size = self.measure_frame();
         }
+        if let Some(frame) = &mut self.frame {
+            frame.set_active(&mut self.gui, state.activated);
+        }
+        let mut controls_changed = false;
         if let Some(titlebar) = self.frame.as_ref().and_then(WindowFrame::titlebar) {
             let capabilities = configure.capabilities;
+            let controls = WindowControls {
+                minimize: capabilities.contains(WindowManagerCapabilities::MINIMIZE),
+                maximize: self.resizable && capabilities.contains(WindowManagerCapabilities::MAXIMIZE),
+                close: true,
+            };
+            controls_changed = self.controls.replace(controls) != Some(controls);
             titlebar.set_maximized(&mut self.gui, state.maximized);
-            titlebar.set_controls(
-                &mut self.gui,
-                WindowControls {
-                    minimize: capabilities.contains(WindowManagerCapabilities::MINIMIZE),
-                    maximize: self.resizable && capabilities.contains(WindowManagerCapabilities::MAXIMIZE),
-                    close: true,
-                },
-            );
+            titlebar.set_controls(&mut self.gui, controls);
         }
         let floating = !(state.maximized || state.fullscreen || state.tiled);
         let border = match self.gui.theme().metric(MetricRole::WINDOW_RESIZE_BORDER) {
@@ -418,7 +427,8 @@ impl AppWindow {
         };
         let transparent = self.target.set_transparent(gpu.device(), border > 0);
         (self.resize_border, self.grab_inside) = if transparent { (border, 0) } else { (0, border / 2) };
-        if changed {
+        // The title bar's controls are part of the window's minimum width.
+        if changed || controls_changed {
             self.update_default_size();
         }
     }
@@ -456,15 +466,21 @@ impl AppWindow {
         };
         let toplevel = toplevel.clone();
         let (extra_width, extra_height) = self.frame_size;
+        // However small the app wants the window, its title bar's controls fit in it.
+        let frame_width = match &self.frame {
+            Some(frame) => frame.min_width(&mut self.gui),
+            None => 0,
+        };
         self.default_size = match self.content_size {
-            Some((width, height)) => (width + extra_width, height + extra_height),
+            Some((width, height)) => ((width + extra_width).max(frame_width), height + extra_height),
             None => self.fitted_size(),
         };
         if self.resizable {
-            toplevel.set_min_size(
-                self.min_size
-                    .map(|(width, height)| (width + extra_width, height + extra_height)),
-            );
+            // Zero is no minimum along that axis.
+            toplevel.set_min_size(match self.min_size {
+                Some((width, height)) => Some(((width + extra_width).max(frame_width), height + extra_height)),
+                None => Some((frame_width, 0)),
+            });
         } else {
             toplevel.set_min_size(Some(self.default_size));
             toplevel.set_max_size(Some(self.default_size));
