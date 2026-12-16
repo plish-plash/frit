@@ -742,6 +742,8 @@ impl<A: App> Wayland<A> {
             // The compositor runs drags, so that they can leave the window, if it has a data device.
             platform_drags: self.selections.borrow().data_manager.is_some(),
         });
+        // Until the keyboard enters its surface.
+        gui.set_window_active(false);
         let root = build(&mut gui);
         gui.set_root(root);
         gui

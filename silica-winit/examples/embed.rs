@@ -382,6 +382,11 @@ impl ApplicationHandler for App {
                 host.window.request_redraw();
             }
             WindowEvent::RedrawRequested => host.render(),
+            // The caret and the focus indicator show only while the window has the keyboard.
+            WindowEvent::Focused(focused) => {
+                host.gui.set_window_active(*focused);
+                host.window.request_redraw();
+            }
             // Kept for the key events that follow, and passed on to the GUI for the pointer events.
             WindowEvent::ModifiersChanged(modifiers) => {
                 host.modifiers = modifiers.state();

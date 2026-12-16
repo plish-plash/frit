@@ -72,6 +72,15 @@ impl<A: App> Runtime<A> {
         window.configured = true;
         window.reconfigure(&state.gpu);
     }
+    /// Notes that the window `left` doesn't have the keyboard focus any more.
+    fn keyboard_left(&mut self, left: Option<WindowId>) {
+        if left.is_some() && self.state.keyboard_focus == left {
+            self.state.keyboard_focus = None;
+        }
+        if let Some(window) = left.and_then(|id| self.state.window_mut(id)) {
+            window.set_focused(false);
+        }
+    }
     /// A key event, for the window with the keyboard focus.
     fn key(&mut self, event: KeyEvent, pressed: bool, repeat: bool) {
         // smithay-client-toolkit drops `wl_keyboard.enter` when it arrives before a keymap it can read (as with
@@ -358,6 +367,8 @@ impl<A: App> SeatHandler for Runtime<A> {
             && let Some(keyboard) = self.state.keyboard.take()
         {
             keyboard.release();
+            // Without a keyboard, no surface is told that it left.
+            self.keyboard_left(self.state.keyboard_focus);
         }
         if capability == Capability::Pointer
             && let Some(pointer) = self.state.pointer.take()
@@ -386,13 +397,9 @@ impl<A: App> KeyboardHandler for Runtime<A> {
         }
     }
     fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, wl_surface: &WlSurface, _: u32) {
+        // A popup that has closed is no longer found, but the keyboard left the window it belonged to.
         let left = self.state.find(wl_surface).map(|(id, _)| id);
-        if left.is_some() && self.state.keyboard_focus == left {
-            self.state.keyboard_focus = None;
-        }
-        if let Some(window) = left.and_then(|id| self.state.window_mut(id)) {
-            window.set_focused(false);
-        }
+        self.keyboard_left(left.or(self.state.keyboard_focus));
     }
     fn press_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, serial: u32, event: KeyEvent) {
         self.pressed(serial);

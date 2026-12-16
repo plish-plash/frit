@@ -176,6 +176,8 @@ impl AppWindow {
             file_dialogs: true,
             ..Default::default()
         });
+        // Until the platform says that it has the focus.
+        gui.set_window_active(window.has_focus());
         let root = build(&mut gui);
         gui.set_root(root);
         let frame = WindowFrame::new(&mut gui, &options.title);
@@ -636,8 +638,11 @@ impl<A: App> ApplicationHandler<UserEvent<A::Message>> for Runner<A> {
             }
             WindowEvent::DroppedFile(path) => self.dropped_files.push(path.clone()),
             // winit doesn't say when the clipboard changes, which other apps do while they have the focus.
-            WindowEvent::Focused(true) => {
-                window.gui.clipboard_changed();
+            WindowEvent::Focused(focused) => {
+                window.gui.set_window_active(*focused);
+                if *focused {
+                    window.gui.clipboard_changed();
+                }
                 window.update();
             }
             _ => {

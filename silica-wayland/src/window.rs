@@ -673,8 +673,9 @@ impl AppWindow {
         let gui = &self.gui;
         self.accessibility.update_if_active(|| gui.accessibility_tree());
     }
-    /// Tells assistive technology whether the window has the keyboard focus.
+    /// Tells the GUI and assistive technology whether the window, or one of its popups, has the keyboard focus.
     pub fn set_focused(&mut self, focused: bool) {
+        self.gui.set_window_active(focused);
         self.accessibility.update_window_focus_state(focused);
     }
 }

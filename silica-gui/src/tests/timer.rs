@@ -42,6 +42,28 @@ fn a_focused_text_fields_caret_blinks() {
 }
 
 #[test]
+fn a_caret_blinks_only_while_the_window_has_the_keyboard() {
+    let mut gui = test_gui();
+    let field = TextField::builder("Name").build(&mut gui, |_, _| {});
+    column_gui(&mut gui, &[field.into()]);
+    // Focused while the window doesn't have the keyboard, or losing it later: at most the timer already set is run.
+    gui.set_window_active(false);
+    gui.set_focus(field);
+    run_timers(&mut gui, Duration::from_secs(1));
+    assert_eq!(gui.next_timer(), None);
+    gui.set_window_active(true);
+    run_timers(&mut gui, Duration::from_secs(1));
+    assert!(!gui.get_widget(field).unwrap().caret_shown);
+    gui.set_window_active(false);
+    run_timers(&mut gui, Duration::from_secs(1));
+    assert_eq!(gui.next_timer(), None);
+    // It is shown at once when the keyboard is back.
+    gui.set_window_active(true);
+    assert!(gui.get_widget(field).unwrap().caret_shown);
+    assert!(gui.next_timer().is_some());
+}
+
+#[test]
 fn a_held_spin_box_button_repeats_until_released() {
     let mut gui = test_gui();
     let spin = SpinBox::builder("Count", 0.0..=50.0)

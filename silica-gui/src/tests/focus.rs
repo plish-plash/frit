@@ -345,3 +345,29 @@ fn focus_order_follows_reversed_directions() {
     send(&mut gui, tap(Key::Tab));
     assert_eq!(focused(&gui), Some(inside.into()));
 }
+
+#[test]
+fn the_focus_shows_only_while_the_window_has_the_keyboard() {
+    let mut gui = test_gui();
+    let committed = Rc::new(Cell::new(0));
+    let count = committed.clone();
+    let spin = SpinBox::builder("Count", 0.0..=50.0).build(&mut gui, move |_, _| count.set(count.get() + 1));
+    let (button, _) = counting_button(&mut gui, "OK");
+    column(&mut gui, &[spin.into(), button.into()]);
+    gui.move_focus(true);
+    let field = gui.focused();
+    assert_eq!(gui.focus_indicator(), Some(spin.into()));
+    send(&mut gui, InputEvent::Text("7".to_string()));
+
+    // The field keeps the focus, and what was typed isn't committed.
+    gui.set_window_active(false);
+    EventExecutor::new().execute(&mut gui, &mut ());
+    assert_eq!(gui.focus_indicator(), None);
+    assert_eq!((gui.focused(), gui.focus_visible()), (field, true));
+    assert_eq!(committed.get(), 0);
+    // The focus can move meanwhile, as an app may move it.
+    gui.set_focus(button);
+    assert_eq!(gui.focus_indicator(), None);
+    gui.set_window_active(true);
+    assert_eq!(gui.focus_indicator(), Some(button.into()));
+}

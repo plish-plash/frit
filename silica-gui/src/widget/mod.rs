@@ -172,6 +172,15 @@ pub trait Widget: Upcast + 'static {
     /// `context`, such as a field committing its text when it loses the focus, run with the next events the host runs
     /// (see [`FocusContext`]). The default does nothing.
     fn focus_changed(&mut self, focused: bool, context: &mut FocusContext) {}
+    /// Called on the focused widget when the GUI's window gets the keyboard (`true`) or loses it (`false`), while the
+    /// widget keeps the focus within the GUI ([`Gui::set_window_active`]). A widget that gains the focus while the
+    /// window doesn't have the keyboard gets `false` right after [`focus_changed`](Self::focus_changed). A redraw
+    /// follows.
+    ///
+    /// For what shows where typing goes, such as a caret, which a window without the keyboard doesn't show: the GUI
+    /// hides the focus indicator itself. Don't commit or cancel anything here, since the user is coming back. The
+    /// default does nothing.
+    fn window_active_changed(&mut self, active: bool, context: &mut FocusContext) {}
     /// Called on the widget of a popup's node when the popup stopped being shown without being removed by
     /// [`Gui::remove_popup`]: the host dismissed it ([`Gui::dismiss_popup`]), or the popup it was opened from closed. The
     /// popup is already removed; queue an event on `context` so that what opened it can clean up, as a dropdown's menu

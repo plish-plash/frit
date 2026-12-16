@@ -144,10 +144,11 @@
 //! **Optionally**, the host applies [`Gui::cursor`], enables its input method while [`Gui::text_input`] is `Some`
 //! (telling it the caret's area and whether a password is typed), installs a system clipboard ([`Gui::set_clipboard`];
 //! the default is private to the GUI) and says when it changes ([`Gui::clipboard_changed`]), puts icons of its own in
-//! front of the theme's ([`Gui::set_icon_provider`]), gives [`Gui::accessibility_tree`] to AccessKit, and runs widget
-//! timers: it wakes when [`Gui::next_timer`] is due, if no input came first, and calls [`Gui::handle_timers`], running
-//! the executor it returns. Without timers, a text field's caret doesn't blink and a spin box's held button doesn't
-//! repeat.
+//! front of the theme's ([`Gui::set_icon_provider`]), says when its window loses and gets the keyboard
+//! ([`Gui::set_window_active`]), so that the caret and the focus indicator show only while it has it, gives
+//! [`Gui::accessibility_tree`] to AccessKit, and runs widget timers: it wakes when [`Gui::next_timer`] is due, if no
+//! input came first, and calls [`Gui::handle_timers`], running the executor it returns. Without timers, a text field's
+//! caret doesn't blink and a spin box's held button doesn't repeat.
 //!
 //! **Self-contained.** An embedded app takes nothing from the system: with a built-in or embedded theme and its
 //! bundled fonts, silica reads no files, settings or fonts of the system. Leave the `system` feature off, so that
@@ -363,6 +364,8 @@ pub struct Gui {
     captured: Option<NodeId>,
     focused: Option<NodeId>,
     focus_visible: bool,
+    /// Whether the window has the keyboard, so that the focus shows.
+    window_active: bool,
     /// Events widgets queued when the focus changed, run with the next events the host runs.
     pub(crate) deferred: EventExecutor,
     /// The nodes to delete once every queued event has run (see [`delete_after_events`](Self::delete_after_events)).
@@ -424,6 +427,7 @@ impl Gui {
             captured: None,
             focused: None,
             focus_visible: false,
+            window_active: true,
             deferred: EventExecutor::new(),
             delete_after_events: Vec::new(),
             modifiers: Modifiers::NONE,
@@ -906,12 +910,12 @@ impl Gui {
             renderer.draw_visual(role, VisualState::default(), rect);
         }
     }
-    /// The node the focus indicator is drawn around, if it shows: the focused widget, or the nearest ancestor that
-    /// [shows the focus for its descendants](Widget::shows_focus_for_descendants), such as a spin box around its text field.
+    /// The node the focus indicator is drawn around, if it shows, which it doesn't in an inactive window: the focused
+    /// widget, or the nearest ancestor that [shows the focus for its descendants](Widget::shows_focus_for_descendants), such as a spin box around its text field.
     pub(crate) fn focus_indicator(&self) -> Option<NodeId> {
         let focused = self
             .focused
-            .filter(|id| self.focus_visible && self.is_focusable(*id) && self.is_shown(*id))?;
+            .filter(|id| self.window_active && self.focus_visible && self.is_focusable(*id) && self.is_shown(*id))?;
         let frame = self.focus_ancestors().into_iter().skip(1).find(|id| {
             self.nodes[*id]
                 .widget

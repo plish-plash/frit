@@ -387,8 +387,9 @@ fn drive<R>(
 /// field a `TextField<Password>`, which gives the app its text as a [`Zeroizing<String>`].
 ///
 /// While the field has the focus, its caret blinks, and stops blinking, shown, after a while without typing, so that
-/// an idle window doesn't keep waking up. Moving it or typing shows it again at once. (On a host without timers, see
-/// [`Gui::next_timer`], it doesn't blink.)
+/// an idle window doesn't keep waking up. It is hidden while the window doesn't have the keyboard
+/// ([`Gui::set_window_active`]), though a selection still shows. Moving it or typing shows it again at once. (On a host
+/// without timers, see [`Gui::next_timer`], it doesn't blink.)
 pub struct TextField<K: TextKind = PlainText> {
     /// The minimum number of lines of a multi-line field, or `None` for a single-line field.
     rows: Option<u32>,
@@ -407,6 +408,8 @@ pub struct TextField<K: TextKind = PlainText> {
     /// The width of the content box at the last layout.
     view_width: f32,
     focused: bool,
+    /// Whether the window has the keyboard, so that the caret shows while the field has the focus.
+    window_active: bool,
     /// Whether the caret is in the shown half of its blink.
     pub(crate) caret_shown: bool,
     /// When the caret last moved, or the field gained the focus, after which it blinks for [`CARET_BLINK_FOR`].
@@ -469,6 +472,7 @@ impl<K: TextKind> TextField<K> {
             scroll_x: 0.0,
             view_width: 0.0,
             focused: false,
+            window_active: true,
             caret_shown: true,
             caret_moved: Instant::now(),
             undo: Vec::new(),
@@ -1322,6 +1326,7 @@ impl<K: TextKind> Widget for TextField<K> {
             fill(renderer, *rect, foreground);
         }
         if self.focused
+            && self.window_active
             && self.caret_shown
             && let Some(caret) = self.caret()
         {
@@ -1343,10 +1348,8 @@ impl<K: TextKind> Widget for TextField<K> {
     }
     fn focus_changed(&mut self, focused: bool, context: &mut FocusContext) {
         self.focused = focused;
-        self.caret_shown = true;
         if focused {
-            self.caret_moved = Instant::now();
-            context.request_timer(CARET_BLINK / 2);
+            self.window_active_changed(true, context);
         }
         if !focused && let Some(on_focus_lost) = &self.on_focus_lost {
             context.queue(on_focus_lost, self.text());
@@ -1356,8 +1359,16 @@ impl<K: TextKind> Widget for TextField<K> {
             self.last_edit = None;
         }
     }
+    fn window_active_changed(&mut self, active: bool, context: &mut FocusContext) {
+        self.window_active = active;
+        if active {
+            self.caret_shown = true;
+            self.caret_moved = Instant::now();
+            context.request_timer(CARET_BLINK / 2);
+        }
+    }
     fn timer(&mut self, context: &mut InputContext) {
-        if !self.focused {
+        if !(self.focused && self.window_active) {
             return;
         }
         if self.caret_moved.elapsed() >= CARET_BLINK_FOR {

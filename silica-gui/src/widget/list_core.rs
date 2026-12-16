@@ -32,6 +32,8 @@ pub(super) struct ListState {
     /// Where a range selected with Shift starts.
     pub anchor: Option<usize>,
     focused: bool,
+    /// Whether the window has the keyboard, so that the focus shows.
+    window_active: bool,
     /// Whether the selected items can be dragged out.
     pub draggable: bool,
     /// Whether a single click activates an item, rather than a double-click.
@@ -344,8 +346,8 @@ impl Widget for ListRow {
         // A selected row has the selection color, on which dimmed text is drawn in the foreground.
         context.set_highlighted(selected);
         // With multiple selection, the current item isn't always selected, so it is outlined while the list has the
-        // focus.
-        if state.multiple && state.focused && state.current == Some(self.index.get()) {
+        // focus, and the window the keyboard.
+        if state.multiple && state.focused && state.window_active && state.current == Some(self.index.get()) {
             context.draw_visual(VisualRole::FOCUS_SQUARE, VisualState::default(), rect);
         }
         drop(state);
@@ -526,10 +528,14 @@ impl Widget for ListContent {
     fn focus_changed(&mut self, focused: bool, _context: &mut FocusContext) {
         let mut state = self.state.borrow_mut();
         state.focused = focused;
+        state.window_active = true;
         // The keyboard starts at the selected item, or the first.
         if focused && state.current.is_none() && state.len() > 0 {
             state.current = Some(state.selection().first().copied().unwrap_or(0));
         }
+    }
+    fn window_active_changed(&mut self, active: bool, _context: &mut FocusContext) {
+        self.state.borrow_mut().window_active = active;
     }
     fn reveal_rect(&self, area: &Area) -> PhysicalRect {
         let state = self.state.borrow();
@@ -608,6 +614,7 @@ impl ListCore {
             current: None,
             anchor: None,
             focused: false,
+            window_active: true,
             draggable: false,
             activate_on_click: options.activate_on_click,
         }));

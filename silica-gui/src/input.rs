@@ -1008,9 +1008,41 @@ impl Gui {
         self.captured.or(self.drag_source)
     }
     /// Whether the theme draws the focus indicator around the focused widget. It does after keyboard navigation (Tab,
-    /// or keys that move the focus, like the arrow keys in a menu), and stops after a click.
+    /// or keys that move the focus, like the arrow keys in a menu), and stops after a click. In an inactive window
+    /// ([`set_window_active`](Self::set_window_active)) it isn't drawn meanwhile, which doesn't change this.
     pub fn focus_visible(&self) -> bool {
         self.focus_visible
+    }
+    /// Whether the window has the keyboard, as the host last said (see [`set_window_active`](Self::set_window_active)).
+    pub fn window_active(&self) -> bool {
+        self.window_active
+    }
+    /// Says whether the window the GUI is in has the keyboard, so that keys typed now go to the GUI. While it doesn't,
+    /// the focused widget keeps the focus, but the focus indicator and the caret aren't shown, and the caret doesn't
+    /// wake the app to blink. A popup on a surface of its own counts as the window.
+    ///
+    /// A GUI starts with the keyboard, so a host that never says otherwise, such as a game whose GUI is part of its
+    /// only window, always shows them.
+    pub fn set_window_active(&mut self, active: bool) {
+        if self.window_active == active {
+            return;
+        }
+        self.window_active = active;
+        if let Some(focused) = self.focused {
+            self.tell_focus(focused, |widget, context| widget.window_active_changed(active, context));
+            self.needs_redraw = true;
+        }
+    }
+    /// Tells the widget of `id` about its focus with `tell`. Events it queues run with the next events the host runs.
+    fn tell_focus(&mut self, id: NodeId, tell: impl FnOnce(&mut dyn Widget, &mut FocusContext)) {
+        let Some(widget) = self.nodes.get_mut(id).and_then(|node| node.widget.as_mut()) else {
+            return;
+        };
+        self.deferred.current = Some(CurrentWidget::of(id, widget.as_ref()));
+        tell(widget.as_mut(), &mut FocusContext::new(&mut self.deferred));
+        self.deferred.current = None;
+        let timers = std::mem::take(&mut self.deferred.timers);
+        self.add_timers(timers);
     }
     /// Gives `node` keyboard focus. Does nothing if the node isn't [focusable](Widget::focusable) or isn't shown.
     /// Whether the focus indicator shows doesn't change.
@@ -1067,17 +1099,17 @@ impl Gui {
     }
     pub(crate) fn set_focus_state(&mut self, focused: Option<NodeId>, visible: bool) {
         if self.focused != focused {
-            for (id, has_focus) in [(self.focused, false), (focused, true)] {
-                if let Some(id) = id
-                    && let Some(widget) = self.nodes.get_mut(id).and_then(|node| node.widget.as_mut())
-                {
-                    // Events the widget queues run with the next events the host runs.
-                    self.deferred.current = Some(CurrentWidget::of(id, widget.as_ref()));
-                    widget.focus_changed(has_focus, &mut FocusContext::new(&mut self.deferred));
-                    self.deferred.current = None;
-                    let timers = std::mem::take(&mut self.deferred.timers);
-                    self.add_timers(timers);
-                }
+            if let Some(id) = self.focused {
+                self.tell_focus(id, |widget, context| widget.focus_changed(false, context));
+            }
+            if let Some(id) = focused {
+                let window_active = self.window_active;
+                self.tell_focus(id, |widget, context| {
+                    widget.focus_changed(true, context);
+                    if !window_active {
+                        widget.window_active_changed(false, context);
+                    }
+                });
             }
             if visible {
                 // Keyboard navigation scrolls the newly focused widget into view.
