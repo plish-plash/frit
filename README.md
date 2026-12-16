@@ -83,7 +83,7 @@ cargo run -p silica-winit --example custom_widget   # how to write a widget of y
 On Linux, the Wayland backend has examples of its own:
 
 ```sh
-cargo run -p silica-wayland --example windows   # several windows, menus past the window, dialogs, file dialogs, drag and drop
+cargo run -p silica-wayland --example windows   # several windows, menus past the window, dialogs, file dialogs, drag and drop, files on the clipboard
 cargo run -p silica-wayland --example panel     # a layer-shell panel on each output, with a notification bubble
 ```
 

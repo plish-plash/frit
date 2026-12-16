@@ -712,6 +712,7 @@ impl Gui {
         let Some(kind) = self.input_kind(surface, &event) else {
             return (EventExecutor::new(), Some(event));
         };
+        self.check_clipboard();
         // While something from this GUI is dragged, the pointer carries it rather than operating widgets.
         if self.dragging_inside() {
             return (self.drag_input(&kind), None);

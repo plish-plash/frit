@@ -14,8 +14,9 @@
 //!   stays open and says why if the name can't be used. View opens a popover with the list's settings, whose dropdown
 //!   list is a popup opened from a popup.
 //! - Drag files out of the list to a file manager, a text editor or another window, or drop files onto it from a file
-//!   manager. Copy (Ctrl+C), a selection action, puts their paths on the clipboard, and Add Files is the keyboard's way
-//!   to add files.
+//!   manager. Copy (Ctrl+C) and Cut (Ctrl+X), selection actions, put them on the clipboard, where a file manager can
+//!   paste them, and Paste (Ctrl+V), in the app action bar, adds the files that are there and prints whether they were
+//!   copied or cut. (It only lists them, so files cut from a file manager stay where they are.)
 //! - Selected text in the field is the primary selection: paste it into another app with a middle click.
 //! - Escape cancels a dialog, or quits from a window.
 //!

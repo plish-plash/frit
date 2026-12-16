@@ -384,6 +384,10 @@ impl<A: App> KeyboardHandler for Runtime<A> {
         if let Some(window) = focus.and_then(|id| self.state.window_mut(id)) {
             window.set_focused(true);
         }
+        // The clipboard may have been emptied while another app had the focus, which smithay-client-toolkit doesn't
+        // say.
+        self.state.selections.borrow_mut().changed = true;
+        self.update();
     }
     fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlKeyboard, wl_surface: &WlSurface, _: u32) {
         let left = self.state.find(wl_surface).map(|(id, _)| id);
@@ -529,6 +533,8 @@ impl<A: App> DataSourceHandler for Runtime<A> {
         if !selections.drag_ended(source) {
             selections.clipboard_cancelled(source);
         }
+        drop(selections);
+        self.update();
     }
     fn dnd_dropped(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource) {}
     fn dnd_finished(&mut self, _: &Connection, _: &QueueHandle<Self>, source: &WlDataSource) {

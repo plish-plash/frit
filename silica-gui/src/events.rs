@@ -313,6 +313,7 @@ impl EventExecutor {
                 self.take_events(&mut gui.deferred);
             }
         }
+        gui.check_clipboard();
     }
     /// Asks for a new frame, because the current widget's appearance changed. Widgets call this through
     /// [`InputContext::request_redraw`], and handlers call [`Gui::request_redraw`].

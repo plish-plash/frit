@@ -46,12 +46,6 @@ fn icon_names(path: &Path) -> &'static [&'static str] {
     }
 }
 
-/// The paths of `files` as text, one to a line, as Copy puts them on the clipboard and a drag offers them to text.
-fn paths_text(files: &[&PathBuf]) -> String {
-    let paths: Vec<_> = files.iter().map(|path| path.to_string_lossy()).collect();
-    paths.join("\n")
-}
-
 /// A window's list of files.
 type FileList = WidgetId<ListView<PathBuf, MultipleSelection>>;
 
@@ -158,18 +152,24 @@ impl Demo {
             .role(CommandRole::DELETE)
             .shortcut(Shortcut::new(Modifiers::NONE, Key::Delete))
             .build(gui, move |mut context| Demo::confirm_delete(context.gui(), files));
-        // Copy puts the selected files' paths on the clipboard as text. Dragging the files out of the list, to a file
-        // manager or another window, does the same with the pointer, and Copy is its keyboard alternative.
+        // Copy puts the selected files on the clipboard, for a file manager or another window to paste. Dragging them
+        // out of the list does the same with the pointer, and Copy is its keyboard alternative. Cut says that they are
+        // to be moved, and they stay where they are until they are pasted.
         let copy = Command::builder("Copy")
             .icon(IconRole::EDIT_COPY)
             .shortcut(Shortcut::new(Modifiers::COMMAND, Key::C))
             .build(gui, move |mut context| {
                 let gui = context.gui();
-                let paths: Vec<PathBuf> = (files.selected_indices(gui).into_iter())
-                    .filter_map(|index| files.item(gui, index))
-                    .collect();
-                let text = paths_text(&paths.iter().collect::<Vec<_>>());
-                gui.clipboard().set_text(&text);
+                let paths = Demo::selected_files(gui, files);
+                gui.clipboard().set_files(ClipboardFiles::copied(paths));
+            });
+        let cut = Command::builder("Cut")
+            .icon(IconRole::EDIT_CUT)
+            .shortcut(Shortcut::new(Modifiers::COMMAND, Key::X))
+            .build(gui, move |mut context| {
+                let gui = context.gui();
+                let paths = Demo::selected_files(gui, files);
+                gui.clipboard().set_files(ClipboardFiles::cut(paths));
             });
         // Renaming needs a name, so its command asks for one in a small form, below its button or the current file. (It
         // only renames the file in the list.)
@@ -196,19 +196,19 @@ impl Demo {
                     Demo::rename(gui, files, &name)
                 },
             );
-        files.set_selection_actions(gui, [rename, copy, delete]);
+        files.set_selection_actions(gui, [rename, cut, copy, delete]);
         // A list has no context menu of its own, since it would repeat the selection action bar beside it, but an app
         // can give it one. This one shows that context menus extend past the window: right-click a file near the
         // window's edge, or press the Menu key or Shift+F10. The secondary button selects the file first.
-        gui.set_context_menu(files, [rename, copy, delete]);
+        gui.set_context_menu(files, [rename, cut, copy, delete]);
         files.set_drag(gui, copy, |paths| {
-            DragData::new()
-                .with_files(paths.iter().map(|path| path.to_path_buf()))
-                .with_text(paths_text(paths))
+            let files = ClipboardFiles::copied(paths.iter().map(|path| path.to_path_buf()));
+            let text = files.to_text();
+            DragData::new().with_files(files.into_paths()).with_text(text)
         });
         // Opening a window acts on the app, so it is a command in the app action bar, which the title bar shows. It
         // has no icon, so its button shows its name. Adding files asks for them in the desktop's file dialog, and adds
-        // them to the list. Dropping files on the list adds them too, so Add Files is its keyboard alternative.
+        // them to the list.
         let new_window = Command::builder("New Window")
             .shortcut(Shortcut::new(Modifiers::COMMAND, Key::N))
             .build(gui, |mut context| context.app::<Demo>().send(Message::NewWindow));
@@ -222,13 +222,26 @@ impl Demo {
                         Demo::add_files(context.gui(), files, paths)
                     });
             });
+        // Paste adds the files on the clipboard, and is enabled while there are some. (It only lists them: an app would
+        // copy them here, or move them if `files.is_cut()`.) Dropping files on the list does the same.
+        let paste = Command::builder("Paste")
+            .icon(IconRole::EDIT_PASTE)
+            .shortcut(Shortcut::new(Modifiers::COMMAND, Key::V))
+            .build_file_paste(gui, move |mut context, pasted| {
+                println!(
+                    "pasted {} files:\n{}",
+                    if pasted.is_cut() { "cut" } else { "copied" },
+                    pasted.to_text()
+                );
+                Demo::add_files(context.gui(), files, pasted.into_paths());
+            });
         files.set_drop_target(
             gui,
-            Some(DropTarget::files(add_files, move |mut context, paths| {
+            Some(DropTarget::files(paste, move |mut context, paths| {
                 Demo::add_files(context.gui(), files, paths)
             })),
         );
-        gui.set_app_actions([add_files, new_window]);
+        gui.set_app_actions([add_files, paste, new_window]);
         // A list has a frame of its own. Stretched across the window, it extends to the window's edges, where its
         // frame merges with them, and the controls above it are padded from its frame.
         //
@@ -286,6 +299,12 @@ impl Demo {
         files.set_item(gui, index, renamed);
         Ok(())
     }
+    /// The paths of the files selected in `files`.
+    fn selected_files(gui: &Gui, files: FileList) -> Vec<PathBuf> {
+        (files.selected_indices(gui).into_iter())
+            .filter_map(|index| files.item(gui, index))
+            .collect()
+    }
     /// Adds `paths` to the end of `files`.
     fn add_files(gui: &mut Gui, files: FileList, paths: Vec<PathBuf>) {
         for path in paths {
@@ -294,9 +313,8 @@ impl Demo {
     }
     /// Asks whether to remove the files selected in `files`, and removes them from the list if the user confirms.
     fn confirm_delete(gui: &mut Gui, files: FileList) {
-        let names: Vec<String> = (files.selected_indices(gui).into_iter())
-            .filter_map(|index| files.item(gui, index))
-            .map(|path| file_name(&path))
+        let names: Vec<String> = (Demo::selected_files(gui, files).iter())
+            .map(|path| file_name(path))
             .collect();
         let builder = match &names[..] {
             [] => return,

@@ -28,7 +28,12 @@ pub struct Command {
     window_shortcut: bool,
     pointer_button: Option<PointerButton>,
     role: Option<CommandRole>,
+    /// Whether the app has it enabled. See [`Command::is_enabled`].
     enabled: bool,
+    /// Whether it pastes files ([`CommandBuilder::build_file_paste`]), and so needs some on the clipboard.
+    pastes_files: bool,
+    /// Whether it needs files on the clipboard and there were none when it was last looked at.
+    lacks_files: bool,
     /// Runs the command, or opens its form.
     on_run: EventFn<CommandSource>,
     /// Whether running it opens a form ([`CommandBuilder::build_form`]).
@@ -56,6 +61,10 @@ impl Command {
             enabled: true,
             owner: None,
         }
+    }
+    /// Whether the command can run: the app has it enabled, and it has the files it pastes, if it does.
+    fn is_enabled(&self) -> bool {
+        self.enabled && !self.lacks_files
     }
 }
 
@@ -257,6 +266,67 @@ impl CommandBuilder {
             })
         })
     }
+    /// Creates a command that pastes the files on the clipboard, such as the Paste of a file list, which calls
+    /// `on_paste` with them. It is enabled only while there are files on the clipboard, and while the app has it
+    /// enabled ([`CommandId::set_enabled`]).
+    ///
+    /// ```no_run
+    /// # use silica_gui::*;
+    /// # fn example(gui: &mut Gui, list: WidgetId<ListView<std::path::PathBuf>>) {
+    /// let paste = Command::builder("Paste")
+    ///     .icon(IconRole::EDIT_PASTE)
+    ///     .shortcut(Shortcut::new(Modifiers::COMMAND, Key::V))
+    ///     .build_file_paste(gui, |mut context, files| {
+    ///         if files.is_cut() {
+    ///             // Move files.paths() here.
+    ///         } else {
+    ///             // Copy files.paths() here.
+    ///         }
+    ///     });
+    /// // Dropping files does the same as pasting them.
+    /// list.set_drop_target(
+    ///     gui,
+    ///     Some(DropTarget::files(paste, |mut context, paths| {
+    ///         // Copy paths here.
+    ///     })),
+    /// );
+    /// # }
+    /// ```
+    ///
+    /// Copy and Cut are ordinary commands, which put the files there with [`Clipboard::set_files`]. While a text field
+    /// has the focus, Ctrl+V pastes text in it, as ever, and this command's shortcut does nothing.
+    ///
+    /// Cut files are taken off the clipboard as `on_paste` is called, before it has moved anything, so that they can't
+    /// be pasted a second time from where they no longer are. Copied files stay, to be pasted again.
+    ///
+    /// A [`DropTarget`] whose alternative the command is accepts drops whatever is on the clipboard, as long as the
+    /// app has the command enabled.
+    ///
+    /// # Panics
+    ///
+    /// Panics as [`build`](Self::build) does.
+    pub fn build_file_paste<F>(self, gui: &mut Gui, on_paste: F) -> CommandId
+    where
+        F: Fn(EventContext, ClipboardFiles) + 'static,
+    {
+        let command = self.insert(gui, false, |_| {
+            EventFn::new(move |mut context: EventContext, _| {
+                let clipboard = context.gui().clipboard();
+                let Some(files) = clipboard.files() else {
+                    return;
+                };
+                if files.is_cut() {
+                    clipboard.clear();
+                }
+                on_paste(context, files);
+            })
+        });
+        let has_files = gui.clipboard.has_files();
+        let entry = &mut gui.commands[command];
+        entry.pastes_files = true;
+        entry.lacks_files = !has_files;
+        command
+    }
     /// Creates the command, which `on_run` runs, made from its id.
     fn insert(self, gui: &mut Gui, form: bool, on_run: impl FnOnce(CommandId) -> EventFn<CommandSource>) -> CommandId {
         if let Some(shortcut) = self.shortcut.filter(|_| self.window_shortcut)
@@ -285,6 +355,8 @@ impl CommandBuilder {
             pointer_button: self.pointer_button,
             role: self.role,
             enabled: self.enabled,
+            pastes_files: false,
+            lacks_files: false,
             on_run: on_run(id),
             form,
             popover: None,
@@ -338,7 +410,15 @@ impl CommandId {
         gui.commands.get(*self).and_then(|command| command.role)
     }
     /// Whether the command is enabled: its controls can be used and its shortcut works. `false` if it isn't in `gui`.
+    ///
+    /// One that pastes files ([`CommandBuilder::build_file_paste`]) isn't while there are none on the clipboard, even
+    /// if the app has it enabled.
     pub fn is_enabled(&self, gui: &Gui) -> bool {
+        gui.commands.get(*self).is_some_and(Command::is_enabled)
+    }
+    /// Whether the app has the command enabled, whatever is on the clipboard: what decides whether the drop targets it
+    /// is the alternative of accept drops, since those bring what they need.
+    pub(crate) fn is_enabled_by_app(&self, gui: &Gui) -> bool {
         gui.commands.get(*self).is_some_and(|command| command.enabled)
     }
     /// Enables or disables the command, and with it every control built from it (see [`Gui::set_enabled`]), such as
@@ -350,6 +430,15 @@ impl CommandId {
             return;
         };
         command.enabled = enabled;
+        self.enabled_changed(gui);
+    }
+    /// Enables or disables the command's controls after what decides whether it is enabled changed, and closes its form
+    /// if it no longer is.
+    fn enabled_changed(&self, gui: &mut Gui) {
+        let Some(command) = gui.commands.get_mut(*self) else {
+            return;
+        };
+        let enabled = command.is_enabled();
         let mut controls = std::mem::take(&mut command.controls);
         controls.retain(|node| gui.nodes.contains_key(*node));
         for node in &controls {
@@ -406,9 +495,38 @@ impl Gui {
         }
         self.tables.context_menus.retain(|_, menu| !menu.is_empty());
     }
+    /// Tells the GUI that what is on the clipboard may have changed, so that commands that paste files
+    /// ([`CommandBuilder::build_file_paste`]) are enabled only while there are some. Hosts with a system clipboard call
+    /// it when the system says so, or if it doesn't, when the window gets the focus. The clipboard is looked at only if
+    /// there is such a command. Changes made through [`Gui::clipboard`] are noticed without it.
+    pub fn clipboard_changed(&mut self) {
+        self.clipboard_used = false;
+        if !self.pastes_files() {
+            return;
+        }
+        let lacks_files = !self.clipboard.has_files();
+        let changed: Vec<CommandId> = (self.commands.iter())
+            .filter(|(_, command)| command.pastes_files && command.lacks_files != lacks_files)
+            .map(|(id, _)| id)
+            .collect();
+        for id in changed {
+            self.commands[id].lacks_files = lacks_files;
+            id.enabled_changed(self);
+        }
+    }
+    /// Looks at the clipboard again if app code or a text field has used it since it was last looked at.
+    pub(crate) fn check_clipboard(&mut self) {
+        if self.clipboard_used {
+            self.clipboard_changed();
+        }
+    }
+    /// Whether a command pastes files.
+    pub(crate) fn pastes_files(&self) -> bool {
+        self.commands.values().any(|command| command.pastes_files)
+    }
     /// Whether an enabled command has `node` as one of its controls.
     fn enabled_by_command(&self, node: NodeId) -> bool {
-        (self.commands.values()).any(|command| command.enabled && command.controls.contains(&node))
+        (self.commands.values()).any(|command| command.is_enabled() && command.controls.contains(&node))
     }
     /// The first control of `command` that is shown.
     pub(crate) fn shown_control(&self, command: CommandId) -> Option<NodeId> {
@@ -419,7 +537,7 @@ impl Gui {
     pub(crate) fn command_handler(&self, command: CommandId) -> Option<EventFn<CommandSource>> {
         self.commands
             .get(command)
-            .filter(|command| command.enabled)
+            .filter(|command| command.is_enabled())
             .map(|command| command.on_run.clone())
     }
 }
@@ -427,7 +545,7 @@ impl Gui {
 /// The enabled command in `commands` whose window shortcut `key` presses.
 pub(crate) fn command_for_key(commands: &SlotMap<CommandId, Command>, key: &KeyInput) -> Option<CommandId> {
     commands.iter().find_map(|(id, command)| {
-        let runs = command.enabled && command.window_shortcut;
+        let runs = command.is_enabled() && command.window_shortcut;
         (runs && command.shortcut.is_some_and(|shortcut| shortcut.matches(key))).then_some(id)
     })
 }
@@ -435,6 +553,6 @@ pub(crate) fn command_for_key(commands: &SlotMap<CommandId, Command>, key: &KeyI
 /// The enabled command in `commands` that a press of the mouse button `button` runs.
 pub(crate) fn command_for_button(commands: &SlotMap<CommandId, Command>, button: PointerButton) -> Option<CommandId> {
     (commands.iter())
-        .find(|(_, command)| command.enabled && command.pointer_button == Some(button))
+        .find(|(_, command)| command.is_enabled() && command.pointer_button == Some(button))
         .map(|(id, _)| id)
 }

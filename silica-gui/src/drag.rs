@@ -114,7 +114,8 @@ type Condition = Rc<dyn Fn(&Gui) -> bool>;
 /// A drop target accepts one kind of data, and its handler gets that data, typed. It also names the command that does
 /// the same as a drop without a pointer, such as Add Files for a list that files can be dropped onto, or that pastes
 /// what was copied: dragging is never the only way to do something (DESIGN.md, principle 7). The target accepts drops
-/// only while that command is enabled.
+/// only while that command is enabled. One that pastes files ([`CommandBuilder::build_file_paste`]) counts as enabled
+/// even with none on the clipboard, unless the app disabled it, since a drop brings its own.
 #[derive(Clone)]
 pub struct DropTarget {
     kind: DragKind,
@@ -142,7 +143,7 @@ impl DropTarget {
         }
     }
     /// Accepts files, whose paths `on_drop` gets. `alternative` is the command that does the same from the keyboard,
-    /// such as one that opens a file dialog.
+    /// such as one that pastes files ([`CommandBuilder::build_file_paste`]) or opens a file dialog.
     pub fn files<F>(alternative: CommandId, on_drop: F) -> Self
     where
         F: Fn(EventContext, Vec<PathBuf>) + 'static,
@@ -530,7 +531,7 @@ impl Gui {
         }
         if let Some(target) = self.tables.drop_targets.get(id) {
             let accepts = kinds.contains(&target.kind)
-                && target.alternative.is_enabled(self)
+                && target.alternative.is_enabled_by_app(self)
                 && target.condition.as_ref().is_none_or(|condition| condition(self));
             return accepts.then_some(target.kind);
         }

@@ -401,9 +401,15 @@ impl<A: App> Runtime<A> {
         }
         self.update();
     }
-    /// After the app or the GUIs may have changed: gives popups their surfaces, applies the cursor and the input
-    /// method, and decides whether the app exits.
+    /// After the app or the GUIs may have changed: tells the GUIs if the clipboard did, gives popups their surfaces,
+    /// applies the cursor and the input method, and decides whether the app exits.
     pub(crate) fn update(&mut self) {
+        let clipboard_changed = self.state.selections.borrow_mut().take_changed();
+        if clipboard_changed {
+            for window in &mut self.state.windows {
+                window.gui.clipboard_changed();
+            }
+        }
         self.handle_host_requests();
         self.state.update_cursor();
         self.state.update_text_input();

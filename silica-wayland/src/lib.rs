@@ -11,7 +11,9 @@
 //!   ([`WindowOptions::parent`](silica_app::WindowOptions::parent), with `xdg-dialog-v1`). Without a size, a window
 //!   fits its GUI.
 //! - **The clipboard and the primary selection** through `wl_data_device` and the primary selection protocol, as a
-//!   focused app should use them: selected text can be pasted with a middle click.
+//!   focused app should use them: selected text can be pasted with a middle click. Files go between it and file
+//!   managers, copied or cut (marked for GNOME's and other GTK file managers, and KDE's). A sandboxed app (Flatpak)
+//!   gets only the paths, which it may have no access to.
 //! - **Desktop protocols:** being activated with the token the app was started with (`xdg-activation`), and tokens for
 //!   the programs it starts ([`Wayland::request_activation_token`]); a window's handle for another program's dialog, or
 //!   another program's window as a parent (`xdg-foreign`: [`Wayland::export_window`], [`Wayland::set_foreign_parent`]);
@@ -68,6 +70,7 @@ mod accessibility;
 mod clipboard;
 mod drag;
 mod file_chooser;
+mod files;
 mod gpu;
 mod handlers;
 mod icon_theme;

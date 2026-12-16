@@ -635,6 +635,11 @@ impl<A: App> ApplicationHandler<UserEvent<A::Message>> for Runner<A> {
                 window.update();
             }
             WindowEvent::DroppedFile(path) => self.dropped_files.push(path.clone()),
+            // winit doesn't say when the clipboard changes, which other apps do while they have the focus.
+            WindowEvent::Focused(true) => {
+                window.gui.clipboard_changed();
+                window.update();
+            }
             _ => {
                 // Kept for the key events that follow, and passed on to the GUI for the pointer events.
                 if let WindowEvent::ModifiersChanged(modifiers) = &event {

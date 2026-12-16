@@ -143,10 +143,11 @@
 //!
 //! **Optionally**, the host applies [`Gui::cursor`], enables its input method while [`Gui::text_input`] is `Some`
 //! (telling it the caret's area and whether a password is typed), installs a system clipboard ([`Gui::set_clipboard`];
-//! the default is private to the GUI), puts icons of its own in front of the theme's ([`Gui::set_icon_provider`]),
-//! gives [`Gui::accessibility_tree`] to AccessKit, and runs widget timers: it wakes when [`Gui::next_timer`] is due, if
-//! no input came first, and calls [`Gui::handle_timers`], running the executor it returns. Without timers, a text
-//! field's caret doesn't blink and a spin box's held button doesn't repeat.
+//! the default is private to the GUI) and says when it changes ([`Gui::clipboard_changed`]), puts icons of its own in
+//! front of the theme's ([`Gui::set_icon_provider`]), gives [`Gui::accessibility_tree`] to AccessKit, and runs widget
+//! timers: it wakes when [`Gui::next_timer`] is due, if no input came first, and calls [`Gui::handle_timers`], running
+//! the executor it returns. Without timers, a text field's caret doesn't blink and a spin box's held button doesn't
+//! repeat.
 //!
 //! **Self-contained.** An embedded app takes nothing from the system: with a built-in or embedded theme and its
 //! bundled fonts, silica reads no files, settings or fonts of the system. Leave the `system` feature off, so that
@@ -371,6 +372,8 @@ pub struct Gui {
     /// A node to scroll into view after the next layout.
     reveal: Option<NodeId>,
     clipboard: Box<dyn Clipboard>,
+    /// Whether the clipboard was used, and so may have changed, since commands that paste files last looked at it.
+    clipboard_used: bool,
     last_press: Option<input::Press>,
     double_click_time: std::time::Duration,
     cursor: CursorIcon,
@@ -426,6 +429,7 @@ impl Gui {
             modifiers: Modifiers::NONE,
             reveal: None,
             clipboard: Box::new(MemoryClipboard::default()),
+            clipboard_used: false,
             last_press: None,
             double_click_time: std::time::Duration::from_millis(500),
             cursor: CursorIcon::Default,
@@ -442,14 +446,18 @@ impl Gui {
         }
     }
 
-    /// The clipboard that text fields copy to and paste from.
+    /// The clipboard that text fields copy to and paste from, and that apps copy files to ([`Clipboard::set_files`]).
     pub fn clipboard(&mut self) -> &mut dyn Clipboard {
+        // What is done with it shows in the commands that paste files, which the next `execute` or frame looks after.
+        self.clipboard_used = true;
+        self.needs_redraw |= self.pastes_files();
         self.clipboard.as_mut()
     }
     /// Replaces the clipboard. The default is a [`MemoryClipboard`], which is private to the GUI; `silica-winit`
     /// installs the system clipboard.
     pub fn set_clipboard(&mut self, clipboard: Box<dyn Clipboard>) {
         self.clipboard = clipboard;
+        self.clipboard_changed();
     }
     /// The icons the host puts in front of the theme's, if any.
     pub fn icon_provider(&self) -> Option<&Rc<dyn IconProvider>> {
@@ -713,6 +721,7 @@ impl Gui {
     pub fn layout(&mut self) {
         /// The most passes, so that handlers that never settle can't stop the app.
         const PASSES: usize = 10;
+        self.check_clipboard();
         for _ in 0..PASSES {
             self.layout_once();
             if self.tables.after_layout.is_empty() {

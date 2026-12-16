@@ -67,7 +67,7 @@ Widget callbacks never run while input is being dispatched. They are queued and 
 ### 7. Everything works from the keyboard
 Every interactive widget can be focused and operated without a pointer. Tab order follows tree order, so it always matches the visual order of the layout.
 
-**A drag is never the only way to do something.** Whatever can be dragged or dropped can also be done with a command or with copy and paste: dropping files on a list is also its Add Files command, and dragging items into a text field is also copying and pasting them. The API enforces it: a drag source and a drop target each name the command that does the same, and work only while it is enabled.
+**A drag is never the only way to do something.** Whatever can be dragged or dropped can also be done with a command or with copy and paste: dropping files on a list is also its Paste command, and dragging items into a text field is also copying and pasting them. The API enforces it: a drag source and a drop target each name the command that does the same, and work only while it is enabled.
 
 ### 8. Accessible by default
 Every widget exposes its role, name, state and actions to assistive technology (through AccessKit). Where a widget would otherwise have no accessible name (an icon-only button, for example), the builder requires one. Buttons and check boxes are named by their labels, and a button without one (a button with an icon as its content) takes a name when its builder is created, as sliders and dropdowns do. The compiler checks it: the name is a required parameter. A control's name is written once: a form shows it as the control's label, rather than the app writing the label's text again beside it.

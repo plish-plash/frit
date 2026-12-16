@@ -1,11 +1,6 @@
 //! Drag and drop through `wl_data_device`: drags that start in a GUI go to the compositor, so they can leave the
 //! window, and drags over a window, the app's own or another app's, go to its GUI.
 
-use std::{
-    os::unix::ffi::{OsStrExt, OsStringExt},
-    path::PathBuf,
-};
-
 use silica_app::{App, WindowId};
 use silica_gui::{DragData, DragKind, PhysicalPoint};
 use smithay_client_toolkit::data_device_manager::{
@@ -24,11 +19,9 @@ use wayland_client::{
 
 use crate::{
     clipboard::{MIME_TYPES, Selections, pick_mime, read, write_in_background},
+    files::{URI_LIST, parse_uri_list, uri_list},
     runtime::{Runtime, Wayland},
 };
-
-/// The type of a list of files, as `file://` URIs, one to a line.
-const URI_LIST: &str = "text/uri-list";
 
 /// The type a drag of an app's own value is offered as: private to this process, so that only its own windows accept
 /// it, and the value itself never goes through a pipe.
@@ -134,59 +127,6 @@ fn mime_for(kind: DragKind, mimes: &[String]) -> Option<String> {
     }
 }
 
-/// `paths` as a `text/uri-list`: `file://` URIs, percent-encoded, each ending with CRLF.
-fn uri_list(paths: &[PathBuf]) -> String {
-    let mut list = String::new();
-    for path in paths {
-        list.push_str("file://");
-        for byte in path.as_os_str().as_bytes() {
-            match byte {
-                b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => list.push(*byte as char),
-                _ => list.push_str(&format!("%{byte:02X}")),
-            }
-        }
-        list.push_str("\r\n");
-    }
-    list
-}
-
-/// The local files of a `text/uri-list`: its `file://` URIs on this host, decoded, leaving out comments and other
-/// schemes.
-fn parse_uri_list(list: &str) -> Vec<PathBuf> {
-    list.lines()
-        .map(str::trim)
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .filter_map(|uri| {
-            let rest = uri.strip_prefix("file://")?;
-            // The host is empty or localhost: a file on another host can't be opened as a path.
-            let path = match rest.find('/')? {
-                0 => rest,
-                at if &rest[..at] == "localhost" => &rest[at..],
-                _ => return None,
-            };
-            Some(PathBuf::from(std::ffi::OsString::from_vec(percent_decode(path)?)))
-        })
-        .collect()
-}
-
-/// Decodes `%XX` escapes. `None` if one is malformed.
-fn percent_decode(text: &str) -> Option<Vec<u8>> {
-    let bytes = text.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut index = 0;
-    while index < bytes.len() {
-        if bytes[index] == b'%' {
-            let hex = std::str::from_utf8(bytes.get(index + 1..index + 3)?).ok()?;
-            decoded.push(u8::from_str_radix(hex, 16).ok()?);
-            index += 3;
-        } else {
-            decoded.push(bytes[index]);
-            index += 1;
-        }
-    }
-    Some(decoded)
-}
-
 /// What a drag's source sent as `mime`, as what the GUI takes.
 fn drag_data(mime: &str, text: String) -> Option<DragData> {
     if mime == URI_LIST {
@@ -277,7 +217,10 @@ impl<A: App> DataDeviceHandler for Runtime<A> {
             window.gui.drag_leave();
         }
     }
-    fn selection(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice) {}
+    fn selection(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice) {
+        self.state.selections.borrow_mut().selection_offered();
+        self.update();
+    }
     fn drop_performed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice) {
         let Some(over) = self.state.drag_over.take() else {
             return;
@@ -314,22 +257,4 @@ impl<A: App> DataDeviceHandler for Runtime<A> {
 impl<A: App> DataOfferHandler for Runtime<A> {
     fn source_actions(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &mut DragOffer, _: DndAction) {}
     fn selected_action(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &mut DragOffer, _: DndAction) {}
-}
-
-#[cfg(test)]
-mod tests {
-    use std::path::Path;
-
-    use super::*;
-
-    #[test]
-    fn uri_lists_round_trip() {
-        let paths = [PathBuf::from("/home/me/a file.txt"), PathBuf::from("/tmp/50%é")];
-        let list = uri_list(&paths);
-        assert_eq!(list, "file:///home/me/a%20file.txt\r\nfile:///tmp/50%25%C3%A9\r\n");
-        assert_eq!(parse_uri_list(&list), paths);
-        // Comments, other schemes and other hosts are left out; localhost is this host.
-        let list = "# a comment\nhttps://example.com/a\nfile://elsewhere/b\nfile://localhost/c\n";
-        assert_eq!(parse_uri_list(list), [Path::new("/c")]);
-    }
 }
