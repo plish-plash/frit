@@ -394,8 +394,8 @@ pub enum Visibility {
 
 /// How a node makes room in a [`Layout::Box`] whose children don't fit along its main axis, as [`Style::shrink`].
 ///
-/// When the children that don't [grow](Style::grow) are wider (or taller) together than the box's content box, the
-/// box first drops children marked [`Drop`](Self::Drop), lowest priority first, until the rest fit. If they still
+/// When the children that don't [grow](Style::grow) are wider (or taller) together than the box's content box, less the
+/// minimum sizes of those that do, the box first drops children marked [`Drop`](Self::Drop), lowest priority first, until the rest fit. If they still
 /// don't fit, it drops children marked [`SqueezeOrDrop`](Self::SqueezeOrDrop) until the rest would fit squeezed as far
 /// as they go. Then it squeezes the children marked [`Squeeze`](Self::Squeeze) or `SqueezeOrDrop`: the longest are
 /// measured again in less space, so that they end up about as long as each other, while shorter ones keep their size.
@@ -690,6 +690,11 @@ struct Metrics {
     margin: PhysicalSideOffsets,
     border: PhysicalSideOffsets,
     padding: PhysicalSideOffsets,
+    /// Whether the node has a fixed width but is narrower where there is less space ([`Shrink::Squeeze`]). That width
+    /// is its maximum, and it has no minimum.
+    yields_width: bool,
+    /// The same for its height.
+    yields_height: bool,
 }
 
 impl Metrics {
@@ -704,17 +709,22 @@ impl Metrics {
             margin: node.margin.to_physical(scale),
             border: node.border.to_physical(scale),
             padding: node.padding.to_physical(scale),
+            yields_width: false,
+            yields_height: false,
         };
+        let squeezes = style.shrink == Shrink::Squeeze;
         // A fixed size is the whole node's, so the content box is what its margin, border and padding leave.
         let box_size = metrics.box_size();
         if let Some(width) = node.fixed_size.width {
             let width = (width.to_physical(scale) - box_size.width).max(0);
-            metrics.min_size.width = width;
+            metrics.yields_width = squeezes;
+            metrics.min_size.width = if squeezes { 0 } else { width };
             metrics.max_size.width = Limit::Max(width);
         }
         if let Some(height) = node.fixed_size.height {
             let height = (height.to_physical(scale) - box_size.height).max(0);
-            metrics.min_size.height = height;
+            metrics.yields_height = squeezes;
+            metrics.min_size.height = if squeezes { 0 } else { height };
             metrics.max_size.height = Limit::Max(height);
         }
         metrics
@@ -730,8 +740,21 @@ impl Metrics {
     fn content_space(&self, limit: PhysicalSizeLimit) -> PhysicalSizeLimit {
         limit.shrink(self.box_size()).at_least(self.min_size).min(self.max_size)
     }
-    fn apply_min_max(&self, size: PhysicalSize) -> PhysicalSize {
-        self.max_size.clamp(size.max(self.min_size))
+    /// The size of a content box whose content measured `size` in `space`, as [`content_space`](Self::content_space)
+    /// gives it.
+    fn content_size(&self, size: PhysicalSize, space: PhysicalSizeLimit) -> PhysicalSize {
+        let mut size = self.max_size.clamp(size.max(self.min_size));
+        if let (true, Limit::Max(width)) = (self.yields_width, space.width) {
+            size.width = width;
+        }
+        if let (true, Limit::Max(height)) = (self.yields_height, space.height) {
+            size.height = height;
+        }
+        size
+    }
+    /// The minimum size including margin, border and padding.
+    fn outer_min_size(&self) -> PhysicalSize {
+        self.min_size + self.box_size()
     }
     /// The maximum size including margin, border and padding.
     fn outer_max_size(&self) -> PhysicalSizeLimit {
@@ -892,7 +915,8 @@ pub struct Node<Id, Widget> {
     pub padding: LogicalSideOffsets,
     /// The size of the node on each axis that has one, in logical pixels, including its margin, border and padding,
     /// whatever the style's and this node's minimum and maximum sizes: a size that comes from input rather than
-    /// appearance, such as a splitter's pane, whose size is the divider's position. `None` on both axes by default.
+    /// appearance, such as a splitter's pane, whose size is the divider's position. A node that is
+    /// [squeezed](Shrink::Squeeze) is smaller where it is offered less space. `None` on both axes by default.
     pub fixed_size: FixedSize,
     /// The layout outputs.
     pub area: Area,
@@ -924,6 +948,11 @@ impl<Id, Widget> Node<Id, Widget> {
     /// its size. Its ancestors' measurements hold its size too, so forget theirs as well.
     pub fn forget_measurements(&mut self) {
         self.measurements.clear();
+    }
+    /// The least size the node has in physical pixels, its margin, border and padding included, whatever its content:
+    /// from its minimum sizes, or its [`fixed_size`](Self::fixed_size) where it has one.
+    pub fn outer_min_size(&self, units: Units) -> PhysicalSize {
+        Metrics::new(self, units).outer_min_size()
     }
 }
 impl<Id, Widget> Default for Node<Id, Widget> {
@@ -1052,7 +1081,7 @@ pub(crate) fn measure_node<Id: Key, Widget: LayoutWidget>(
     if let Some(widget) = node.widget.as_mut() {
         size = size.max(widget.measure(available_space, context));
     }
-    size = node.metrics.apply_min_max(size) + box_size;
+    size = node.metrics.content_size(size, available_space) + box_size;
     if node.measurements.len() == MEASUREMENTS_KEPT {
         node.measurements.remove(0);
     }

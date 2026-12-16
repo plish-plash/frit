@@ -142,7 +142,7 @@ fn build_gui(gui: &mut Gui) -> NodeId {
     // A splitter between the lists: drag the divider, or just beside it (or focus it and use the arrow keys), to share
     // the width. The rows keep their width when the window is resized, like a sidebar.
     let lists = Splitter::builder("Planet list", rows, grid)
-        .position(240)
+        .pane_width(240)
         .grow()
         .build(gui);
     // Below the lists, a field for notes, in a splitter whose panes are stacked: drag its divider to share the height.
@@ -153,9 +153,9 @@ fn build_gui(gui: &mut Gui) -> NodeId {
         .text("Notes about the planets")
         .build(gui, |_, _| {});
     let panes = Splitter::builder("Notes", lists, notes)
-        .vertical(true)
+        .direction(SplitDirection::Stacked)
         .sized_pane(SplitPane::Second)
-        .position(120)
+        .pane_height(120)
         .grow()
         .build(gui);
     Gui::column()

@@ -173,7 +173,7 @@ fn build_gui(gui: &mut Gui) -> NodeId {
     let folders = folder_tree(gui, top, status);
     let plants = plant_tree(gui);
     let panes = Splitter::builder("Folders", folders, plants)
-        .position(280)
+        .pane_width(280)
         .grow()
         .build(gui);
     Gui::column()

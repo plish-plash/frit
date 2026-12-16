@@ -12,9 +12,11 @@
 //! - keep folders before files, whichever column the list is sorted by;
 //! - switch one list between a table, rows and a grid, which keeps the selection, the order and the commands;
 //! - add an item to a sorted list, and put it in its place;
-//! - hear how the user sorted the list and resized the columns, to remember it.
+//! - hear how the user sorted the list and resized the columns, to remember it;
+//! - show the selected file's details in a pane beside the list, or below it in a tall window, only while one file is
+//!   selected.
 
-use std::cmp::Ordering;
+use std::{cell::Cell, cmp::Ordering, rc::Rc};
 
 use silica_app::WindowOptions;
 use silica_gui::*;
@@ -146,6 +148,15 @@ fn build_gui(gui: &mut Gui) -> NodeId {
             .sort_by(|a: &File, b| b.age.cmp(&a.age)),
         Column::text("Kind", |file: &File| file.kind().to_string()).width(32),
     ];
+    // The details of the selected file, in a pane that shows only while there is one.
+    let details =
+        [FontRole::HEADING, FontRole::BODY, FontRole::BODY].map(|font| Label::builder("").font(font).build(gui));
+    let pane = Gui::column()
+        .gap(MetricRole::SPACING_RELATED)
+        .children(details.map(NodeId::from))
+        .build(gui);
+    let panes = Rc::new(Cell::new(None::<WidgetId<Splitter>>));
+    let details_pane = panes.clone();
     let list = ListView::multiple_builder("Files", name_cell)
         .columns(columns)
         .layout(ListLayout::Table)
@@ -162,10 +173,43 @@ fn build_gui(gui: &mut Gui) -> NodeId {
         .on_columns_resized(move |mut context, widths| {
             status.set_text(context.gui(), &format!("The columns are {widths:?} pixels wide."));
         })
-        .grow()
+        // Columns need some room: the details pane gives way for it.
+        .min_width(50)
+        .min_height(40)
         .build(gui, move |mut context, selected| {
-            status.set_text(context.gui(), &format!("{} selected.", selected.len()));
+            let list = context.widget();
+            let gui = context.gui();
+            status.set_text(gui, &format!("{} selected.", selected.len()));
+            let Some(splitter) = details_pane.get() else {
+                return;
+            };
+            let file = match selected.as_slice() {
+                [index] => list.item(gui, *index),
+                _ => None,
+            };
+            splitter.set_pane_shown(gui, file.is_some());
+            if let Some(file) = file {
+                let texts = [&file.name, file.kind(), &file.age_text()];
+                for (label, text) in details.into_iter().zip(texts) {
+                    label.set_text(gui, text);
+                }
+                // The pane may have opened over the file.
+                list.reveal_item(gui, selected[0]);
+            }
         });
+    // At the right of a wide window, and at the bottom of a tall one, with a size for each.
+    let splitter = Splitter::builder("Details", list, pane)
+        .direction(SplitDirection::Automatic)
+        .sized_pane(SplitPane::Second)
+        .pane_width(180)
+        .pane_height(120)
+        .pane_shown(false)
+        .on_moved(move |mut context, size| {
+            status.set_text(context.gui(), &format!("The details pane's size is {size:?}."));
+        })
+        .grow()
+        .build(gui);
+    panes.set(Some(splitter));
 
     let add = Command::builder("Add File")
         .icon(IconRole::LIST_ADD)
@@ -205,7 +249,7 @@ fn build_gui(gui: &mut Gui) -> NodeId {
     Gui::column()
         .gap(MetricRole::SPACING_UNRELATED)
         .child(top)
-        .child(list)
+        .child(splitter)
         .child(status)
         .build(gui)
 }

@@ -221,14 +221,25 @@ impl Rows {
         if self.anchor.is_some() {
             return;
         }
+        // The line at the top of the view.
+        let y = (position * self.range as f64).round() as i32 - self.padding;
+        // In a view that got shorter, as when a pane opens below it, the item that was just clicked is where it was
+        // rather than following the end, unless that would hide it.
+        let clicked = self.current.filter(|current| {
+            let (top, bottom) = self.extent(*current);
+            view < self.settled_view && top < y + self.settled_view && bottom > y
+        });
+        let follows_end = self.follows_end && clicked.is_none();
         self.anchor = Some(if self.len == 0 || self.range <= 0 || position <= 0.0 {
             Anchor::Start
-        } else if position >= 1.0 && self.follows_end {
+        } else if position >= 1.0 && follows_end {
             Anchor::End
         } else if let Some(kept) = self.kept.filter(|_| position == self.settled_at) {
             kept
         } else {
-            let y = (position * self.range as f64).round() as i32 - self.padding;
+            if position >= 1.0 && self.follows_end {
+                self.reveal = self.reveal.or(clicked);
+            }
             let current = self.current.filter(|current| {
                 let (top, bottom) = self.extent(*current);
                 self.cell_width.is_some() && top >= y && bottom <= y + view

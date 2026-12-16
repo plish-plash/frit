@@ -136,9 +136,14 @@ impl Gui {
             .get(node.into())
             .map_or(FixedSize::new(None, None), |node| node.fixed_size)
     }
+    /// The least size `node` is given in physical pixels, its margin, border and padding included, whatever is in it:
+    /// from its style's and its theme metrics' minimum sizes, as of the last layout. Zero if it has been deleted.
+    pub fn min_size(&self, node: impl Into<NodeId>) -> PhysicalSize {
+        (self.nodes.get(node.into())).map_or(PhysicalSize::zero(), |node| node.outer_min_size(self.units()))
+    }
     /// Gives `node` an outer size on each axis that has one, in logical pixels, its margin, border and padding
     /// included, whatever its minimum and maximum sizes, and requests layout. Does nothing if the node has been
-    /// deleted.
+    /// deleted. With [`Shrink::Squeeze`], it is smaller where there is less space.
     ///
     /// This is for sizes that come from input rather than appearance, which needn't be whole grid units, such as a
     /// splitter setting its first pane's size from where the divider was dragged. Lay out with [`Style`] and

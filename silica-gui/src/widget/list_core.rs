@@ -259,6 +259,9 @@ impl Widget for ListRow {
                     return InputAction::Block;
                 }
                 let mut state = self.state.borrow_mut();
+                // Both presses of a double click have to be of this item: another may have moved under the pointer
+                // between them.
+                let pressed_again = clicks >= 2 && state.current == Some(self.index.get());
                 let selected = state.selected.get(self.index.get()).copied().unwrap_or(false);
                 self.select_on_release = state.draggable && selected && input.modifiers == Modifiers::NONE;
                 if self.select_on_release {
@@ -273,7 +276,7 @@ impl Widget for ListRow {
                 let activate_on_click = state.activate_on_click;
                 drop(state);
                 self.activate_on_release = activate_on_click && clicks == 1 && input.modifiers == Modifiers::NONE;
-                if clicks >= 2 && !activate_on_click {
+                if pressed_again && !activate_on_click {
                     context.queue(&self.notify, Notify::Activate(self.index.get()));
                 }
                 context.queue(&self.notify, Notify::Focus);

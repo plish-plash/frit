@@ -566,6 +566,32 @@ fn squeezed_children_keep_their_minimum_and_overflow() {
 }
 
 #[test]
+fn a_squeezed_fixed_size_leaves_growing_children_their_minimum() {
+    let mut tree = Tree::default();
+    let grows = tree.leaf_with(
+        style(|s| {
+            s.grow = true;
+            s.min_size = Size::new(30, 0);
+        }),
+        10,
+        10,
+    );
+    let fixed = tree.leaf_with(style(|s| s.shrink = Shrink::Squeeze), 5, 10);
+    tree.nodes[fixed].fixed_size = FixedSize::new(Some(60), None);
+    tree.nodes[fixed].padding = LogicalSideOffsets::new(0, 2, 0, 2);
+    let root = tree.container(TestStyle::default(), &[grows, fixed]);
+    // Its size wherever there is room, though its content is smaller.
+    tree.layout(root, 100, 50);
+    assert_eq!(tree.rect(grows), rect(0, 0, 40, 50));
+    assert_eq!(tree.rect(fixed), rect(42, 0, 56, 50));
+    // Less than that where there isn't, down to nothing.
+    tree.layout(root, 70, 50);
+    assert_eq!(tree.rect(grows), rect(0, 0, 30, 50));
+    assert_eq!(tree.rect(fixed), rect(32, 0, 36, 50));
+    assert!(!tree.area(root).overflowed);
+}
+
+#[test]
 fn nothing_shrinks_in_unbounded_space_or_when_it_fits() {
     let mut tree = Tree::default();
     let a = tree.shrinking_leaf(Shrink::Squeeze, 60, 0);

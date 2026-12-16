@@ -75,7 +75,7 @@ fn build_gui(gui: &mut Gui) -> NodeId {
         .child(actions)
         .child(width)
         .build(gui);
-    let lists = Splitter::builder("Log", log, grid).position(300).grow().build(gui);
+    let lists = Splitter::builder("Log", log, grid).pane_width(300).grow().build(gui);
     Gui::column()
         .gap(MetricRole::SPACING_UNRELATED)
         .child(bar)

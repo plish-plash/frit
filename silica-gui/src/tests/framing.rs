@@ -100,7 +100,7 @@ fn a_splitter_shares_its_lines_with_the_lists_in_it() {
     let files = list().grow().build(&mut gui, |_, _| {});
     let content = Gui::column().child(title).child(files).build(&mut gui);
     let splitter = Splitter::builder("Places", places, content)
-        .position(200)
+        .pane_width(200)
         .build(&mut gui);
     gui.set_root(splitter);
     gui.layout();

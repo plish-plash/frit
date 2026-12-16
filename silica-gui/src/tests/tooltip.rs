@@ -157,7 +157,7 @@ fn a_node_over_a_widget_that_takes_no_input_there_doesnt_hide_its_tooltip() {
     let first = Gui::column().child(button).build(&mut gui);
     let second = Gui::column().build(&mut gui);
     let splitter = Splitter::builder("Panes", first, second)
-        .position(150)
+        .pane_width(150)
         .min_width(100)
         .min_height(50)
         .build(&mut gui);

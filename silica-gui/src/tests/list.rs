@@ -122,6 +122,33 @@ fn activate_on_click() {
 }
 
 #[test]
+fn a_double_click_is_of_one_item() {
+    let mut gui = test_gui();
+    let activated = Rc::new(RefCell::new(Vec::new()));
+    let list = {
+        let activated = activated.clone();
+        ListView::builder("Files", label_row)
+            .items(names(5))
+            .on_activated(move |_, index| activated.borrow_mut().push(index))
+            .build(&mut gui, |_, _| {})
+    };
+    show(&mut gui, list, 200, 300);
+    let target = row(&gui, list, 1);
+    click(&mut gui, target);
+    // Another item is under the pointer by the second press.
+    list.remove(&mut gui, 0);
+    gui.layout();
+    send(&mut gui, press());
+    send(&mut gui, release());
+    assert_eq!(list.selected_index(&gui), Some(1));
+    assert!(activated.borrow().is_empty());
+    // A press of that one again is its second.
+    send(&mut gui, press());
+    send(&mut gui, release());
+    assert_eq!(*activated.borrow(), [1]);
+}
+
+#[test]
 fn multiple_selection_with_modifiers() {
     let mut gui = test_gui();
     let selections = Rc::new(RefCell::new(Vec::new()));

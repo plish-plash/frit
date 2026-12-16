@@ -280,8 +280,9 @@ impl BoxLayout {
         (size, measured)
     }
     /// Makes room along the main axis if the children that don't grow, as `measured`, don't fit in the space
-    /// `available_space` offers with the gaps between all of them (see [`Shrink`]). It marks the children it drops in
-    /// `measured`, and records the space each squeezed child is measured in again and its size there.
+    /// `available_space` offers with the minimum sizes of those that do, and the gaps between all of them (see
+    /// [`Shrink`]). It marks the children it drops in `measured`, and records the space each squeezed child is measured
+    /// in again and its size there.
     ///
     /// First it drops [`Shrink::Drop`] children, showing the drop indicators if it does. If the rest still don't fit,
     /// and some may be squeezed or dropped ([`Shrink::SqueezeOrDrop`]), it measures each squeezable child's floor (its
@@ -312,7 +313,13 @@ impl BoxLayout {
         };
         let child_length = |measured: &[ChildMeasurement<Id>], index: usize| length(measured[index].size, horizontal);
         let used: i32 = fixed.iter().map(|index| child_length(measured, *index)).sum();
-        let mut over = used + gaps(gap, count) - space;
+        // The children that grow take what is left, and no less than their minimum sizes.
+        let growing: i32 = (measured.iter())
+            .map(|child| &nodes[child.id])
+            .filter(|node| node.style.grow)
+            .map(|node| length(node.outer_min_size(units), horizontal))
+            .sum();
+        let mut over = used + growing + gaps(gap, count) - space;
         if over <= 0 {
             return;
         }

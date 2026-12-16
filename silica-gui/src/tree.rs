@@ -93,15 +93,27 @@ impl Gui {
         let around = std::iter::successors(Some(id), |node| self.parents.get(*node).copied());
         self.is_shown(id) && around.into_iter().all(|node| !self.nodes[node].area.hidden)
     }
-    /// Runs the handlers of [`set_after_layout`](Self::set_after_layout) whose nodes are shown.
+    /// Runs the handlers of [`set_after_layout`](Self::set_after_layout) whose nodes are shown, outer nodes first. Those
+    /// inside a node whose handler changed the layout wait for the next one, since where they are is about to change.
     pub(crate) fn run_after_layout(&mut self) {
-        let nodes: Vec<NodeId> = self.tables.after_layout.keys().collect();
-        for node in nodes {
+        let depth = |node: NodeId| std::iter::successors(Some(node), |node| self.parents.get(*node).copied()).count();
+        let mut nodes: Vec<(usize, NodeId)> = (self.tables.after_layout.keys())
+            .map(|node| (depth(node), node))
+            .collect();
+        nodes.sort_by_key(|(depth, _)| *depth);
+        let mut changed: Vec<NodeId> = Vec::new();
+        for (_, node) in nodes {
             // One may have deleted or hidden another's node.
             if let Some(handler) = self.tables.after_layout.get(node).cloned()
                 && self.is_laid_out(node)
+                && !changed.iter().any(|outer| self.is_inside(node, *outer))
             {
+                let needed_layout = std::mem::take(&mut self.needs_layout);
                 handler(self);
+                if self.needs_layout {
+                    changed.push(node);
+                }
+                self.needs_layout |= needed_layout;
             }
         }
     }
@@ -111,8 +123,8 @@ impl Gui {
     ///
     /// For a widget whose nodes depend on where they are, such as a list that has rows only for the items in view.
     /// Where the handler changes the tree or scrolls, the tree is laid out again before it is drawn, and the handlers
-    /// run again, up to a limit, so a handler should change nothing once everything is as it should be. It runs often,
-    /// so it should find that out quickly.
+    /// run again, up to a limit (those of nodes inside `node` only then), so a handler should change nothing once
+    /// everything is as it should be. It runs often, so it should find that out quickly.
     pub fn set_after_layout<F>(&mut self, node: impl Into<NodeId>, handler: F)
     where
         F: Fn(&mut Gui) + 'static,
