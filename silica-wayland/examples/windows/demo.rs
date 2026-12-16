@@ -171,11 +171,31 @@ impl Demo {
                 let text = paths_text(&paths.iter().collect::<Vec<_>>());
                 gui.clipboard().set_text(&text);
             });
-        files.set_selection_actions(gui, [copy, delete]);
+        // Renaming needs a name, so its command asks for one in a small form, below its button or the current file. (It
+        // only renames the file in the list.)
+        let rename = Command::builder("Rename")
+            .shortcut(Shortcut::new(Modifiers::NONE, Key::F2))
+            .build_form(
+                gui,
+                move |mut context| {
+                    let gui = context.gui();
+                    let selected = files.selected_indices(gui);
+                    let name = selected.first().and_then(|index| files.item(gui, *index));
+                    let name = name.map(|path| file_name(&path)).unwrap_or_default();
+                    let field = TextField::builder("Name").text(&name).build(gui, |_, _| {});
+                    (field, field)
+                },
+                move |mut context, field| {
+                    let gui = context.gui();
+                    let name = field.text(gui).to_string();
+                    Demo::rename(gui, files, &name)
+                },
+            );
+        files.set_selection_actions(gui, [rename, copy, delete]);
         // A list has no context menu of its own, since it would repeat the selection action bar beside it, but an app
         // can give it one. This one shows that context menus extend past the window: right-click a file near the
         // window's edge, or press the Menu key or Shift+F10. The secondary button selects the file first.
-        gui.set_context_menu(files, [copy, delete]);
+        gui.set_context_menu(files, [rename, copy, delete]);
         files.set_drag(gui, copy, |paths| {
             DragData::new()
                 .with_files(paths.iter().map(|path| path.to_path_buf()))
@@ -206,8 +226,60 @@ impl Demo {
         gui.set_app_actions([add_files, new_window]);
         // A list has a frame of its own. Stretched across the window, it extends to the window's edges, where its
         // frame merges with them, and the controls above it are padded from its frame.
-        let root = column(gui, &[form.into(), maximized.into(), fullscreen.into(), files.into()]);
+        //
+        // How the files are listed is a setting of the list, not an action, so it is in a popover above it. The
+        // dropdown in it opens a popup from a popup.
+        let tools = ActionBar::builder()
+            .popover(PopoverButton::builder("View"), move |mut context| {
+                let order = DropdownButton::builder("Sort by", [(false, "Name"), (true, "Type")])
+                    .build(context.gui(), move |mut context, by_type| {
+                        Demo::sort(context.gui(), files, by_type)
+                    });
+                Form::builder().row(order).build(context.gui())
+            })
+            .build(gui);
+        let root = column(
+            gui,
+            &[
+                form.into(),
+                maximized.into(),
+                fullscreen.into(),
+                tools.into(),
+                files.into(),
+            ],
+        );
         (root, files)
+    }
+    /// Lists `files` by name, or by extension and then name.
+    fn sort(gui: &mut Gui, files: FileList, by_type: bool) {
+        let mut paths: Vec<PathBuf> = (0..files.len(gui)).filter_map(|index| files.item(gui, index)).collect();
+        paths.sort_by_key(|path| {
+            (
+                path.extension().filter(|_| by_type).map(ToOwned::to_owned),
+                file_name(path),
+            )
+        });
+        files.set_items(gui, paths);
+    }
+    /// Renames the file selected in `files`, or says why it can't.
+    fn rename(gui: &mut Gui, files: FileList, name: &str) -> Result<(), String> {
+        let &[index] = files.selected_indices(gui).as_slice() else {
+            return Err("Select one file to rename.".to_string());
+        };
+        let Some(path) = files.item(gui, index) else {
+            return Ok(());
+        };
+        if name.is_empty() || name.contains('/') {
+            return Err("A name can't be empty or have a slash in it.".to_string());
+        }
+        let renamed = path.with_file_name(name);
+        let taken =
+            (0..files.len(gui)).any(|other| other != index && files.item(gui, other).as_ref() == Some(&renamed));
+        if taken {
+            return Err(format!("There is already a file named {name}."));
+        }
+        files.set_item(gui, index, renamed);
+        Ok(())
     }
     /// Adds `paths` to the end of `files`.
     fn add_files(gui: &mut Gui, files: FileList, paths: Vec<PathBuf>) {

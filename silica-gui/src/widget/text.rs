@@ -704,6 +704,12 @@ impl<K: TextKind> TextField<K> {
             changed: self.current_text() != before,
         }
     }
+    /// Selects the text of a single-line field, so that typing replaces it.
+    pub(crate) fn select_line(&mut self) {
+        if !self.multi_line() {
+            self.select_all();
+        }
+    }
     fn select_all(&mut self) {
         self.last_edit = None;
         self.drive(|driver| driver.select_all());

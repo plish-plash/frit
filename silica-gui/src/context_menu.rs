@@ -22,8 +22,8 @@ impl Gui {
     /// [surface](SurfaceRole)), after the widgets' own handlers for the press have run, so a list selects the row
     /// clicked first. It opens below the focused widget's current item ([`Widget::reveal_rect`]) with the Menu key or
     /// Shift+F10 while the node or a widget inside it has the focus, unless the focused widget used the key, and from
-    /// assistive technology's show context menu action on the node. Not while a modal popup is open, nor while the
-    /// node is disabled.
+    /// assistive technology's show context menu action on the node. Not while a modal popup is open that the node
+    /// isn't in, nor while the node is disabled.
     ///
     /// Each item shows its command's icon, name and shortcut, and is enabled with it; a disabled command is shown
     /// disabled rather than left out, so the menu keeps its shape. A context menu is a shortcut for the pointer and
@@ -58,9 +58,14 @@ impl Gui {
         }
         None
     }
-    /// Opens `owner`'s context menu at `at`, as a modal popup, unless it has none or a modal popup is open.
+    /// Whether `owner`'s context menu can open now: it is enabled, and not under a modal popup.
+    pub(crate) fn takes_context_menu(&self, owner: NodeId) -> bool {
+        let modal = self.popups.iter().rfind(|popup| popup.modal);
+        self.enabled(owner) && modal.is_none_or(|popup| self.is_inside(owner, popup.node))
+    }
+    /// Opens `owner`'s context menu at `at`, as a modal popup, unless it has none or is under a modal popup.
     pub(crate) fn open_context_menu(&mut self, owner: NodeId, at: ContextMenuAt) {
-        if self.popups.iter().any(|popup| popup.modal) || !self.enabled(owner) {
+        if !self.takes_context_menu(owner) {
             return;
         }
         let commands = self.context_menu(owner).to_vec();

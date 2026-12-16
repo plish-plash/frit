@@ -77,6 +77,7 @@ Silica follows established desktop behavior rather than inventing its own:
 
 - Buttons activate on pointer **release** inside the widget, so dragging off cancels.
 - Escape closes popups and dialogs. Enter triggers the default action.
+- A button with a text label that opens a popup, a dropdown's list or a popover, has an arrow after it. A name that ends in "…" says that the action asks for something first.
 - Destructive actions use a distinct role (`button.delete`) and are never the default action of a dialog.
 - Interactive widgets have a theme-defined minimum size, so they are easy to hit.
 - A check box's label is part of it: clicking the label toggles it, as clicking the box does.
@@ -97,7 +98,8 @@ An action is offered next to what it acts on, not collected somewhere else. Ther
 - **App-wide actions** (New, Open, Save) go in the **app action bar** in the title bar, which holds only a few: the most common actions, not every one. Space there is scarce, so its buttons may be icons alone; users can learn a few icons, though not a long toolbar of them. The command's name is still its accessible name (and its tooltip, with its shortcut).
 - **Variations of one action** (Save, Save As, Export) share a **split button**: the button does the common one, and its arrow lists the rest. A split button isn't a container for a category of unrelated actions.
 - **Context menus** are a shortcut for the pointer and the keyboard's Menu key, never the only way to an action: what they offer is also on the item or in an action bar. Menus are one level deep, without submenus.
-- **Settings aren't actions.** Something that is on or off, or a choice, is a control where it can be seen (a check box in the preferences, or in a panel beside the content), not an item to toggle in a menu.
+- **An action may ask for what it needs.** Renaming needs a name, and going to a line needs its number. That is still one action, offered like any other, and its command opens a small form next to what it acts on, with one button that does it. Its name ends in "…" where it is offered, since choosing it does nothing yet. A form is a few controls; an action that needs more, or a decision the user must make before going on, is a dialog.
+- **Settings aren't actions.** Something that is on or off, or a choice, is a control where it can easily be discovered, near what it affects: in a panel beside the content, behind a button on the view it changes (a view options button whose popover holds the controls), or in the preferences if it affects the whole app. It is never an item to toggle in a menu, and settings are never nested: a popover doesn't lead to another.
 - **Every action is a command,** defined once with its name, icon, shortcut and whether it is enabled, and every control that offers it (a button, a split button's list, a context menu) shows that one definition.
 
 *Why:* a menu bar costs nothing to add to, so it collects every action that wasn't given a place, in categories that mean little past File and Edit, where users rarely look. Without one, each action needs a deliberate place, and the place shows what it acts on. Long toolbars of unfamiliar icons are no answer either, which is why the app action bar is short.

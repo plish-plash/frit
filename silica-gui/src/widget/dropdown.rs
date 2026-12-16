@@ -50,7 +50,13 @@ impl<T: Clone + 'static> DropdownButton<T> {
         }
         Some(builder.build_widget(
             gui,
-            PopupMenu::new(EventFn::new(move |mut context, ()| dropdown.hide_menu(context.gui()))),
+            PopupMenu::new(EventFn::new(move |mut context: EventContext<PopupMenu>, ()| {
+                let menu = context.widget();
+                let gui = context.gui();
+                dropdown.hide_menu(gui);
+                // If the dropdown was deleted, the menu is left.
+                gui.delete(menu);
+            })),
         ))
     }
 

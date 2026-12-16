@@ -72,9 +72,11 @@ impl<'a> InputContext<'a> {
         self.executor.queue(event, param);
     }
     /// Runs `command`, as a control that offers it does when activated. Its handler runs after input dispatch, if the
-    /// command is still enabled then. See [`Command`].
+    /// command is still enabled then. If it asks for input first ([`CommandBuilder::build_form`]), its form opens
+    /// below this widget. See [`Command`].
     pub fn run_command(&mut self, command: CommandId) {
-        self.executor.queue_command(command);
+        let source = (self.executor.current).map_or(CommandSource::Shortcut, |widget| CommandSource::Node(widget.node));
+        self.executor.queue_command_from(command, source);
     }
     /// Asks for a new frame, because the widget's appearance changed.
     pub fn request_redraw(&mut self) {

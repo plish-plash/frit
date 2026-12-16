@@ -16,7 +16,8 @@ pub(crate) enum ActionBarKind {
 /// It has no background or border of its own: it is a row of buttons, spaced by [`MetricRole::SPACING_RELATED`], each
 /// showing its command's icon and name (or its icon alone, if the command is
 /// [`icon_only`](CommandBuilder::icon_only)), enabled with it. A command with variations is a [`SplitButton`]
-/// ([`ActionBarItem::split`]). Place one wherever its commands act, as a toolbar above the
+/// ([`ActionBarItem::split`]), and a toolbar can also hold buttons that open the settings of what it is for
+/// ([`ActionBarBuilder::popover`]). Place one wherever its commands act, as a toolbar above the
 /// content they act on. Silica makes the other two kinds itself:
 ///
 /// - the **selection action bar** above a list view, whose commands are enabled while something is selected
@@ -57,21 +58,7 @@ impl ActionBar {
     ) -> WidgetId<ActionBar> {
         let bar = node.build_widget(gui, ActionBar);
         for item in items {
-            let node: NodeId = match &item.variations {
-                Some(variations) => SplitButton::builder(item.command)
-                    .variations(variations.iter().copied())
-                    .build(gui)
-                    .into(),
-                None => {
-                    let builder = Button::command_builder(item.command);
-                    let button = if kind == ActionBarKind::App {
-                        builder.icon_only().build(gui)
-                    } else {
-                        builder.build(gui)
-                    };
-                    button.into()
-                }
-            };
+            let node = item.build(gui, kind);
             gui.add_child(bar, node);
         }
         bar
@@ -122,6 +109,24 @@ impl ActionBarItem {
             variations: Some(variations),
         }
     }
+    /// Creates the item's button or split button, for an action bar of `kind`.
+    fn build(&self, gui: &mut Gui, kind: ActionBarKind) -> NodeId {
+        match &self.variations {
+            Some(variations) => SplitButton::builder(self.command)
+                .variations(variations.iter().copied())
+                .build(gui)
+                .into(),
+            None => {
+                let builder = Button::command_builder(self.command);
+                let button = if kind == ActionBarKind::App {
+                    builder.icon_only().build(gui)
+                } else {
+                    builder.build(gui)
+                };
+                button.into()
+            }
+        }
+    }
     /// The commands the item offers: its command, then its variations.
     pub(crate) fn commands(&self) -> impl Iterator<Item = CommandId> + '_ {
         std::iter::once(self.command).chain(self.variations.iter().flatten().copied())
@@ -141,18 +146,26 @@ impl From<CommandId> for ActionBarItem {
 #[must_use]
 pub struct ActionBarBuilder {
     node: NodeBuilder,
-    items: Vec<ActionBarItem>,
+    items: Vec<ToolbarItem>,
+}
+
+/// What a toolbar holds.
+enum ToolbarItem {
+    Action(ActionBarItem),
+    /// Creates a popover button.
+    Popover(Box<dyn FnOnce(&mut Gui) -> NodeId>),
 }
 
 impl ActionBarBuilder {
     /// Adds a button for `command`, after the ones added before.
     pub fn command(mut self, command: CommandId) -> Self {
-        self.items.push(command.into());
+        self.items.push(ToolbarItem::Action(command.into()));
         self
     }
     /// Adds a button for each of `commands`, in order.
     pub fn commands(mut self, commands: impl IntoIterator<Item = CommandId>) -> Self {
-        self.items.extend(commands.into_iter().map(ActionBarItem::from));
+        self.items
+            .extend(commands.into_iter().map(|command| ToolbarItem::Action(command.into())));
         self
     }
     /// Adds a [`SplitButton`] that runs `command`, with `variations` in its arrow's menu, after the buttons added
@@ -162,7 +175,22 @@ impl ActionBarBuilder {
     ///
     /// Panics if `variations` is empty: without them, use [`command`](Self::command).
     pub fn split(mut self, command: CommandId, variations: impl IntoIterator<Item = CommandId>) -> Self {
-        self.items.push(ActionBarItem::split(command, variations));
+        self.items
+            .push(ToolbarItem::Action(ActionBarItem::split(command, variations)));
+        self
+    }
+    /// Adds a button that opens a popover of `content`, as [`PopoverButtonBuilder::build`] does, after the buttons
+    /// added before: for settings of what the toolbar is for, such as a view options button over a list. An action that
+    /// needs input is a command, whatever its form holds ([`CommandBuilder::build_form`]).
+    pub fn popover<K, N, F>(mut self, button: PopoverButtonBuilder<K>, content: F) -> Self
+    where
+        K: 'static,
+        N: Into<NodeId>,
+        F: Fn(EventContext<PopoverButton>) -> N + 'static,
+    {
+        self.items.push(ToolbarItem::Popover(Box::new(move |gui| {
+            button.build(gui, content).into()
+        })));
         self
     }
     /// Creates the action bar.
@@ -171,7 +199,15 @@ impl ActionBarBuilder {
     ///
     /// Panics if a command isn't in `gui`, because it was created in another one.
     pub fn build(self, gui: &mut Gui) -> WidgetId<ActionBar> {
-        ActionBar::build_kind(gui, self.node, ActionBarKind::Toolbar, &self.items)
+        let bar = self.node.build_widget(gui, ActionBar);
+        for item in self.items {
+            let node = match item {
+                ToolbarItem::Action(item) => item.build(gui, ActionBarKind::Toolbar),
+                ToolbarItem::Popover(build) => build(gui),
+            };
+            gui.add_child(bar, node);
+        }
+        bar
     }
 }
 

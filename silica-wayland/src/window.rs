@@ -12,7 +12,7 @@ use smithay_client_toolkit::{
     session_lock::SessionLockSurface,
     shell::{
         WaylandSurface,
-        wlr_layer::LayerSurface,
+        wlr_layer::{KeyboardInteractivity, LayerSurface},
         xdg::{
             XdgSurface,
             popup::Popup,
@@ -85,10 +85,12 @@ pub(crate) struct PopupSurface {
     /// Whether the popup's parent is the window, rather than another popup: its position is then relative to the
     /// window's geometry, which a window that draws its own frame offsets by its resize border.
     pub of_window: bool,
+    /// Whether it is modal, and so has a grab.
+    pub modal: bool,
 }
 
 impl PopupSurface {
-    pub fn new(node: NodeId, popup: Popup, scale: SurfaceScale, of_window: bool) -> Self {
+    pub fn new(node: NodeId, popup: Popup, scale: SurfaceScale, of_window: bool, modal: bool) -> Self {
         PopupSurface {
             node,
             target: None,
@@ -96,6 +98,7 @@ impl PopupSurface {
             popup,
             placed: false,
             of_window,
+            modal,
         }
     }
     /// Applies the compositor's placement, `position` and `size` in logical pixels relative to the parent's geometry,
@@ -190,6 +193,8 @@ pub(crate) struct AppWindow {
     pub fit_content: (bool, bool),
     /// How a layer surface is placed.
     pub layer_options: Option<LayerOptions>,
+    /// Whether a layer surface that takes no keyboard input takes it now, for a modal popup.
+    popup_keyboard: bool,
     /// Whether the surface shows what is behind it where nothing is drawn: a layer surface made transparent.
     transparent: bool,
     /// The input region the surface has, in logical pixels, or `None` if it takes input everywhere.
@@ -276,6 +281,7 @@ impl AppWindow {
             toplevel_state: ToplevelState::default(),
             fit_content: (false, false),
             layer_options: None,
+            popup_keyboard: false,
             transparent: false,
             input_region: None,
             resizable: true,
@@ -309,6 +315,33 @@ impl AppWindow {
             .iter()
             .find(|popup| popup.popup.wl_surface() == wl_surface)
             .map(|popup| Some(popup.node))
+    }
+    /// Lets a layer surface that takes no keyboard input, such as a panel, take it while a modal popup is `open`, so
+    /// that a menu or a popover works from the keyboard, and give it back when the popup closes. A popup's grab alone
+    /// doesn't: compositors (sway, niri) give it the keyboard only if its layer surface can have it.
+    pub fn take_keyboard_for_popups(&mut self, open: bool) {
+        let Role::Layer(layer) = &self.role else {
+            return;
+        };
+        let takes_none =
+            (self.layer_options.as_ref()).is_some_and(|options| options.keyboard == KeyboardInteractivity::None);
+        if takes_none && self.popup_keyboard != open {
+            self.popup_keyboard = open;
+            layer.set_keyboard_interactivity(self.layer_keyboard());
+            layer.commit();
+        }
+    }
+    /// How a layer surface takes the keyboard now: as its options say, or exclusively while a popup needs it.
+    pub fn layer_keyboard(&self) -> KeyboardInteractivity {
+        match &self.layer_options {
+            Some(options) if options.keyboard != KeyboardInteractivity::None => options.keyboard,
+            _ if self.popup_keyboard => KeyboardInteractivity::Exclusive,
+            _ => KeyboardInteractivity::None,
+        }
+    }
+    /// Whether the surface takes keyboard input now.
+    pub fn takes_keyboard(&self) -> bool {
+        self.wants_keyboard || self.popup_keyboard
     }
     /// Whether the scale is fractional, through a viewport.
     pub fn has_viewport(&self) -> bool {

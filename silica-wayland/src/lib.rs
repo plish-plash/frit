@@ -217,6 +217,8 @@ pub struct LayerOptions {
     /// Margins from the anchored edges, in logical pixels: top, right, bottom, left.
     pub margin: (i32, i32, i32, i32),
     /// Whether the surface takes the keyboard focus: `Exclusive` for a launcher, `None` for a panel.
+    /// With [`KeyboardInteractivity::None`], the surface still takes the keyboard while a modal popup of it is open,
+    /// such as a dropdown's list or a popover, and gives it back when that closes.
     pub keyboard: KeyboardInteractivity,
     /// A name that compositors match their rules on (Niri's `layer-rule`s), such as `myapp-panel`.
     pub namespace: String,

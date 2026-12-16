@@ -1,7 +1,7 @@
 //! The example's app, on platforms with Wayland.
 
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::HashMap,
     rc::Rc,
     time::{Duration, SystemTime},
@@ -82,6 +82,34 @@ fn window_buttons(gui: &mut Gui) -> Vec<NodeId> {
         .collect()
 }
 
+/// A status indicator that opens a popover below the panel with its controls: a made-up volume. The panel takes no
+/// keyboard focus, but `silica-wayland` gives it the keyboard while the popover is open.
+fn volume_button(gui: &mut Gui) -> NodeId {
+    let volume = Rc::new(Cell::new(40.0));
+    let percent = |volume: f64| format!("{volume:.0}%");
+    let label = Label::builder(&percent(volume.get())).build(gui);
+    PopoverButton::content_builder("Volume")
+        .tooltip("Volume")
+        .child(label)
+        .build(gui, move |mut context| {
+            let gui = context.gui();
+            let shown = volume.clone();
+            let slider = Slider::builder("Output volume", 0.0..=100.0)
+                .value(volume.get())
+                .min_width(40)
+                .build(gui, move |mut context, value| {
+                    shown.set(value);
+                    label.set_text(context.gui(), &percent(value));
+                });
+            let mute = Button::checkbox_builder("Mute").build(gui, |_, _| {});
+            Gui::column()
+                .gap(MetricRole::SPACING_UNRELATED)
+                .children([slider.into(), mute.into()])
+                .build(gui)
+        })
+        .into()
+}
+
 /// The surface of each panel: drawn like a title bar, and padded like one rather than like a window, since a panel is a
 /// thin strip at the edge of the screen. A surface is padded by the metric named after it.
 const BAR: SurfaceRole = SurfaceRole::new("bar");
@@ -128,6 +156,7 @@ impl Panel {
             let notify =
                 Button::builder("Notify").build(gui, |mut context| context.app::<Panel>().send(Message::Notify));
             let quit = Button::builder("Quit").build(gui, |mut context| context.app::<Panel>().send(Message::Quit));
+            let volume = volume_button(gui);
             let label = Label::builder(&clock()).build(gui);
             clock_label = Some(label);
             // A button for each window, in the space the rest leaves. The buttons are squeezed to share it when there
@@ -143,7 +172,14 @@ impl Panel {
                 .surface(BAR)
                 .cross_align(Align::Center)
                 .gap(MetricRole::SPACING_RELATED)
-                .children([workspace.into(), windows, label.into(), notify.into(), quit.into()])
+                .children([
+                    workspace.into(),
+                    windows,
+                    volume,
+                    label.into(),
+                    notify.into(),
+                    quit.into(),
+                ])
                 .build(gui)
         });
         if let (Some(panel), Some(label)) = (panel, clock_label) {

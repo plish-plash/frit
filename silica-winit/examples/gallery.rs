@@ -173,6 +173,20 @@ fn build_gui(gui: &mut Gui) -> NodeId {
                     )
                     .build(gui, |_, _| {}),
                 )
+                // A popover: settings that don't need to be in view all the time. They apply as they change.
+                .child(PopoverButton::builder("View").build(gui, move |mut context| {
+                    let gui = context.gui();
+                    let zoom = Slider::builder("Zoom", 50.0..=200.0).value(100.0).min_width(30).build(
+                        gui,
+                        move |mut context, zoom| {
+                            label.set_text(context.gui(), &format!("Zoomed to {zoom:.0}%"));
+                        },
+                    );
+                    let columns = SpinBox::builder("Columns", 1.0..=8.0).build(gui, move |mut context, columns| {
+                        label.set_text(context.gui(), &format!("{columns} Columns"));
+                    });
+                    Form::builder().row(zoom).row(columns).build(gui)
+                }))
                 // Any node can be disabled, with everything inside it: here, a text field and a slider together.
                 .child(
                     Gui::row()

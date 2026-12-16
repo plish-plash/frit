@@ -18,6 +18,7 @@ mod group;
 mod input;
 mod list;
 mod picture;
+mod popover;
 mod popup;
 mod progress;
 mod scroll;

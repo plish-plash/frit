@@ -356,6 +356,12 @@ impl<A: App> Runtime<A> {
     /// Calls the app back with a context, then applies what it changed.
     pub(crate) fn call(&mut self, f: impl FnOnce(&mut A, &mut AppContext<A>)) {
         f(&mut self.app, &mut AppContext::new(&mut self.state));
+        // What the app did to a GUI outside its handlers may have queued events, such as to open a popover.
+        for window in &mut self.state.windows {
+            if window.gui.has_queued_events() {
+                self.app.execute(EventExecutor::new(), &mut window.gui);
+            }
+        }
         self.update();
     }
     /// Tells the app about `output`, unless it was told already. smithay-client-toolkit reports outputs when their
@@ -794,7 +800,14 @@ impl<A: App> Wayland<A> {
                 let (layer, options) = (layer.clone(), options.clone());
                 let size = window.fitted_size();
                 if size != window.logical_size {
-                    options.apply(&layer, size);
+                    // Along an axis that isn't fitted it asks for what its options say again, not for the size it was
+                    // given: 0 stretches it between its anchors, also when the output changes size.
+                    let (fit_width, fit_height) = window.fit_content;
+                    let size = (
+                        if fit_width { size.0 } else { options.size.0 },
+                        if fit_height { size.1 } else { options.size.1 },
+                    );
+                    options.apply(&layer, size, window.layer_keyboard());
                     layer.commit();
                 }
             }
@@ -843,7 +856,12 @@ impl<A: App> Wayland<A> {
                         surface.popup.reposition(&positioner, self.next_reposition);
                     }
                 }
-                PopupEvent::Closed { popup } => self.windows[index].popups.retain(|surface| surface.node != popup),
+                PopupEvent::Closed { popup } => {
+                    let window = &mut self.windows[index];
+                    window.popups.retain(|surface| surface.node != popup);
+                    let modal = window.popups.iter().any(|surface| surface.modal);
+                    window.take_keyboard_for_popups(modal);
+                }
             }
         }
     }
@@ -910,6 +928,9 @@ impl<A: App> Wayland<A> {
         {
             layer.get_popup(popup.xdg_popup());
         }
+        if modal {
+            self.windows[index].take_keyboard_for_popups(true);
+        }
         if modal && let (Some(seat), Some(serial)) = (&self.seat, self.last_serial) {
             popup.xdg_popup().grab(seat, serial);
         }
@@ -924,7 +945,7 @@ impl<A: App> Wayland<A> {
         let of_window = placement.parent.is_none();
         self.windows[index]
             .popups
-            .push(PopupSurface::new(node, popup, scale, of_window));
+            .push(PopupSurface::new(node, popup, scale, of_window, modal));
         Some(())
     }
 
@@ -1096,7 +1117,7 @@ impl<A: App> Wayland<A> {
         if let Some(window) = self.windows.iter_mut().find(|window| window.id == id) {
             window.set_transparent(&self.gpu, options.transparent);
         }
-        options.apply(&layer, size);
+        options.apply(&layer, size, options.keyboard);
         // The first commit, without a buffer, asks for the first configure.
         layer.commit();
         Some(id)
@@ -1121,7 +1142,7 @@ impl<A: App> Wayland<A> {
             if window.fit_content.1 { 0 } else { options.size.1 },
         );
         let size = window.fitted_size();
-        options.apply(&layer, size);
+        options.apply(&layer, size, window.layer_keyboard());
         layer.commit();
     }
     /// Locks the session (`ext-session-lock`), with a lock surface on every output whose GUI `build` builds.
@@ -1502,7 +1523,13 @@ impl LayerOptions {
             self.size.1 == 0 && !self.anchor.contains(Anchor::TOP | Anchor::BOTTOM),
         )
     }
-    pub(crate) fn apply(&self, layer: &smithay_client_toolkit::shell::wlr_layer::LayerSurface, size: (u32, u32)) {
+    /// Gives `layer` these options, with its size fitted to its GUI and how it takes the keyboard now.
+    pub(crate) fn apply(
+        &self,
+        layer: &smithay_client_toolkit::shell::wlr_layer::LayerSurface,
+        size: (u32, u32),
+        keyboard: KeyboardInteractivity,
+    ) {
         layer.set_anchor(self.anchor);
         layer.set_size(size.0, size.1);
         let one_of = |a: Anchor, b: Anchor| self.anchor.contains(a) != self.anchor.contains(b);
@@ -1516,6 +1543,6 @@ impl LayerOptions {
         layer.set_exclusive_zone(zone);
         let (top, right, bottom, left) = self.margin;
         layer.set_margin(top, right, bottom, left);
-        layer.set_keyboard_interactivity(self.keyboard);
+        layer.set_keyboard_interactivity(keyboard);
     }
 }

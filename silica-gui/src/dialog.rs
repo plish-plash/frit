@@ -59,7 +59,7 @@ pub struct DialogBuilder<K> {
 
 impl Dialog {
     /// The longest a line of the dialog's text is, in grid units: 100 units are 400 pixels in the built-in themes.
-    const MAX_WIDTH: i32 = 100;
+    pub(crate) const MAX_WIDTH: i32 = 100;
 
     /// A builder for a message box titled `title`, which tells the user `message` and has an OK button.
     pub fn message_builder(title: &str, message: &str) -> DialogBuilder<MessageBox> {
@@ -261,6 +261,7 @@ impl Gui {
     }
     /// Shows `dialog`, which answers `on_response`.
     fn show_dialog(&mut self, dialog: Dialog, on_response: EventFn<DialogResponse>) -> DialogId {
+        self.close_popovers();
         let id = self.dialogs.insert(ShownDialog {
             on_response,
             popup: None,

@@ -237,11 +237,13 @@ impl WidgetId<SplitArrow> {
             return;
         };
         let close = EventFn::new(move |mut context: EventContext<PopupMenu>, ()| {
+            let menu = context.widget();
             let gui = context.gui();
-            if let Some(menu) = gui.get_widget_mut(arrow).and_then(|arrow| arrow.menu.take()) {
-                gui.remove_popup(menu);
-                gui.delete(menu);
+            if let Some(arrow) = gui.get_widget_mut(arrow) {
+                arrow.menu = None;
             }
+            gui.remove_popup(menu);
+            gui.delete(menu);
         });
         let menu = PopupMenu::build_for_commands(gui, &variations, close);
         gui.add_popup(menu, PopupAnchor::Below(split.into()), true);

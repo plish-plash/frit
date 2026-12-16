@@ -37,8 +37,9 @@ def prop(dest, path, interface, name):
 def dump(dest, path, depth, action):
     role = re.search(r"uint32 (\d+)", method(dest, path, "org.a11y.atspi.Accessible.GetRole"))
     role = ROLES.get(int(role.group(1)), role.group(1)) if role else "?"
-    name = re.search(r"<'(.*)'>", prop(dest, path, "org.a11y.atspi.Accessible", "Name"))
-    name = name.group(1) if name else ""
+    # gdbus quotes a string that has an apostrophe in it with double quotes.
+    name = re.search(r"""<(['"])(.*)\1>""", prop(dest, path, "org.a11y.atspi.Accessible", "Name"))
+    name = name.group(2) if name else ""
     words = re.findall(r"(?:uint32 )?(\d+)(?=[,\]])", method(dest, path, "org.a11y.atspi.Accessible.GetState"))
     bits = int(words[0]) if words else 0
     states = [state for bit, state in STATES.items() if bits & (1 << bit)]

@@ -442,7 +442,8 @@ impl ButtonBuilder<CommandButton> {
     ///
     /// Panics if the command isn't in `gui`, because it was created in another one.
     pub fn build(mut self, gui: &mut Gui) -> WidgetId<Button> {
-        let (command, name) = self.command_and_name(gui);
+        let (command, plain_name) = self.command_and_name(gui);
+        let name = command.offered_name(gui).unwrap_or_default();
         self.icon = command.icon(gui);
         self.role = command.role(gui);
         let icon_only = (self.icon_only || command.is_icon_only(gui)) && self.icon.is_some();
@@ -454,12 +455,19 @@ impl ButtonBuilder<CommandButton> {
             None => icon_only.then(|| name.clone()),
         };
         if icon_only {
-            self.name = Some(name);
+            self.name = Some(plain_name);
             self.node = self.node.metric_style(MetricStyle::square(MetricRole::CONTROL_HEIGHT));
         } else {
             self.label = Some(name);
         }
-        let widget = self.finish(gui, Button::new(ButtonEvent::Command(command), false));
+        let opens_form = command.has_form(gui);
+        if opens_form && !icon_only {
+            // Assistive technology hears that it opens a form rather than its "…".
+            self.name = command.name(gui).map(str::to_string);
+        }
+        let mut button = Button::new(ButtonEvent::Command(command), false);
+        button.opens_form = opens_form;
+        let widget = self.finish(gui, button);
         command.add_control(gui, widget);
         if gui.tooltip(widget).is_none() {
             gui.set_tooltip(widget, tooltip.as_deref());
@@ -474,13 +482,14 @@ impl ButtonBuilder<CommandButton> {
         self.joined = joined;
         self
     }
-    /// Creates a menu item that runs the command when it is activated, after calling `on_clicked`, which can queue
-    /// events to run before it. It shows the
+    /// Creates an item of `menu` that runs the command when it is activated, after calling `on_clicked`, which can
+    /// queue events to run before it. It shows the
     /// command's icon, its name and its shortcut (in [`ColorRole::FOREGROUND_DIM`]), and is enabled and disabled with
     /// the command. With `reserve_icon`, an item whose command has no icon leaves its space.
     pub(crate) fn build_menu_item<F>(
         mut self,
         gui: &mut Gui,
+        menu: NodeId,
         reserve_icon: bool,
         on_clicked: F,
     ) -> WidgetId<Button<MenuItem>>
@@ -491,11 +500,21 @@ impl ButtonBuilder<CommandButton> {
         let icon = command.icon(gui);
         let shortcut = command.shortcut(gui);
         self.kind = ButtonKind::MenuItem;
-        self.name = Some(name.clone());
+        self.name = Some(name);
+        let name = command.offered_name(gui).unwrap_or_default();
+        let opens_form = command.has_form(gui);
         let item = self.build_push(gui, move |mut context| {
+            // A form opens where the menu was, which closes first.
+            let anchor = context.gui().popup_anchor(menu);
+            let source = anchor.map_or(CommandSource::Shortcut, |(surface, rect)| {
+                CommandSource::Menu(surface, rect)
+            });
             on_clicked(context.executor());
-            context.executor().queue_command(command);
+            context.executor().queue_command_from(command, source);
         });
+        if let Some(item) = gui.get_widget_mut(item) {
+            item.opens_form = opens_form;
+        }
         // The icon, the name at the start and the shortcut at the end, all in the item's foreground.
         let icon_size = MetricStyle::square(MetricRole::ICON_SIZE);
         let mut children: Vec<NodeId> = Vec::new();
@@ -553,7 +572,7 @@ impl ButtonBuilder<CommandButton> {
 /// fills the button. The padding is the row's margin rather than the button's padding, as a lone label's is, so that
 /// the button's minimum width ([`MetricRole::BUTTON_MIN_WIDTH`], for its content box) is its whole width, whatever its
 /// content.
-fn content_row(gui: &mut Gui, children: Vec<NodeId>, grow: bool) -> NodeId {
+pub(super) fn content_row(gui: &mut Gui, children: Vec<NodeId>, grow: bool) -> NodeId {
     NodeBuilder::new()
         .modify_style(|style| {
             style.grow = grow;
@@ -570,7 +589,7 @@ fn content_row(gui: &mut Gui, children: Vec<NodeId>, grow: bool) -> NodeId {
 }
 
 /// Hides `label` from assistive technology, which reads what it shows from its control instead.
-fn hide_from_accessibility(gui: &mut Gui, label: WidgetId<Label>) {
+pub(super) fn hide_from_accessibility(gui: &mut Gui, label: WidgetId<Label>) {
     if let Some(label) = gui.get_widget_mut(label) {
         label.accessibility_hidden = true;
     }
@@ -693,6 +712,8 @@ pub struct Button<K = PushButton> {
     on_clicked: ButtonEvent<K>,
     /// The sides where a segment is joined to its neighbors.
     joined: Sides,
+    /// Whether it runs a command that asks for input first, so that it opens a form.
+    opens_form: bool,
     /// For a stepper, whether the primary button is held after pressing it, so that it repeats.
     held: bool,
 }
@@ -827,6 +848,7 @@ impl<K: 'static> Button<K> {
             is_default: false,
             state: ButtonState::Normal,
             held: false,
+            opens_form: false,
             shortcut: None,
             toggled,
             on_clicked,
@@ -1042,6 +1064,9 @@ impl<K: 'static> Widget for Button<K> {
                 node.set_aria_current(accessibility::accesskit::AriaCurrent::True)
             }
             _ => {}
+        }
+        if self.opens_form {
+            node.set_has_popup(accessibility::accesskit::HasPopup::Dialog);
         }
         if let Some(shortcut) = self.shortcut {
             node.set_keyboard_shortcut(shortcut.to_string());

@@ -97,6 +97,9 @@
 //! 4. asks [`Gui::needs_redraw`] whether a frame is needed. App code that changes the GUI at other times (on a timer or
 //!    an async result) asks too.
 //!
+//! App code that changes the GUI outside a handler may queue events too, such as by closing a popover: the host runs
+//! an empty [`EventExecutor`] afterwards if [`Gui::has_queued_events`].
+//!
 //! **On each frame**, the host calls [`Gui::prepare`] before beginning its render pass (it lays out the GUI and
 //! uploads what it draws), draws its scene, then calls [`Gui::render`] in the same pass, so the GUI is drawn on top.
 //!
@@ -168,6 +171,7 @@ mod host;
 mod icon_provider;
 mod input;
 mod metric_style;
+mod popover;
 mod popup;
 /// Drawing: the renderer passed to [`Widget::draw`], the GPU resources it uses, and the GPU types a host passes in
 /// (the borrowed device and queue, [`Gpu`], and [`wgpu`] itself, so that the host uses the
@@ -218,6 +222,7 @@ pub use crate::{
     window::*,
 };
 use crate::{
+    popover::{CommandSource, FormConfirmed, Popover, PopoverOwner},
     popup::{Popup, PopupState},
     render::{GuiRenderer, ScrollRegion},
 };
@@ -358,6 +363,8 @@ pub struct Gui {
     focus_visible: bool,
     /// Events widgets queued when the focus changed, run with the next events the host runs.
     pub(crate) deferred: EventExecutor,
+    /// The nodes to delete once every queued event has run (see [`delete_after_events`](Self::delete_after_events)).
+    pub(crate) delete_after_events: Vec<NodeId>,
     /// The modifier keys held, as of the last key event.
     modifiers: Modifiers,
     /// A node to scroll into view after the next layout.
@@ -414,6 +421,7 @@ impl Gui {
             focused: None,
             focus_visible: false,
             deferred: EventExecutor::new(),
+            delete_after_events: Vec::new(),
             modifiers: Modifiers::NONE,
             reveal: None,
             clipboard: Box::new(MemoryClipboard::default()),

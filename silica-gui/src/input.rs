@@ -720,7 +720,7 @@ impl Gui {
         if kind.is_pointer() {
             self.cursor = cursor.unwrap_or_default();
         }
-        if !route.modal && !captured {
+        if !captured {
             handled |= self.open_context_menu_on_press(&kind, hit, &mut executor);
         }
         self.update_capture(&kind, hit, captured);
@@ -804,7 +804,8 @@ impl Gui {
     /// What `key` does if the focused widget and its ancestors don't use it: Tab moves the focus, a command's shortcut
     /// runs it, and the Menu key or Shift+F10 opens the context menu of the focused widget or its nearest ancestor with
     /// one, below the widget. Shortcuts don't work while `typing` (but the Menu key does, for a text field's own menu),
-    /// and neither shortcuts nor context menus under a `modal` popup, since commands belong to the window under it.
+    /// and no shortcuts under a `modal` popup, since commands belong to the window under it, nor the context menus of
+    /// what is under it.
     fn key_action(&self, key: &KeyInput, typing: bool, modal: bool) -> Option<KeyAction> {
         if key.pressed && key.key == Key::Tab && (key.modifiers == Modifiers::NONE || key.modifiers == Modifiers::SHIFT)
         {
@@ -812,17 +813,17 @@ impl Gui {
                 forward: key.modifiers == Modifiers::NONE,
             });
         }
-        if modal {
-            return None;
-        }
-        if !typing && let Some(command) = command::command_for_key(&self.commands, key) {
+        if !modal
+            && !typing
+            && let Some(command) = command::command_for_key(&self.commands, key)
+        {
             return Some(KeyAction::RunCommand(command));
         }
         let menu_key = key.key == Key::ContextMenu && key.modifiers == Modifiers::NONE
             || key.key == Key::F10 && key.modifiers == Modifiers::SHIFT;
         if key.pressed && !key.repeat && menu_key {
             let focused = self.focused?;
-            let owner = self.context_menu_owner(focused)?;
+            let owner = (self.context_menu_owner(focused)).filter(|owner| self.takes_context_menu(*owner))?;
             return Some(KeyAction::OpenContextMenu { owner, focused });
         }
         None
@@ -908,6 +909,7 @@ impl Gui {
         let Some(owner) = hit
             .filter(|_| secondary_press)
             .and_then(|id| self.context_menu_owner(id))
+            .filter(|owner| self.takes_context_menu(*owner))
         else {
             return false;
         };

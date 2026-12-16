@@ -68,8 +68,8 @@ A theme must define these roles, or roles they fall back to. Apps can use roles 
 | `spacing.related` | The space between controls that belong together, such as a dialog's buttons, or a slider and its value. |
 | `spacing.unrelated` | The space between controls that are separate, such as the rows of a form. |
 | `spacing.section` | The space between sections of a window or page, such as a title, a tab view and a row of buttons. |
-| `window.padding` | The space between a window's edge and its content, and around a popup's or inline dialog's content. |
-| `panel.padding` | The space between a region's frame, such as a panel's or a splitter's, and its content, and between content and a line or region beside it. Regions and lines that reach a frame or a window's edge extend over its padding. |
+| `window.padding` | The space between a window's edge and its content, and around an inline dialog's content. |
+| `panel.padding` | The space between a region's frame, such as a panel's or a splitter's, or a popover's, and its content, and between content and a line or region beside it. Regions and lines that reach a frame or a window's edge extend over its padding. |
 | `control.height` | The height of buttons, text fields and dropdowns, the size of check boxes, the dropdown arrow and the handles of sliders, and the minimum length of a scrollbar's handle. |
 | `button.min_width` | The minimum width of a button. |
 | `button.padding` | Side offsets: the space around a button's or dropdown's label. |

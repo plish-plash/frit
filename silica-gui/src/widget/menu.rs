@@ -31,10 +31,11 @@ impl PopupMenu {
             .build_widget(gui, PopupMenu::new(close.clone()));
         for command in commands {
             let close = close.clone();
-            let item = Button::command_builder(*command).build_menu_item(gui, reserve_icon, move |executor| {
-                // The menu closes before the command runs, so the command can open a popup of its own.
-                executor.queue_from(menu, &close, ());
-            });
+            let item =
+                Button::command_builder(*command).build_menu_item(gui, menu.into(), reserve_icon, move |executor| {
+                    // The menu closes before the command runs, so the command can open a popup of its own.
+                    executor.queue_from(menu, &close, ());
+                });
             gui.add_child(menu, item);
         }
         menu

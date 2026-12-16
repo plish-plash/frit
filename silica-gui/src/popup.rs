@@ -181,7 +181,8 @@ impl Gui {
     /// events blocked, so nothing below reacts. The popup decides when to close, for example when the user clicks
     /// outside it or presses Escape, and is told if the host dismisses it ([`Widget::dismissed`]). The focus moves to
     /// the first focusable widget in it, and stays inside it, and when the popup is removed, the widget that had the
-    /// focus before gets it back.
+    /// focus before gets it back. If the anchor node is deleted, the popup stops being shown, as if the host had
+    /// dismissed it.
     ///
     /// Does nothing if the node has been deleted or is already a popup, or if the anchor node has been deleted or isn't
     /// shown.
@@ -227,6 +228,7 @@ impl Gui {
         let Some(placement) = self.measure_popup(node, anchor, inline, self.popups.len(), None) else {
             return;
         };
+        let index = self.popups.len();
         self.popups.push(Popup {
             node,
             anchor,
@@ -242,6 +244,11 @@ impl Gui {
             announced: !inline,
             frame: None,
         });
+        // Now that it is a popup, its padding and its content's borders are known. Measured without them, it would open
+        // on a surface of the wrong size.
+        self.apply_lengths();
+        let placement = (self.measure_popup(node, anchor, inline, index, Some(placement))).unwrap_or(placement);
+        self.popups[index].placement = placement;
         if !inline {
             self.request_host(HostRequest::Popup(PopupEvent::Opened {
                 popup: node,
@@ -249,7 +256,7 @@ impl Gui {
                 modal,
             }));
         }
-        self.layout_popup(self.popups.len() - 1);
+        self.layout_popup(index);
         if modal && let Some(first) = self.focus_order().first() {
             self.set_focus_state(Some(*first), self.focus_visible);
         }
@@ -509,15 +516,21 @@ impl Gui {
         }
         self.pointer_surface = None;
     }
-    /// Stops showing the popups whose node was deleted, and the popups opened from inside them.
+    /// Stops showing the popups whose node was deleted, and those whose anchor node was, which are told they were
+    /// dismissed, with the popups opened from inside them.
     pub(crate) fn forget_deleted_popups(&mut self) {
-        while let Some(index) = self
-            .popups
-            .iter()
-            .position(|popup| !self.nodes.contains_key(popup.node))
-        {
-            self.close_popup(index, false);
+        let is_orphan = |gui: &Gui, popup: &Popup| {
+            !gui.nodes.contains_key(popup.node)
+                || matches!(popup.anchor, Anchor::Node(id, _) if !gui.nodes.contains_key(id))
+        };
+        while let Some(index) = self.popups.iter().position(|popup| is_orphan(self, popup)) {
+            self.close_popup(index, true);
         }
+    }
+    /// What the popup `node` was placed against as of the last layout: a surface, and a rectangle in its coordinates.
+    pub(crate) fn popup_anchor(&self, node: NodeId) -> Option<(Option<NodeId>, PhysicalRect)> {
+        let placement = self.popups[self.popup_index(node)?].placement;
+        Some((placement.parent, placement.anchor_rect))
     }
     /// After `popup` stops being shown, gives the focus back to the widget that had it before, if the focus was in the
     /// popup (or nowhere).

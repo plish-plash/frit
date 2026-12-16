@@ -8,7 +8,8 @@ use crate::*;
 /// far), or with the mouse wheel while the spin box has the focus, so that scrolling past it never changes it. What is
 /// typed is committed when Enter is pressed, when the field loses the focus, or when the value is stepped: a number is
 /// rounded to the spin box's decimals and clamped to its range, and anything else is replaced by the value before.
-/// The handler is called with each committed value that differs from the one before, not for every key typed.
+/// Enter then goes on to the default button, so it also confirms the form or dialog the spin box is in. The handler is
+/// called with each committed value that differs from the one before, not for every key typed.
 ///
 /// The buttons step when pressed, and repeat while they are held. Create one with [`SpinBox::builder`].
 pub struct SpinBox {
@@ -98,6 +99,10 @@ impl Widget for SpinBox {
             if let Some((_, steps)) = steps {
                 context.queue(&self.change, Change::Step(steps));
                 return InputAction::Block;
+            }
+            // Enter commits what is typed, and then goes on to the default button, as it does from a text field.
+            if key.is_first_press(Key::Enter) && key.modifiers == Modifiers::NONE {
+                context.queue(&self.change, Change::Step(0));
             }
         }
         InputAction::Pass
@@ -284,18 +289,17 @@ impl SpinBoxBuilder {
                     wheel_lines: 0.0,
                 },
             );
-        // What is typed is committed on Enter and when the field loses the focus.
-        let commit = |change: &EventFn<Change, SpinBox>| {
-            let change = change.clone();
-            move |mut context: EventContext<TextField>, _text: String| {
-                context.executor().queue_from(spin, &change, Change::Step(0));
+        // What is typed is committed when the field loses the focus: at once, so that an event queued after the focus
+        // moved, such as confirming a form, finds the new value.
+        let commit = move |mut context: EventContext<TextField>, _text: String| {
+            if let Some((value, on_changed)) = spin.apply(context.gui(), Change::Step(0)) {
+                context.executor().queue_from(spin, &on_changed, value);
             }
         };
         let field = TextField::builder(&self.name)
             .frameless()
             .grow()
-            .on_submit(commit(&change))
-            .on_focus_lost(commit(&change))
+            .on_focus_lost(commit)
             .build(gui, |_, _| {});
         let stepper = |gui: &mut Gui, up: bool| {
             let change = change.clone();

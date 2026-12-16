@@ -10,6 +10,9 @@
 //!   right-click a file, or press the Menu key or Shift+F10. Like the dropdown list, the menu can extend past the
 //!   window. It asks for confirmation in a `Dialog`, which the backend shows in a modal window. (It only takes them off
 //!   the list.)
+//! - Rename (F2), another selection action, asks for the name in a form, a popover below its button or the file. It
+//!   stays open and says why if the name can't be used. View opens a popover with the list's settings, whose dropdown
+//!   list is a popup opened from a popup.
 //! - Drag files out of the list to a file manager, a text editor or another window, or drop files onto it from a file
 //!   manager. Copy (Ctrl+C), a selection action, puts their paths on the clipboard, and Add Files is the keyboard's way
 //!   to add files.

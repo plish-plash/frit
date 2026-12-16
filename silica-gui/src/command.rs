@@ -27,7 +27,12 @@ pub struct Command {
     window_shortcut: bool,
     role: Option<CommandRole>,
     enabled: bool,
-    on_run: EventFn<()>,
+    /// Runs the command, or opens its form.
+    on_run: EventFn<CommandSource>,
+    /// Whether running it opens a form ([`CommandBuilder::build_form`]).
+    form: bool,
+    /// Its form, while it is open.
+    pub(crate) popover: Option<WidgetId<Popover>>,
     /// The nodes enabled and disabled with the command. Deleted nodes stay until the next change prunes them.
     controls: Vec<NodeId>,
     /// The node the command is deleted with, if any.
@@ -144,6 +149,93 @@ impl CommandBuilder {
     where
         F: Fn(EventContext) + 'static,
     {
+        self.insert(gui, false, |_| EventFn::new(move |context, _| on_run(context)))
+    }
+    /// Creates a command for an action that needs input first, such as Rename, which needs the new name. Running it
+    /// opens a small form, and confirming the form does the action.
+    ///
+    /// `content` builds the form each time it opens, from the state the app has then, and returns its root, which must
+    /// be detached, and a value for `confirm`, usually the handles of its fields. Under it, silica adds a button with
+    /// the command's name and role, which is the default button, so Enter presses it, unless the role is
+    /// [destructive](CommandRole::is_destructive). Escape or a press outside the form closes it without doing
+    /// anything, so it needs no Cancel.
+    ///
+    /// `confirm` does the action, and returns `Ok(())` to close the form, or `Err` with a message to show in it,
+    /// leaving it open, such as that the name is taken.
+    ///
+    /// ```no_run
+    /// # use silica_gui::*;
+    /// # fn example(gui: &mut Gui, list: WidgetId<ListView<String>>) {
+    /// let rename = Command::builder("Rename")
+    ///     .shortcut(Shortcut::new(Modifiers::NONE, Key::F2))
+    ///     .build_form(
+    ///         gui,
+    ///         |mut context| {
+    ///             let name = TextField::builder("Name").build(context.gui(), |_, _| {});
+    ///             (name, name)
+    ///         },
+    ///         |mut context, name| {
+    ///             if name.text(context.gui()).is_empty() {
+    ///                 return Err("The name can't be empty.".to_string());
+    ///             }
+    ///             // Rename the selected item.
+    ///             Ok(())
+    ///         },
+    ///     );
+    /// list.set_selection_actions(gui, [rename]);
+    /// # }
+    /// ```
+    ///
+    /// The command goes wherever others do, and its buttons and menu items show its name followed by "…", since
+    /// choosing it does nothing yet. The form opens below the button that ran it, where the menu was if a menu item
+    /// did, and for its shortcut, below the focused widget's current item ([`Widget::reveal_rect`]), such as a list's
+    /// current row. The focus moves to its first control; if that is a single-line text field, its text is selected.
+    /// The form closes if the command is disabled.
+    ///
+    /// A form is a few controls. An action that needs more, or a decision the user must make before going on, is a
+    /// [`Dialog`]; settings, which apply at once, go in a [`PopoverButton`] (DESIGN.md, principle 12).
+    ///
+    /// # Panics
+    ///
+    /// Panics as [`build`](Self::build) does.
+    pub fn build_form<N, T, C, F>(self, gui: &mut Gui, content: C, confirm: F) -> CommandId
+    where
+        N: Into<NodeId>,
+        T: Clone + 'static,
+        C: Fn(EventContext) -> (N, T) + 'static,
+        F: Fn(EventContext, T) -> Result<(), String> + 'static,
+    {
+        let confirm = std::rc::Rc::new(confirm);
+        self.insert(gui, true, |command| {
+            EventFn::new(move |mut context: EventContext, source| {
+                if command.open_form(context.gui()).is_some() {
+                    return;
+                }
+                let (content, value) = content(context.reborrow());
+                let confirm = confirm.clone();
+                let on_confirm = EventFn::new(move |mut context: EventContext, confirmed: FormConfirmed| {
+                    // The form may have closed since its button was pressed.
+                    let Some(form) = command.open_form(context.gui()) else {
+                        return;
+                    };
+                    match confirm(context.reborrow(), value.clone()) {
+                        Ok(()) => context.gui().close_popover(form),
+                        Err(message) => {
+                            let gui = context.gui();
+                            confirmed.error.set_text(gui, &message);
+                            gui.set_visibility(confirmed.error, Visibility::Visible);
+                            if let Some(focused) = confirmed.focused {
+                                gui.set_focus(focused);
+                            }
+                        }
+                    }
+                });
+                (context.gui()).open_command_form(command, content.into(), source, on_confirm);
+            })
+        })
+    }
+    /// Creates the command, which `on_run` runs, made from its id.
+    fn insert(self, gui: &mut Gui, form: bool, on_run: impl FnOnce(CommandId) -> EventFn<CommandSource>) -> CommandId {
         if let Some(shortcut) = self.shortcut.filter(|_| self.window_shortcut)
             && let Some(other) =
                 (gui.commands.values()).find(|command| command.window_shortcut && command.shortcut == Some(shortcut))
@@ -153,7 +245,7 @@ impl CommandBuilder {
                 other.name, self.name
             );
         }
-        gui.commands.insert(Command {
+        gui.commands.insert_with_key(|id| Command {
             name: self.name,
             icon: self.icon,
             icon_only: self.icon_only,
@@ -161,7 +253,9 @@ impl CommandBuilder {
             window_shortcut: self.window_shortcut,
             role: self.role,
             enabled: self.enabled,
-            on_run: EventFn::new(move |context, ()| on_run(context)),
+            on_run: on_run(id),
+            form,
+            popover: None,
             controls: Vec::new(),
             owner: self.owner,
         })
@@ -172,6 +266,26 @@ impl CommandId {
     /// The command's name, or `None` if it isn't in `gui`.
     pub fn name<'a>(&self, gui: &'a Gui) -> Option<&'a str> {
         gui.commands.get(*self).map(|command| command.name.as_str())
+    }
+    /// The name that controls offering the command show: its name, followed by "…" if running it asks for input first
+    /// ([`CommandBuilder::build_form`]), since choosing it does nothing yet. `None` if it isn't in `gui`.
+    pub fn offered_name(&self, gui: &Gui) -> Option<String> {
+        gui.commands.get(*self).map(|command| {
+            if command.form {
+                format!("{}…", command.name)
+            } else {
+                command.name.clone()
+            }
+        })
+    }
+    /// Whether running the command asks for input first ([`CommandBuilder::build_form`]). `false` if it isn't in `gui`.
+    pub fn has_form(&self, gui: &Gui) -> bool {
+        gui.commands.get(*self).is_some_and(|command| command.form)
+    }
+    /// The command's form, if it is open.
+    fn open_form(&self, gui: &Gui) -> Option<WidgetId<Popover>> {
+        let popover = gui.commands.get(*self)?.popover?;
+        gui.nodes.contains_key(popover.into()).then_some(popover)
     }
     /// The command's icon, if it has one.
     pub fn icon(&self, gui: &Gui) -> Option<IconRole> {
@@ -197,7 +311,8 @@ impl CommandId {
     }
     /// Enables or disables the command, and with it every control built from it (see [`Gui::set_enabled`]), such as
     /// Delete while nothing is selected. A control of several commands, such as a split button's arrow, stays enabled
-    /// while another of them is. Does nothing if the command isn't in `gui`.
+    /// while another of them is. Disabling it closes its form ([`CommandBuilder::build_form`]). Does nothing if the
+    /// command isn't in `gui`.
     pub fn set_enabled(&self, gui: &mut Gui, enabled: bool) {
         let Some(command) = gui.commands.get_mut(*self) else {
             return;
@@ -212,6 +327,9 @@ impl CommandId {
         }
         if let Some(command) = gui.commands.get_mut(*self) {
             command.controls = controls;
+        }
+        if !enabled && let Some(form) = self.open_form(gui) {
+            gui.close_popover(form);
         }
     }
     /// Makes `node` a control of the command, which is enabled and disabled with it, starting now. Controls built from
@@ -235,10 +353,19 @@ impl Gui {
     pub(crate) fn forget_owned_commands(&mut self) {
         let before = self.commands.len();
         let nodes = &self.nodes;
-        self.commands
-            .retain(|_, command| command.owner.is_none_or(|owner| nodes.contains_key(owner)));
+        let mut forms = Vec::new();
+        self.commands.retain(|_, command| {
+            let keep = command.owner.is_none_or(|owner| nodes.contains_key(owner));
+            if !keep {
+                forms.extend(command.popover);
+            }
+            keep
+        });
         if self.commands.len() == before {
             return;
+        }
+        for form in forms {
+            self.close_popover(form);
         }
         let commands = &self.commands;
         self.app_actions.retain(|command| commands.contains_key(*command));
@@ -251,8 +378,13 @@ impl Gui {
     fn enabled_by_command(&self, node: NodeId) -> bool {
         (self.commands.values()).any(|command| command.enabled && command.controls.contains(&node))
     }
+    /// The first control of `command` that is shown.
+    pub(crate) fn shown_control(&self, command: CommandId) -> Option<NodeId> {
+        let controls = &self.commands.get(command)?.controls;
+        controls.iter().copied().find(|node| self.node_anchor(*node).is_some())
+    }
     /// The handler of `command`, if it is in the GUI and enabled.
-    pub(crate) fn command_handler(&self, command: CommandId) -> Option<EventFn<()>> {
+    pub(crate) fn command_handler(&self, command: CommandId) -> Option<EventFn<CommandSource>> {
         self.commands
             .get(command)
             .filter(|command| command.enabled)

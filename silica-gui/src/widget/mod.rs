@@ -10,6 +10,7 @@ mod label;
 mod list;
 mod menu;
 mod picture;
+mod popover_button;
 mod progress;
 mod scroll;
 mod segmented;
@@ -23,8 +24,8 @@ mod titlebar;
 
 pub use self::{
     action_bar::*, breadcrumbs::*, builder::*, button::*, dropdown::*, form::*, group::*, label::*, list::*,
-    picture::*, progress::*, scroll::*, segmented::*, slider::*, spin::*, split::*, splitter::*, tabs::*, text::*,
-    titlebar::*,
+    picture::*, popover_button::*, progress::*, scroll::*, segmented::*, slider::*, spin::*, split::*, splitter::*,
+    tabs::*, text::*, titlebar::*,
 };
 pub(crate) use self::{exclusive::*, menu::*};
 use crate::*;

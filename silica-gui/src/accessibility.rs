@@ -152,10 +152,13 @@ impl Gui {
             }
         }
         nodes.push((WINDOW, window));
+        // AccessKit panics if the focus isn't in the tree, as it isn't while the popup it is in waits for a surface.
         let focus = self
             .focused
             .filter(|id| self.is_focusable(*id) && self.is_shown(*id))
-            .map_or(WINDOW, access_id);
+            .map(access_id)
+            .filter(|focus| nodes.iter().any(|(id, _)| id == focus))
+            .unwrap_or(WINDOW);
         let mut tree = accesskit::TreeInfo::new(WINDOW);
         tree.toolkit_name = Some("silica".to_string());
         tree.toolkit_version = Some(env!("CARGO_PKG_VERSION").to_string());

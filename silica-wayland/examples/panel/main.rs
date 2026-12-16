@@ -13,6 +13,8 @@
 //!   active window's button is selected
 //!   ([`set_selected`](silica_gui::WidgetId::<silica_gui::Button<silica_gui::ContentButton>>::set_selected)), and
 //!   clicking another makes it the active one.
+//! - The volume opens a popover of controls below the panel. The panel takes no keyboard focus, so that clicking it
+//!   leaves the focus where it was, but it has the keyboard while the popover or the dropdown list is open.
 //! - "Notify" opens a bubble in the top right corner, sized to fit its text, which closes when clicked or after five
 //!   seconds, on a timer of the backend's.
 //! - The clock is updated every second by a timer.

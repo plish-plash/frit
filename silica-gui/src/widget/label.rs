@@ -81,6 +81,8 @@ pub struct Label {
     font: FontRole,
     /// Hidden from assistive technology, because the widget it is in reports its text another way.
     pub(crate) accessibility_hidden: bool,
+    /// Says something went wrong: assistive technology reads it as soon as it shows.
+    pub(crate) alert: bool,
     /// The color role the text is drawn in, instead of the foreground.
     color: Option<ColorRole>,
 }
@@ -99,6 +101,7 @@ impl Label {
             text: layout,
             font,
             accessibility_hidden: false,
+            alert: false,
             color: None,
         }
     }
@@ -159,7 +162,14 @@ impl Widget for Label {
         node: &mut accessibility::accesskit::Node,
         _context: &mut accessibility::AccessibilityContext,
     ) {
-        node.set_role(accessibility::accesskit::Role::Label);
+        if self.alert {
+            node.set_role(accessibility::accesskit::Role::Alert);
+            node.set_live(accessibility::accesskit::Live::Assertive);
+            // Only a label is named by its value.
+            node.set_label(self.text());
+        } else {
+            node.set_role(accessibility::accesskit::Role::Label);
+        }
         node.set_value(self.text());
         if self.accessibility_hidden {
             node.set_hidden();

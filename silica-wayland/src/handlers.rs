@@ -78,7 +78,7 @@ impl<A: App> Runtime<A> {
         // sway's virtual keyboards), so without a known focus, keys go to the one window that takes the keyboard, if
         // there is one, which then has the focus.
         if self.state.keyboard_focus.is_none() {
-            let mut wanting = self.state.windows.iter().filter(|window| window.wants_keyboard);
+            let mut wanting = self.state.windows.iter().filter(|window| window.takes_keyboard());
             if let (Some(window), None) = (wanting.next(), wanting.next()) {
                 let id = window.id;
                 self.state.keyboard_focus = Some(id);

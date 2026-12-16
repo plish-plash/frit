@@ -44,6 +44,17 @@ impl<W> EventContext<'_, W> {
     pub fn gui_and_app<A: 'static>(&mut self) -> (&mut Gui, &mut A) {
         (self.gui, downcast_app(self.app, self.app_type))
     }
+    /// The same context again, to pass to another function and go on using this one after it returns.
+    pub fn reborrow(&mut self) -> EventContext<'_, W> {
+        EventContext {
+            gui: self.gui,
+            app: self.app,
+            app_type: self.app_type,
+            executor: self.executor,
+            source: self.source,
+            widget: PhantomData,
+        }
+    }
     /// The event queue, for raising further events. They run before [`EventExecutor::execute`] returns.
     pub fn executor(&mut self) -> &mut EventExecutor {
         self.executor
@@ -65,6 +76,34 @@ fn downcast_app<'a, A: 'static>(app: &'a mut dyn Any, type_name: &str) -> &'a mu
             std::any::type_name::<A>()
         )
     })
+}
+
+impl Gui {
+    /// Queues `event` with `param`, raised by `widget`, to run with the next events the host runs with
+    /// [`EventExecutor::execute`]: in the same `execute`, after the events queued before it, if a handler is running.
+    ///
+    /// For the methods of a widget's handle that run app code, which needs the app state: outside a handler, the
+    /// widget can't call it at once.
+    pub fn queue_event<P: 'static, W: Widget>(&mut self, widget: WidgetId<W>, event: &EventFn<P, W>, param: P) {
+        self.deferred.queue_from(widget, event, param);
+    }
+    /// Whether events are waiting for the host to run them: queued by app code outside a handler, such as by moving
+    /// the focus from a spin box, which commits what was typed. A host whose app code changes the GUI outside handlers
+    /// asks this afterwards, and runs an empty [`EventExecutor`] if so, rather than leaving them until the next input.
+    pub fn has_queued_events(&self) -> bool {
+        !self.deferred.events.is_empty()
+    }
+    /// Deletes `node` once every queued event has run, at the end of the host's next (or current)
+    /// [`EventExecutor::execute`].
+    ///
+    /// For closing something the user may have been typing in, such as a popover: a field commits its text when it
+    /// loses the focus, with events that do nothing once it is deleted. Remove the popup, or detach the node, at once,
+    /// and delete it with this.
+    pub fn delete_after_events(&mut self, node: impl Into<NodeId>) {
+        self.delete_after_events.push(node.into());
+        // An event that does nothing, so that the host has something to run.
+        self.deferred.events.push(Box::new(|_, _, _| {}));
+    }
 }
 
 /// The app state passed to [`EventExecutor::execute`], with its type's name for error messages.
@@ -181,7 +220,14 @@ impl EventExecutor {
     }
     /// Queues running `command`, as its shortcut or a control built from it does. Its handler runs only if the command
     /// is still enabled then.
+    ///
+    /// A command that asks for input first ([`CommandBuilder::build_form`]) opens its form as its shortcut does; a
+    /// widget that offers one runs it with [`InputContext::run_command`], so that the form opens below the widget.
     pub fn queue_command(&mut self, command: CommandId) {
+        self.queue_command_from(command, CommandSource::Shortcut);
+    }
+    /// Queues running `command`, offered by `source`.
+    pub(crate) fn queue_command_from(&mut self, command: CommandId, source: CommandSource) {
         self.events.push(Box::new(move |gui, app, executor| {
             let Some(handler) = gui.command_handler(command) else {
                 return;
@@ -195,7 +241,7 @@ impl EventExecutor {
                 source: NodeId::default(),
                 widget: PhantomData,
             };
-            (handler.0)(context, ());
+            (handler.0)(context, source);
         }));
     }
     /// Queues opening `owner`'s context menu at `at`, after the events queued before it, so that what a press selected
@@ -250,6 +296,13 @@ impl EventExecutor {
                 // A handler that moved the focus may have made widgets queue events.
                 self.take_events(&mut gui.deferred);
                 self.apply_requests(gui);
+            }
+            if self.events.is_empty() {
+                // Nothing is left that could need the nodes deleted after the events.
+                for node in std::mem::take(&mut gui.delete_after_events) {
+                    gui.delete(node);
+                }
+                self.take_events(&mut gui.deferred);
             }
         }
     }
