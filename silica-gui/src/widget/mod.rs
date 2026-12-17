@@ -118,7 +118,8 @@ pub trait Widget: Upcast + 'static {
     /// at the end); if not, the event is offered to the node's parent.
     ///
     /// Called after [`input`](Self::input), on the topmost widget that consumed the wheel event, then on its ancestors.
-    /// The default returns `false`.
+    /// Also called, with pixels, while a drag is held near the edge of a widget with a
+    /// [`scroll_offset`](Self::scroll_offset), if its children reach further that way. The default returns `false`.
     fn wheel(&mut self, delta: WheelDelta, context: &mut InputContext) -> bool {
         false
     }

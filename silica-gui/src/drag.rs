@@ -7,6 +7,7 @@ use std::{
     time::Duration,
 };
 
+use euclid::Vector2D;
 use web_time::Instant;
 
 use crate::{render::ScrollRegion, *};
@@ -215,6 +216,30 @@ pub(crate) struct DragState {
     anywhere: bool,
     /// The widget under the pointer that opens if the drag is held over it ([`Widget::opens_for_drag`]), and when.
     opening: Option<(NodeId, Instant)>,
+    /// The scrolling that the drag does, held near the edge of something that scrolls.
+    scrolling: Option<EdgeScroll>,
+}
+
+impl DragState {
+    /// A drag of `kinds` of data that isn't over anything yet, with the `data` itself if it started in this GUI.
+    fn new(kinds: Vec<DragKind>, data: Option<DragData>) -> Self {
+        DragState {
+            kinds,
+            data,
+            target: None,
+            anywhere: false,
+            opening: None,
+            scrolling: None,
+        }
+    }
+}
+
+/// When a drag held near the edge of something that scrolls scrolls it.
+struct EdgeScroll {
+    /// When it scrolls next.
+    due: Instant,
+    /// When it last scrolled, if it has.
+    last: Option<Instant>,
 }
 
 impl Gui {
@@ -270,13 +295,7 @@ impl Gui {
             self.request_host(HostRequest::Drag(data));
             return;
         }
-        self.drag = Some(DragState {
-            kinds: data.kinds(),
-            data: Some(data),
-            target: None,
-            anywhere: false,
-            opening: None,
-        });
+        self.drag = Some(DragState::new(data.kinds(), Some(data)));
         self.update_drag_target();
     }
     /// How far the pointer moves from a press before a widget treats it as a drag rather than a click, in physical
@@ -300,6 +319,13 @@ impl Gui {
     pub fn drag_target(&self) -> Option<NodeId> {
         self.drag.as_ref()?.target.map(|(node, _)| node)
     }
+    /// The kind of data that the node which would take the drag in progress accepts, if one would: what
+    /// [`drag_motion`](Self::drag_motion) returned, unless something else is under the drag since, because the content
+    /// scrolled or a tree's item expanded there. A host that told the drag's source what is accepted asks again after
+    /// [`prepare`](Self::prepare), and tells it if that changed.
+    pub fn drag_accepts(&self) -> Option<DragKind> {
+        self.drag.as_ref()?.target.map(|(_, kind)| kind)
+    }
     /// Cancels the drag in progress, if any: nothing is dropped.
     pub fn cancel_drag(&mut self) {
         if self.drag.take().is_some() {
@@ -317,13 +343,7 @@ impl Gui {
             return;
         }
         self.hide_tooltip();
-        self.drag = Some(DragState {
-            kinds: kinds.into_iter().collect(),
-            data: None,
-            target: None,
-            anywhere: false,
-            opening: None,
-        });
+        self.drag = Some(DragState::new(kinds.into_iter().collect(), None));
     }
     /// Moves the drag from elsewhere to `point`, in the coordinates of [`set_area`](Self::set_area), and returns the
     /// kind of data the node there accepts, if any: the host tells the source it accepts that kind, and asks for it
@@ -337,26 +357,27 @@ impl Gui {
             drag.anywhere = false;
         }
         self.update_drag_target();
-        self.drag.as_ref()?.target.map(|(_, kind)| kind)
+        self.drag_accepts()
     }
     /// Places the drag from elsewhere over the window when the host can't tell where in it the drag is, as winit
     /// reports only that files are over the window, and returns the kind of data its target accepts, if any: the
-    /// target is the one node in the window that accepts it, if exactly one does, so that a drop goes where the ring
-    /// shows. With several, it isn't accepted anywhere, since the user couldn't choose. A widget that takes the drop
-    /// is told it was dropped in its middle.
+    /// target is the one node in the window that accepts it, so that a drop goes where the ring shows. If several do,
+    /// it is the one that holds all the others, such as a list whose folders take files too. Without one, the drag
+    /// isn't accepted anywhere, since the user couldn't choose. A widget that takes the drop is told it was dropped in
+    /// its middle.
     pub fn drag_anywhere(&mut self) -> Option<DragKind> {
         let kinds = self.drag.as_ref()?.kinds.clone();
         let mut accepting = Vec::new();
         if !self.popups.iter().any(|popup| popup.modal) {
             self.collect_accepting(self.top_node(), &kinds, &mut accepting);
         }
-        let target = match accepting[..] {
-            [target] => Some(target),
-            _ => None,
-        };
+        // They are in tree order, so one that holds the others is the first.
+        let target = (accepting.first().copied())
+            .filter(|(first, _)| accepting.iter().all(|(node, _)| self.is_inside(*node, *first)));
         let drag = self.drag.as_mut()?;
         drag.anywhere = true;
         drag.opening = None;
+        drag.scrolling = None;
         if drag.target != target {
             drag.target = target;
             self.needs_redraw = true;
@@ -463,8 +484,14 @@ impl Gui {
         executor.take_events(&mut self.deferred);
         executor.apply_requests(self);
     }
-    /// Finds the node under the pointer that accepts the drag in progress, and the cursor that shows whether it can be
-    /// dropped there.
+    /// After a layout or scrolling: finds what is under the drag in progress now, though the pointer hasn't moved.
+    pub(crate) fn content_moved_under_drag(&mut self) {
+        if self.drag.as_ref().is_some_and(|drag| !drag.anywhere) {
+            self.update_drag_target();
+        }
+    }
+    /// Finds the node under the pointer that accepts the drag in progress, the cursor that shows whether it can be
+    /// dropped there, and whether the drag opens or scrolls something if it is held there.
     fn update_drag_target(&mut self) {
         let Some(kinds) = self.drag.as_ref().map(|drag| drag.kinds.clone()) else {
             return;
@@ -472,9 +499,18 @@ impl Gui {
         let under = self.node_under_drag();
         let target = self.drop_target_at(under, &kinds);
         let opening = self.opening_at(under);
+        let scrolls = self.edge_scroll_at(under).is_some();
         let drag = self.drag.as_mut().unwrap();
         if drag.opening.map(|(node, _)| node) != opening {
             drag.opening = opening.map(|node| (node, Instant::now() + OPEN_DELAY));
+        }
+        if !scrolls {
+            drag.scrolling = None;
+        } else if drag.scrolling.is_none() {
+            drag.scrolling = Some(EdgeScroll {
+                due: Instant::now() + SCROLL_DELAY,
+                last: None,
+            });
         }
         if drag.target != target {
             drag.target = target;
@@ -529,6 +565,75 @@ impl Gui {
             executor.current = None;
         }
     }
+    /// What a drag held over `under` scrolls, and how fast: the nearest widget that scrolls, its own or an ancestor's,
+    /// near whose edge the pointer is and that can scroll further that way. The speed is in pixels per second, positive
+    /// toward the start, like a [`WheelDelta`].
+    fn edge_scroll_at(&self, under: Option<NodeId>) -> Option<(NodeId, Vector2D<f32, Physical>)> {
+        std::iter::successors(under, |id| self.parents.get(*id).copied()).find_map(|id| {
+            let area = &self.nodes[id].area;
+            let offset = self.nodes[id].widget.as_ref()?.scroll_offset(area)?;
+            let view = area.content_rect;
+            let point = self.pointer - self.region_of(id).offset;
+            if !view.contains(point) || !self.enabled(id) {
+                return None;
+            }
+            let axis = |point: i32, start: i32, end: i32, offset: i32, content: i32| {
+                let length = end - start;
+                let zone = (SCROLL_ZONE * area.scale.get()).min(length as f32 / 4.0);
+                // How near the edge, from 0 at the zone's inner end to 1 at the edge.
+                let nearness = |distance: i32| 1.0 - distance as f32 / zone;
+                let (to_start, to_end) = (nearness(point - start), nearness(end - point));
+                let speed = |nearness: f32| {
+                    let (slow, fast) = SCROLL_SPEED;
+                    (slow + (fast - slow) * nearness) * area.scale.get()
+                };
+                if to_start > 0.0 && offset < 0 {
+                    speed(to_start)
+                } else if to_end > 0.0 && content + offset > length {
+                    -speed(to_end)
+                } else {
+                    0.0
+                }
+            };
+            let content = area.children_size;
+            let speed = Vector2D::new(
+                axis(point.x, view.min_x(), view.max_x(), offset.x, content.width),
+                axis(point.y, view.min_y(), view.max_y(), offset.y, content.height),
+            );
+            (speed != Vector2D::zero()).then_some((id, speed))
+        })
+    }
+    /// When a drag held near the edge of something that scrolls scrolls it next, if it does.
+    pub(crate) fn scroll_for_drag_due(&self) -> Option<Instant> {
+        self.drag.as_ref()?.scrolling.as_ref().map(|scrolling| scrolling.due)
+    }
+    /// Scrolls what a drag is held near the edge of, if it is due at `now`, as far as the time since it last did says.
+    pub(crate) fn scroll_due_for_drag(&mut self, now: Instant, executor: &mut EventExecutor) {
+        if self.scroll_for_drag_due().is_none_or(|due| due > now) {
+            return;
+        }
+        let Some((id, speed)) = self.edge_scroll_at(self.node_under_drag()) else {
+            // Something else is there now.
+            self.update_drag_target();
+            return;
+        };
+        if let Some(scrolling) = self.drag.as_mut().and_then(|drag| drag.scrolling.as_mut()) {
+            // A late timer doesn't make it jump.
+            let elapsed = (scrolling.last).map_or(SCROLL_INTERVAL, |last| (now - last).min(SCROLL_INTERVAL * 4));
+            *scrolling = EdgeScroll {
+                due: now + SCROLL_INTERVAL,
+                last: Some(now),
+            };
+            let node = &mut self.nodes[id];
+            if let Some(widget) = node.widget.as_mut() {
+                executor.current = Some(CurrentWidget::of(id, widget.as_ref()));
+                let mut context = InputContext::new(&node.area, executor, &self.theme, false);
+                widget.wheel(WheelDelta::Pixels(speed * elapsed.as_secs_f32()), &mut context);
+                executor.current = None;
+            }
+        }
+        self.content_moved_under_drag();
+    }
     /// The kind of `kinds` that `id` accepts, if it accepts one: its drop target's, or its widget's
     /// ([`Widget::drop_kind`]). A disabled node accepts nothing, nor does the node the drag started from or one around
     /// it.
@@ -578,6 +683,20 @@ const DRAG_DISTANCE: f32 = 4.0;
 /// How long something dragged is held over a widget before the widget opens ([`Widget::opens_for_drag`]): long enough
 /// that dragging across it doesn't.
 const OPEN_DELAY: Duration = Duration::from_millis(700);
+
+/// How near the edge of something that scrolls a drag scrolls it, in logical pixels: about a row. It is at most a
+/// quarter of the view's length, so that a short one has room to drop something.
+const SCROLL_ZONE: f32 = 32.0;
+
+/// How long a drag is held near an edge before it scrolls: long enough that dragging something in or out across the
+/// edge doesn't.
+const SCROLL_DELAY: Duration = Duration::from_millis(250);
+
+/// How often a drag held near an edge scrolls.
+const SCROLL_INTERVAL: Duration = Duration::from_millis(16);
+
+/// How fast a drag scrolls where the zone begins and at the edge itself, in logical pixels per second.
+const SCROLL_SPEED: (f32, f32) = (120.0, 900.0);
 
 /// The drop ring role matching a focus indicator role, so that the ring has the shape the node's focus indicator has.
 pub(crate) fn drop_role(focus_role: VisualRole) -> VisualRole {

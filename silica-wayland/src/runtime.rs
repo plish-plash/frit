@@ -326,6 +326,7 @@ pub(crate) fn run<A: App>(themes: Themes, app: A, hooks: Hooks<A>) {
     while !runtime.state.exit {
         runtime.run_timers();
         runtime.draw_all();
+        runtime.update_drag();
         // A window that wanted a frame but got none (its surface was being reconfigured) tries again soon.
         let retry = runtime
             .state

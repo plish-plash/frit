@@ -723,6 +723,11 @@ impl Gui {
     /// it knew where it is (see [`set_after_layout`](Self::set_after_layout)), such as a list that scrolled to rows
     /// that aren't built yet. [`prepare`](Self::prepare) calls this, so hosts rarely need to.
     pub fn layout(&mut self) {
+        self.layout_until_settled();
+        self.content_moved_under_drag();
+    }
+    /// Lays out until nothing that runs after a layout changes the tree.
+    fn layout_until_settled(&mut self) {
         /// The most passes, so that handlers that never settle can't stop the app.
         const PASSES: usize = 10;
         self.check_clipboard();

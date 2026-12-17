@@ -163,16 +163,13 @@ impl<T> TreeParts<T> {
             .item_drop_target
             .as_ref()
             .and_then(|target| target(id, &self.items[id]));
-        let (state, content) = (self.core.state.clone(), self.core.content);
+        let core = self.core.clone();
         let target = target.map(|target| {
             target.also_only_if(move |gui| {
-                let source = gui.pointer_capture();
-                let from_here = std::iter::successors(source, |node| gui.get_parent(*node)).any(|node| node == content);
-                let state = state.borrow();
-                let Some(outline) = state.outline.as_ref().filter(|_| from_here) else {
+                let state = core.state.borrow();
+                let Some(outline) = state.outline.as_ref().filter(|_| core.is_drag_source(gui)) else {
                     return true;
                 };
-                // Dragging carries the selected items.
                 let mut dragged = state.selection().into_iter().map(|index| outline.shown()[index]);
                 !dragged.any(|dragged| outline.is_inside(id, dragged))
             })

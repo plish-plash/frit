@@ -1,7 +1,9 @@
 //! Drag and drop: dragging a list's items onto a text field or a drop target, cancelling, the keyboard alternative's
-//! command, and drags from elsewhere.
+//! command, drops on a list's items, drags from elsewhere, and scrolling near an edge.
 
-use std::{cell::RefCell, path::PathBuf, rc::Rc};
+use std::{cell::RefCell, path::PathBuf, rc::Rc, time::Duration};
+
+use web_time::Instant;
 
 use super::*;
 
@@ -246,4 +248,174 @@ fn a_drag_whose_position_is_unknown_goes_to_the_only_target() {
     gui.drag_enter([DragKind::Files]);
     assert_eq!(gui.drag_anywhere(), None);
     gui.drag_leave();
+
+    // Items of the list are inside it, so it takes what could go to any of them.
+    gui.set_drop_target(panel, None);
+    list.set_item_drop_targets(&mut gui, move |_| Some(DropTarget::files(open, |_, _| {})));
+    let viewport = gui.get_parent(gui.get_widget(list).unwrap().content()).unwrap();
+    let frame = gui.get_parent(viewport).unwrap();
+    gui.drag_enter([DragKind::Files]);
+    assert_eq!(gui.drag_anywhere(), Some(DragKind::Files));
+    assert_eq!(gui.drag_target(), Some(frame));
+    gui.drag_leave();
+    // Without a target of its own, they are as many places the user can't choose between.
+    list.set_drop_target(&mut gui, None);
+    gui.drag_enter([DragKind::Files]);
+    assert_eq!(gui.drag_anywhere(), None);
+}
+
+/// The drops an item of a list took, each with the item's text and what was dropped.
+type ItemDrops = Rc<RefCell<Vec<(String, String)>>>;
+
+/// Has the items of `list` whose text starts with "Folder" take text, and returns what they took.
+fn take_drops_on_folders(
+    gui: &mut Gui,
+    list: WidgetId<ListView<String, MultipleSelection>>,
+    alternative: CommandId,
+) -> ItemDrops {
+    let drops = ItemDrops::default();
+    let sink = drops.clone();
+    list.set_item_drop_targets(gui, move |name| {
+        let (sink, folder) = (sink.clone(), name.clone());
+        let target = DropTarget::text(alternative, move |_, text| {
+            sink.borrow_mut().push((folder.clone(), text))
+        });
+        name.starts_with("Folder").then_some(target)
+    });
+    drops
+}
+
+#[test]
+fn a_lists_items_take_drops() {
+    for layout in [ListLayout::Rows, ListLayout::Grid { cell_width: 80 }] {
+        let DragGui {
+            mut gui, list, copy, ..
+        } = drag_gui();
+        list.set_layout(&mut gui, layout);
+        list.set_items(&mut gui, ["file", "Folder a", "Folder b"].map(String::from));
+        let drops = take_drops_on_folders(&mut gui, list, copy);
+        let on_list = Rc::new(RefCell::new(Vec::new()));
+        let sink = on_list.clone();
+        let target = DropTarget::text(copy, move |_, text| sink.borrow_mut().push(text));
+        list.set_drop_target(&mut gui, Some(target));
+        gui.layout();
+        let row = |gui: &Gui, index| gui.get_widget(list).unwrap().row(index);
+
+        // Dragged items can be dropped on others, but not on themselves, nor on the list they are in.
+        list.set_selected_indices(&mut gui, [0, 1]);
+        start_dragging(&mut gui, list, 0);
+        for (index, accepts) in [(1, false), (0, false), (2, true)] {
+            let row = row(&gui, index);
+            move_to(&mut gui, row);
+            assert_eq!(gui.drag_target(), accepts.then_some(row), "item {index} in {layout:?}");
+        }
+        send(&mut gui, release());
+        assert_eq!(*drops.borrow(), [("Folder b".into(), "file, Folder a".into())]);
+
+        // From elsewhere, every folder takes them, selected or not, and the list what is dropped on anything else.
+        let drop_on = |gui: &mut Gui, index| {
+            gui.drag_enter([DragKind::Text]);
+            gui.drag_motion(center(gui, row(gui, index)));
+            let text = DragData::new().with_text(index.to_string());
+            gui.drag_drop(text).execute(gui, &mut ());
+        };
+        drops.borrow_mut().clear();
+        drop_on(&mut gui, 0);
+        drop_on(&mut gui, 1);
+        assert_eq!(*on_list.borrow(), ["0"]);
+        assert_eq!(*drops.borrow(), [("Folder a".into(), "1".into())]);
+
+        // What an item takes follows the item as it changes or moves.
+        drops.borrow_mut().clear();
+        list.set_item(&mut gui, 0, "Folder c".into());
+        list.set_item(&mut gui, 1, "file".into());
+        list.insert(&mut gui, 0, "first".into());
+        gui.layout();
+        drop_on(&mut gui, 1);
+        drop_on(&mut gui, 2);
+        assert_eq!(*on_list.borrow(), ["0", "2"]);
+        assert_eq!(*drops.borrow(), [("Folder c".into(), "1".into())]);
+        list.set_selected_indices(&mut gui, [1]);
+        start_dragging(&mut gui, list, 1);
+        assert_eq!(gui.drag_target(), None);
+    }
+}
+
+#[test]
+fn holding_a_drag_near_an_edge_scrolls() {
+    let DragGui {
+        mut gui, list, copy, ..
+    } = drag_gui();
+    let count = 120;
+    list.set_items(&mut gui, (0..count).map(|index| format!("Folder {index}")));
+    gui.modify_style(list, |style| style.max_size = Size::new(200, 150).into());
+    gui.layout();
+    let drops = take_drops_on_folders(&mut gui, list, copy);
+    let content = gui.get_widget(list).unwrap().content();
+    let viewport = gui.get_parent(content).unwrap();
+    let view = gui.get_area(viewport).unwrap().content_rect;
+    let near_end = PhysicalPoint::new(view.center().x, view.max_y() - 2);
+    let offset = |gui: &Gui| {
+        let node = &gui.nodes[viewport];
+        node.widget.as_ref().unwrap().scroll_offset(&node.area).unwrap().y
+    };
+    // Lets the timers run for `time`, with a frame after each, and returns how far the list scrolled.
+    let mut now = Instant::now();
+    let mut wait = |gui: &mut Gui, time: Duration| {
+        let (before, end) = (offset(gui), now + time);
+        while let Some(due) = gui.next_timer().filter(|due| *due <= end) {
+            now = now.max(due);
+            gui.handle_timers(now).execute(gui, &mut ());
+            gui.layout();
+        }
+        now = end;
+        before - offset(gui)
+    };
+
+    // Only held there for a moment, and not in the middle.
+    gui.drag_enter([DragKind::Text]);
+    gui.drag_motion(view.center());
+    assert_eq!(gui.next_timer(), None);
+    gui.drag_motion(near_end);
+    assert_eq!(wait(&mut gui, Duration::from_millis(100)), 0);
+    let first = gui.drag_target();
+    let scrolled = wait(&mut gui, Duration::from_millis(650));
+    assert!((200..600).contains(&scrolled), "{scrolled} pixels in half a second");
+    // Other items are under the pointer, though it didn't move.
+    assert!(first.is_some() && gui.drag_target().is_some() && gui.drag_target() != first);
+    // Farther from the edge is slower, and the middle stops it.
+    gui.drag_motion(near_end - PhysicalVector::new(0, 20));
+    let slower = wait(&mut gui, Duration::from_millis(500));
+    assert!((20..scrolled).contains(&slower), "{slower} pixels after {scrolled}");
+    gui.drag_motion(view.center());
+    assert_eq!(wait(&mut gui, Duration::from_secs(1)), 0);
+
+    // At the end it stops, and the drop goes to the item that is there, whose row was built on the way.
+    gui.drag_motion(near_end);
+    wait(&mut gui, Duration::from_secs(10));
+    assert_eq!(gui.next_timer(), None);
+    let last = gui.get_widget(list).unwrap().built_row(count - 1);
+    assert!(last.is_some());
+    assert_eq!(gui.drag_target(), last);
+    gui.drag_drop(DragData::new().with_text("x")).execute(&mut gui, &mut ());
+    assert_eq!(*drops.borrow(), [(format!("Folder {}", count - 1), "x".to_string())]);
+
+    // And back, for the list's own items too, whose row stays though it is out of view.
+    let row = gui.get_widget(list).unwrap().built_row(count - 1).unwrap();
+    let rect = gui.node_anchor(row).unwrap().1;
+    send(&mut gui, InputEvent::MouseMotion(rect.center()));
+    send(&mut gui, press());
+    send(&mut gui, InputEvent::MouseMotion(view.center()));
+    assert!(gui.is_dragging());
+    send(
+        &mut gui,
+        InputEvent::MouseMotion(PhysicalPoint::new(view.center().x, view.min_y() + 2)),
+    );
+    assert!(wait(&mut gui, Duration::from_secs(10)) < 0);
+    assert_eq!(offset(&gui), 0);
+    send(&mut gui, release());
+    assert_eq!(
+        drops.borrow()[1],
+        ("Folder 0".to_string(), format!("Folder {}", count - 1))
+    );
 }

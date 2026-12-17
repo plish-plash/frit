@@ -51,10 +51,10 @@ impl ScrollState {
 ///
 /// The scroll area is the frame. Inside it, a viewport offsets and clips the content, beside the scrollbars. The scroll
 /// position is a fraction from 0 to 1 along each axis, shared with the scrollbars. The mouse wheel scrolls it when the
-/// pointer is over the viewport. The viewport is focusable when its content doesn't fit, and while it or a widget
-/// inside it has the focus, the arrow keys scroll it by lines, Page Up and Page Down by pages, and Home and End to
-/// either end. Create one with [`ScrollArea::builder`], and scroll it from the app with
-/// [`set_scroll`](WidgetId::<ScrollArea>::set_scroll).
+/// pointer is over the viewport, and so does something dragged that is held near its edge. The viewport is focusable
+/// when its content doesn't fit, and while it or a widget inside it has the focus, the arrow keys scroll it by lines,
+/// Page Up and Page Down by pages, and Home and End to either end. Create one with [`ScrollArea::builder`], and scroll
+/// it from the app with [`set_scroll`](WidgetId::<ScrollArea>::set_scroll).
 pub struct ScrollArea {
     scroll: Rc<ScrollState>,
 }

@@ -362,7 +362,7 @@ impl Widget for ListRow {
             context.draw_visual(role, VisualState::default(), arrow);
         }
     }
-    /// The drop ring of a tree's item.
+    /// The shape of the drop ring of an item that takes drops.
     fn focus_role(&self) -> VisualRole {
         VisualRole::FOCUS_SQUARE
     }
@@ -713,6 +713,10 @@ impl ListCore {
             },
         )
         .into()
+    }
+    /// Whether the drag in progress started on one of the rows, so that it carries the selected items.
+    pub fn is_drag_source(&self, gui: &Gui) -> bool {
+        std::iter::successors(gui.pointer_capture(), |node| gui.get_parent(*node)).any(|node| node == self.content)
     }
     /// Makes room for `count` items inserted at `index`, without building their rows.
     pub fn inserted(&self, index: usize, count: usize) {

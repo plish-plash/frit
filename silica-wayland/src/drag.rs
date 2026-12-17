@@ -38,7 +38,7 @@ pub(crate) struct OwnDrag {
 /// A drag over one of the app's windows.
 pub(crate) struct DragOver {
     window: WindowId,
-    /// The type the GUI accepts where the drag last moved, which a drop asks for.
+    /// The type the GUI accepts where the drag is, which a drop asks for.
     mime: Option<String>,
 }
 
@@ -175,15 +175,37 @@ impl<A: App> Runtime<A> {
             return;
         };
         let point = PhysicalPoint::new((x * window.scale).round() as i32, (y * window.scale).round() as i32);
-        let mime = window
-            .gui
-            .drag_motion(point)
-            .and_then(|kind| offer.with_mime_types(|mimes| mime_for(kind, mimes)));
-        accept(&offer, mime.clone());
+        let kind = window.gui.drag_motion(point);
+        self.accept_drag(&offer, kind);
+    }
+    /// Tells the source of a drag over a window if the GUI accepts something else there than when the drag last moved,
+    /// since what is under it scrolled or changed.
+    pub(crate) fn update_drag(&mut self) {
+        let Some(over) = &self.state.drag_over else {
+            return;
+        };
+        let (id, mime) = (over.window, over.mime.clone());
+        let Some(offer) = self.state.selections.borrow().drag_offer() else {
+            return;
+        };
+        let kind = self.state.window_mut(id).and_then(|window| window.gui.drag_accepts());
+        if mime != accepted_mime(&offer, kind) {
+            self.accept_drag(&offer, kind);
+        }
+    }
+    /// Tells the source of `offer` that the GUI accepts `kind` where the drag is, or nothing, for a drop to ask for.
+    fn accept_drag(&mut self, offer: &DragOffer, kind: Option<DragKind>) {
+        let mime = accepted_mime(offer, kind);
+        accept(offer, mime.clone());
         if let Some(over) = &mut self.state.drag_over {
             over.mime = mime;
         }
     }
+}
+
+/// The type to ask the source of `offer` for, to get the `kind` the GUI accepts, if it accepts one.
+fn accepted_mime(offer: &DragOffer, kind: Option<DragKind>) -> Option<String> {
+    offer.with_mime_types(|mimes| mime_for(kind?, mimes))
 }
 
 /// Tells the source of `offer` whether `mime` is accepted where it is, as a copy.

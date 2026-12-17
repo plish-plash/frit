@@ -59,6 +59,9 @@ type BuildRow<T> = Rc<dyn Fn(&mut Gui, &T) -> NodeId>;
 /// What dragging items out of a list carries, from the items, and the command that does the same from the keyboard.
 type DragItems<T> = (CommandId, Rc<dyn Fn(&[&T]) -> DragData>);
 
+/// What an item accepts drops of, if anything.
+type ItemDropTarget<T> = Rc<dyn Fn(&T) -> Option<DropTarget>>;
+
 /// A list of items the user can select, scrolled vertically in a frame.
 ///
 /// Its rows are in a framed region (DESIGN.md, Surfaces and borders): where the list reaches the borders of the window,
@@ -88,7 +91,9 @@ type DragItems<T> = (CommandId, Rc<dyn Fn(&[&T]) -> DragData>);
 ///
 /// A list can let its selected items be dragged out of it ([`set_drag`](WidgetId::set_drag)), to drop on something
 /// that accepts them. Dropping on a list is up to the app ([`Builder::drop_target`], or
-/// [`set_drop_target`](WidgetId::set_drop_target) on its handle), and the ring goes around the list's frame.
+/// [`set_drop_target`](WidgetId::set_drop_target) on its handle), and the ring goes around the list's frame. Its items
+/// can take drops too, such as files on a folder ([`set_item_drop_targets`](WidgetId::set_item_drop_targets)), and the
+/// ring then goes around the item.
 ///
 /// **Long lists.** A list has rows only for the items in view and some around them, so it can hold tens of thousands.
 /// Others are built, with the function given to its builder, when they scroll into view, and deleted when they are far
@@ -126,6 +131,8 @@ pub struct ListView<T, M = SingleSelection> {
     core: ListCore,
     /// What dragging the selected items carries, if they can be dragged.
     drag: Option<DragItems<T>>,
+    /// What each item accepts drops of, if items do.
+    item_drop_target: Option<ItemDropTarget<T>>,
     /// The columns of the list as a table, if it has any.
     table: Option<Table<T>>,
     mode: PhantomData<M>,
@@ -257,6 +264,7 @@ struct ListParts<T> {
     items: Rc<Vec<T>>,
     build_row: BuildRow<T>,
     core: ListCore,
+    item_drop_target: Option<ItemDropTarget<T>>,
     table: Option<Table<T>>,
 }
 
@@ -283,7 +291,21 @@ impl<T> ListParts<T> {
         } else {
             self.core.row_node()
         };
-        self.core.build_row(gui, node.children(content), shared, table)
+        let row = (self.core).build_row(gui, node.children(content), shared.clone(), table);
+        self.set_row_drop_target(gui, row, shared);
+        row
+    }
+    /// Has `row` take what its item, at `index`, accepts. The items being dragged don't take themselves.
+    fn set_row_drop_target(&self, gui: &mut Gui, row: NodeId, index: Rc<Cell<usize>>) {
+        let target = (self.item_drop_target.as_ref()).and_then(|target| target(&self.items[index.get()]));
+        let core = self.core.clone();
+        let target = target.map(|target| {
+            target.also_only_if(move |gui| {
+                let dragged = core.state.borrow().selected.get(index.get()) == Some(&true);
+                !(dragged && core.is_drag_source(gui))
+            })
+        });
+        gui.set_drop_target(row, target);
     }
     /// Builds the rows that should be built, after a change.
     fn arrange(&self, gui: &mut Gui) {
@@ -434,12 +456,13 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
         let Some(parts) = self.parts(gui) else {
             return;
         };
-        let row = parts.core.rows.borrow().row(index);
-        if let Some(row) = row {
+        let rows = parts.core.rows.borrow().built_with_index();
+        if let Some((row, shared)) = rows.into_iter().find(|(_, shared)| shared.get() == index) {
             gui.delete_children(row);
             for content in parts.build_content(gui, index) {
                 gui.add_child(row, content);
             }
+            parts.set_row_drop_target(gui, row, shared);
         }
     }
     /// How the items are sorted, by the user or with [`set_sort`](Self::set_sort). `None` if they aren't, or the list
@@ -563,6 +586,7 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
             items: list.items.clone(),
             build_row: list.build_row.clone(),
             core: list.core.clone(),
+            item_drop_target: list.item_drop_target.clone(),
             table: list.table.clone(),
         })
     }
@@ -634,9 +658,53 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
     /// Makes the list accept drops of what `target` accepts, or stops it with `None`, as [`Gui::set_drop_target`]
     /// does, with the ring around the panel the rows scroll in, as [`Builder::drop_target`] puts it. A setter, so that
     /// the handler and the command can use the list's handle. The list doesn't take back what was dragged out of it.
+    /// Something dragged over an item that accepts it goes to the item
+    /// ([`set_item_drop_targets`](Self::set_item_drop_targets)).
     pub fn set_drop_target(&self, gui: &mut Gui, target: Option<DropTarget>) {
         if let Some(frame) = gui.get_widget(*self).map(|list| list.core.frame) {
             gui.set_drop_target(frame, target);
+        }
+    }
+    /// Lets things be dropped on the list's items, such as files on a folder, in any layout: `target` gives what an
+    /// item accepts, or `None` if it accepts nothing. The ring goes around the item's row or cell.
+    ///
+    /// `target` is called whenever an item's row is built, like the function that builds its content, so what it
+    /// returns should depend on the item alone. A target that depends on more has a condition
+    /// ([`DropTarget::only_if`]), which is asked during the drag. Indices change as items come and go, so a handler
+    /// should know the item by something of its own, such as its path.
+    ///
+    /// The list's own items can be dropped on others, if they accept what [`set_drag`](Self::set_drag) makes of them,
+    /// but not on an item that is being dragged itself. What an item doesn't accept goes to the list
+    /// ([`set_drop_target`](Self::set_drop_target)), unless it was dragged from there.
+    ///
+    /// ```no_run
+    /// # use silica_gui::*;
+    /// # use std::path::PathBuf;
+    /// # struct Entry { path: PathBuf, is_folder: bool }
+    /// # fn example(gui: &mut Gui, list: WidgetId<ListView<Entry>>, paste: CommandId) {
+    /// list.set_item_drop_targets(gui, move |entry| {
+    ///     let folder = entry.path.clone();
+    ///     let target = DropTarget::files(paste, move |_context, files| {
+    ///         println!("Put {files:?} in {folder:?}")
+    ///     });
+    ///     entry.is_folder.then_some(target)
+    /// });
+    /// # }
+    /// ```
+    pub fn set_item_drop_targets<F>(&self, gui: &mut Gui, target: F)
+    where
+        F: Fn(&T) -> Option<DropTarget> + 'static,
+    {
+        let Some(list) = gui.get_widget_mut(*self) else {
+            return;
+        };
+        list.item_drop_target = Some(Rc::new(target));
+        let Some(parts) = self.parts(gui) else {
+            return;
+        };
+        let rows = parts.core.rows.borrow().built_with_index();
+        for (row, index) in rows {
+            parts.set_row_drop_target(gui, row, index);
         }
     }
     fn core(&self, gui: &Gui) -> Option<ListCore> {
@@ -887,6 +955,7 @@ impl<T: 'static, M: 'static> ListViewBuilder<T, M> {
                 build_row,
                 core: core.clone(),
                 drag: None,
+                item_drop_target: None,
                 table: None,
                 mode: PhantomData::<M>,
             },

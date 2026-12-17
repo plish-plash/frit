@@ -8,14 +8,20 @@ use std::{
 use silica_app::{App, AppContext, MessageSender, WindowId, WindowOptions};
 use silica_gui::*;
 
-/// The files each window lists at first: this crate's own source files, so that dragging them out of the list drags
-/// real files.
+/// The files each window lists at first: this crate's folders and its own source files, so that dragging them out of
+/// the list drags real files.
 fn starting_files() -> Vec<PathBuf> {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
-    let mut files: Vec<PathBuf> = std::fs::read_dir(source)
-        .map(|entries| entries.filter_map(|entry| Some(entry.ok()?.path())).collect())
-        .unwrap_or_default();
-    files.sort();
+    let list = |folder: &Path| {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(folder)
+            .map(|entries| entries.filter_map(|entry| Some(entry.ok()?.path())).collect())
+            .unwrap_or_default();
+        files.sort();
+        files
+    };
+    let package = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut files = list(package);
+    files.retain(|path| path.is_dir());
+    files.extend(list(&package.join("src")));
     files
 }
 
@@ -241,6 +247,18 @@ impl Demo {
                 Demo::add_files(context.gui(), files, paths)
             })),
         );
+        // Files dropped on a folder go into it, not the list. (It only prints what an app would do: whether to move or
+        // copy them is the app's choice.)
+        files.set_item_drop_targets(gui, move |path| {
+            let folder = path.clone();
+            let target = DropTarget::files(paste, move |_, dropped| {
+                println!("dropped on {}:", file_name(&folder));
+                for path in dropped {
+                    println!("{}", path.display());
+                }
+            });
+            path.is_dir().then_some(target)
+        });
         gui.set_app_actions([add_files, paste, new_window]);
         // A list has a frame of its own. Stretched across the window, it extends to the window's edges, where its
         // frame merges with them, and the controls above it are padded from its frame.

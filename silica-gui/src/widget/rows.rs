@@ -122,6 +122,10 @@ impl Rows {
     pub fn built(&self) -> Vec<NodeId> {
         self.rows.values().map(|row| row.node).collect()
     }
+    /// The rows that are built, each with the index of its item, which changes as the items before it do.
+    pub fn built_with_index(&self) -> Vec<(NodeId, Rc<Cell<usize>>)> {
+        (self.rows.values()).map(|row| (row.node, row.index.clone())).collect()
+    }
     /// How many items are in a line.
     pub fn columns(&self) -> usize {
         self.columns
