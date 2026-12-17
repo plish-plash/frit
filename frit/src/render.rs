@@ -7,6 +7,9 @@ use std::{
 };
 
 use bytemuck::{Pod, Zeroable};
+/// The geometry library that frit's sizes, positions and rectangles are types of (such as [`PhysicalRect`], and
+/// [`Quad::rect`]).
+pub use euclid;
 use euclid::{Box2D, point2, size2};
 use frit_asset::{Bitmap, Image};
 use frit_layout::{PhysicalPoint, PhysicalRect, PhysicalVector, ScaleFactor};

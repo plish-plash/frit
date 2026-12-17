@@ -77,7 +77,7 @@
 //!
 //! **The host uses frit's wgpu.** The device, queue and render pass a host passes in are `wgpu` types, so the host
 //! must depend on the same version of wgpu as frit: use the one re-exported as [`render::wgpu`] rather than a version
-//! of its own. A release of frit that moves to a new wgpu, or a new parley, is a breaking release.
+//! of its own (see [Versions](#versions)).
 //!
 //! **Setting up:**
 //!
@@ -157,6 +157,22 @@
 //! **Self-contained.** An embedded app takes nothing from the system: with a built-in or embedded theme and its
 //! bundled fonts, frit reads no files, settings or fonts of the system. Leave the `system` feature off, so that
 //! [`SystemFonts`] can't be created and nothing can load system fonts.
+//!
+//! # Versions
+//!
+//! Types from these libraries are part of frit's API. Each is re-exported, to be used instead of a dependency of your
+//! own, which could be another version, whose types are different ones:
+//!
+//! | Library | Re-exported as | Where its types appear |
+//! |---|---|---|
+//! | wgpu | [`render::wgpu`] | the device, queue and render pass a host passes in |
+//! | euclid | [`render::euclid`] | sizes, positions and rectangles, such as [`PhysicalRect`] |
+//! | parley | [`frit_theme::parley`] | the text layout contexts of a [`FontSystem`] |
+//! | accesskit | [`accessibility::accesskit`] | the accessibility tree, and [`Widget::accessibility`] |
+//!
+//! A release of frit that moves to an incompatible version of one of them is a breaking release (0.2 after 0.1), like
+//! any other incompatible change to the API. So is a release of a backend that does so with the libraries its own docs
+//! name.
 
 #![warn(missing_docs)]
 

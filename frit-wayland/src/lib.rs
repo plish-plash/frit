@@ -43,6 +43,10 @@
 //!
 //! On platforms without Wayland, the crate is empty.
 //!
+//! The types for outputs and layer surfaces ([`WlOutput`], [`OutputInfo`], [`Layer`], [`Anchor`],
+//! [`KeyboardInteractivity`]) are re-exported from `wayland-client` and `smithay-client-toolkit`, so a release that
+//! moves to an incompatible version of one of those is a breaking release (see [`frit`], Versions).
+//!
 //! # Example
 //!
 //! ```no_run,ignore-windows,ignore-apple

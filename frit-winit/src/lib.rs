@@ -15,7 +15,9 @@
 //!
 //! Hosts that own their window and render loop, such as a game engine, use `frit` directly instead (see
 //! ARCHITECTURE.md, Embedding). If they are built on winit, they can still use this crate's conversions from winit
-//! events ([`input_events`], [`winit_cursor`]) and its [`SystemClipboard`]; the `embed` example shows one.
+//! events ([`input_events`], [`winit_cursor`]) and its [`SystemClipboard`]; the `embed` example shows one. Those take
+//! winit's types, so the host must use the version of winit this crate does, and a release that moves to an
+//! incompatible one is a breaking release (see [`frit`], Versions).
 //!
 //! # Example
 //!

@@ -51,7 +51,8 @@
 //! With the `color` feature, the types convert to and from those of the [`color`](https://docs.rs/color) crate, which
 //! has other color spaces (Oklab, Display P3) and CSS syntax: [`Rgba`] with its `AlphaColor<LinearSrgb>`, and
 //! [`Rgba8Gamma`] with its `Rgba8` and `AlphaColor<Srgb>`. Convert a color in another space to one of those first, with
-//! `AlphaColor::convert`; one that sRGB can't show then has channels outside 0 to 1, which [`Rgba`] keeps.
+//! `AlphaColor::convert`; one that sRGB can't show then has channels outside 0 to 1, which [`Rgba`] keeps. A release of
+//! this crate that moves to an incompatible version of `color` is a breaking release.
 
 #![warn(missing_docs)]
 

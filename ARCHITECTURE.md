@@ -326,7 +326,7 @@ Frit can run inside a host that owns the window, such as a game engine. The resp
 
 **Frit owns** the tree, layout, input routing, focus, its own GPU resources and its accessibility tree.
 
-**The host uses frit's wgpu.** The device, queue and render pass it passes in are wgpu types, so the host depends on the version frit uses, re-exported as `frit::render::wgpu`. Moving to a new wgpu (or parley) version is a breaking release of `frit`.
+**The host uses frit's wgpu.** The device, queue and render pass it passes in are wgpu types, so the host depends on the version frit uses, re-exported as `frit::render::wgpu`. Moving to an incompatible wgpu is a breaking release of `frit`, as it is for the other libraries whose types are in its API: euclid, parley and accesskit, and for the backends, winit (`frit-winit`), and wayland-client and smithay-client-toolkit (`frit-wayland`). `frit` re-exports each of its own in a module (`render::euclid`) rather than at its root, where `use frit::*` would make an app's own dependency on another version ambiguous.
 
 **On each input event**, the host:
 1. converts the event and passes it to `Gui`;
