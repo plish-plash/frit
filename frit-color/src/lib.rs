@@ -282,13 +282,14 @@ impl From<Rgba8Gamma> for u32 {
         u32::from_be_bytes([value.a, value.r, value.g, value.b])
     }
 }
+/// Channels are rounded to the nearest byte, and clamped to the range of one.
 impl From<Rgba> for Rgba8Gamma {
     fn from(value: Rgba) -> Self {
         Rgba8Gamma {
             r: f32_to_srgb8(value.r),
             g: f32_to_srgb8(value.g),
             b: f32_to_srgb8(value.b),
-            a: (value.a * 255.0) as u8,
+            a: (value.a * 255.0).round() as u8,
         }
     }
 }
@@ -314,6 +315,10 @@ impl FromStr for Rgba8Gamma {
         } else {
             return Err("wrong length".to_string());
         };
+        // `from_str_radix` takes a sign too.
+        if !s.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err("not a hexadecimal number".to_string());
+        }
         let mut value = u32::from_str_radix(s, 16).map_err(|e| e.to_string())?;
         if !has_alpha {
             value |= 0xFF000000;
@@ -378,5 +383,100 @@ impl<'de> Deserialize<'de> for Rgba8Gamma {
         D: Deserializer<'de>,
     {
         deserializer.deserialize_any(Rgba8GammaVisitor)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::hash::DefaultHasher;
+
+    use serde::de::{
+        IntoDeserializer,
+        value::{Error, SeqDeserializer},
+    };
+
+    use super::*;
+
+    #[test]
+    fn every_byte_survives_becoming_linear() {
+        for byte in 0..=u8::MAX {
+            let color = Rgba8Gamma::new(byte, byte, byte, byte);
+            assert_eq!(Rgba8Gamma::from(Rgba::from(color)), color);
+        }
+    }
+
+    #[test]
+    fn channels_are_rounded_and_clamped() {
+        let alpha = |a| Rgba8Gamma::from(Rgba::BLACK.with_alpha(a)).a;
+        assert_eq!(alpha(0.5), 128);
+        assert_eq!(alpha(0.999), 255);
+        assert_eq!(alpha(0.001), 0);
+        assert_eq!(
+            Rgba8Gamma::from(Rgba::new(-1.0, 2.0, 0.0, 2.0)),
+            Rgba8Gamma::new(0, 255, 0, 255)
+        );
+        assert_eq!(alpha(-1.0), 0);
+    }
+
+    #[test]
+    fn hex_strings_parse() {
+        let parse = |s: &str| s.parse::<Rgba8Gamma>();
+        let opaque = Rgba8Gamma::new_opaque(0x42, 0x60, 0x74);
+        assert_eq!(parse("#426074"), Ok(opaque));
+        assert_eq!(parse("426074"), Ok(opaque));
+        let translucent = Rgba8Gamma::new(0xab, 0xcd, 0xef, 0x80);
+        assert_eq!(parse("#80abcdef"), Ok(translucent));
+        assert_eq!(parse("#80ABCDEF"), Ok(translucent));
+        assert_eq!(parse(&translucent.to_string()), Ok(translucent));
+        // Six or eight bytes that aren't all digits, the sign included.
+        for wrong in ["", "#", "#123", "#12345g", "#+12345", "#-1234567", "##12345", "#ééé"] {
+            assert!(parse(wrong).is_err(), "{wrong:?} parsed");
+        }
+    }
+
+    #[test]
+    fn colors_deserialize_from_strings_integers_and_bytes() {
+        let opaque = Rgba8Gamma::new_opaque(0x42, 0x60, 0x74);
+        let translucent = Rgba8Gamma::new(0x42, 0x60, 0x74, 0x80);
+        let string = IntoDeserializer::<Error>::into_deserializer("#426074");
+        assert_eq!(Rgba8Gamma::deserialize(string), Ok(opaque));
+        let integer = IntoDeserializer::<Error>::into_deserializer(0x80426074_u32);
+        assert_eq!(Rgba8Gamma::deserialize(integer), Ok(translucent));
+        // Formats give integers their widest type.
+        let integer = IntoDeserializer::<Error>::into_deserializer(0x80426074_i64);
+        assert_eq!(Rgba8Gamma::deserialize(integer), Ok(translucent));
+        let integer = IntoDeserializer::<Error>::into_deserializer(1_u64 << 32);
+        assert!(Rgba8Gamma::deserialize(integer).is_err());
+
+        let bytes = |bytes: &[u8]| Rgba8Gamma::deserialize(SeqDeserializer::<_, Error>::new(bytes.iter().copied()));
+        assert_eq!(bytes(&[0x42, 0x60, 0x74]), Ok(opaque));
+        assert_eq!(bytes(&[0x42, 0x60, 0x74, 0x80]), Ok(translucent));
+        assert!(bytes(&[0x42, 0x60]).is_err());
+
+        let string = IntoDeserializer::<Error>::into_deserializer("#426074");
+        assert_eq!(Rgba::deserialize(string), Ok(opaque.into()));
+    }
+
+    #[test]
+    fn changing_the_brightness_keeps_the_alpha() {
+        let gray = Rgba::GRAY.with_alpha(0.25);
+        assert_eq!(gray.lighten(0.5), Rgba::new(0.75, 0.75, 0.75, 0.25));
+        assert_eq!(gray.darken(0.5), Rgba::new(0.25, 0.25, 0.25, 0.25));
+        assert_eq!(gray * 0.5, Rgba::new(0.25, 0.25, 0.25, 0.25));
+        assert_eq!(gray.mul_alpha(0.5), Rgba::new(0.5, 0.5, 0.5, 0.125));
+        assert_eq!(gray.lerp(Rgba::NONE, 1.0), Rgba::NONE);
+    }
+
+    #[test]
+    fn equal_colors_hash_alike() {
+        let hash = |color: Rgba| {
+            let mut hasher = DefaultHasher::new();
+            color.hash(&mut hasher);
+            hasher.finish()
+        };
+        let negative_zero = Rgba::new(-0.0, 0.0, -0.0, 1.0);
+        assert_eq!(negative_zero, Rgba::BLACK);
+        assert_eq!(hash(negative_zero), hash(Rgba::BLACK));
+        assert_ne!(hash(Rgba::WHITE), hash(Rgba::BLACK));
     }
 }
