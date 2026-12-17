@@ -931,7 +931,7 @@ impl<K: 'static> Button<K> {
         rect
     }
     /// Whether a check box is checked, a segment or content button selected or a tab active.
-    pub(crate) fn toggled(&self) -> bool {
+    pub(crate) fn is_toggled(&self) -> bool {
         self.toggled
     }
     /// Turns the button on or off, without calling its handler.
@@ -1146,7 +1146,7 @@ impl<K: 'static> WidgetId<Button<K>> {
     /// Whether the check box is checked, the segment or content button selected or the tab active. `false` if the
     /// button has been deleted.
     pub(crate) fn is_on(&self, gui: &Gui) -> bool {
-        gui.get_widget(*self).is_some_and(|button| button.toggled())
+        gui.get_widget(*self).is_some_and(|button| button.is_toggled())
     }
     /// Turns the check box, segment, content button or tab on or off, without calling its handler. Does nothing if the
     /// button has been deleted.
@@ -1158,7 +1158,7 @@ impl<K: 'static> WidgetId<Button<K>> {
 }
 impl WidgetId<Button<ContentButton>> {
     /// Whether the button is selected. `false` if it has been deleted.
-    pub fn selected(&self, gui: &Gui) -> bool {
+    pub fn is_selected(&self, gui: &Gui) -> bool {
         self.is_on(gui)
     }
     /// Selects the button or not, which gives it the selection color, and tells assistive technology that its object
@@ -1176,7 +1176,7 @@ impl WidgetId<Button<ContentButton>> {
 }
 impl WidgetId<Button<CheckBox>> {
     /// Whether the check box is checked. `false` if it has been deleted.
-    pub fn toggled(&self, gui: &Gui) -> bool {
+    pub fn is_toggled(&self, gui: &Gui) -> bool {
         self.is_on(gui)
     }
     /// Checks or unchecks the check box, without calling its handler. Does nothing if it has been deleted.

@@ -190,7 +190,7 @@ fn bounds_follow_scrolling() {
         .vertical_scroll()
         .build(&mut gui);
     column(&mut gui, &[container.into()]);
-    let laid_out = gui.get_area(last).unwrap().content_rect;
+    let laid_out = gui.area(last).unwrap().content_rect;
     container.set_scroll(&mut gui, Axis::Vertical, 1.0);
     let update = gui.accessibility_tree();
     let nodes = nodes(&update);
@@ -200,8 +200,8 @@ fn bounds_follow_scrolling() {
         "the label is drawn moved up, and reported where it is drawn"
     );
     // The viewport, inside the frame and around the column that pads the content, is the scroll view.
-    let padded = gui.get_parent(last).unwrap();
-    let area = node(&nodes, gui.get_parent(padded).unwrap());
+    let padded = gui.parent(last).unwrap();
+    let area = node(&nodes, gui.parent(padded).unwrap());
     assert_eq!(area.role(), Role::ScrollView);
     assert!(area.scroll_y().unwrap() > 0.0);
     assert!(area.supports_action(Action::ScrollUp));
@@ -226,7 +226,7 @@ fn actions_do_what_the_widgets_do() {
     act(&mut gui, request(Action::Click, button, None));
     assert_eq!(clicks.get(), 1);
     act(&mut gui, request(Action::Click, checkbox, None));
-    assert!(checkbox.toggled(&gui));
+    assert!(checkbox.is_toggled(&gui));
     act(&mut gui, request(Action::Focus, slider, None));
     assert_eq!(gui.focused(), Some(slider.into()));
     act(&mut gui, request(Action::Increment, slider, None));

@@ -16,7 +16,7 @@ fn button_gui(gui: &mut Gui, builder: ButtonBuilder<PushButton>) -> (WidgetId<Bu
         builder.build(gui, move |_| clicks.set(clicks.get() + 1))
     };
     column_gui(gui, &[button.into()]);
-    let center = gui.get_area(button).unwrap().content_rect.center();
+    let center = gui.area(button).unwrap().content_rect.center();
     (button, clicks, (center.x, center.y))
 }
 
@@ -38,20 +38,20 @@ fn a_content_button_is_selected_only_by_the_app() {
             .build(&mut gui, move |_| clicks.set(clicks.get() + 1))
     };
     column_gui(&mut gui, &[window.into()]);
-    assert!(!window.selected(&gui));
+    assert!(!window.is_selected(&gui));
 
     // Clicking calls the handler, and doesn't select the button.
     click(&mut gui, window);
     assert_eq!(clicks.get(), 1);
-    assert!(!window.selected(&gui));
+    assert!(!window.is_selected(&gui));
 
     window.set_selected(&mut gui, true);
-    assert!(window.selected(&gui));
+    assert!(window.is_selected(&gui));
     assert!(gui.needs_redraw());
     // Nor does clicking a selected button deselect it.
     click(&mut gui, window);
     assert_eq!(clicks.get(), 2);
-    assert!(window.selected(&gui));
+    assert!(window.is_selected(&gui));
 }
 
 #[test]
@@ -64,10 +64,10 @@ fn a_content_buttons_children_are_padded_and_spaced() {
         .children([first.into(), second.into()])
         .build(&mut gui, |_| {});
     column_gui(&mut gui, &[button.into()]);
-    assert!(button.selected(&gui));
-    let content = gui.get_area(button).unwrap().border_rect();
-    let first = gui.get_area(first).unwrap().border_rect();
-    let second = gui.get_area(second).unwrap().border_rect();
+    assert!(button.is_selected(&gui));
+    let content = gui.area(button).unwrap().border_rect();
+    let first = gui.area(first).unwrap().border_rect();
+    let second = gui.area(second).unwrap().border_rect();
     assert!(first.min_x() > content.min_x(), "padded from the start");
     assert!(second.min_x() > first.max_x(), "spaced apart");
     assert!(second.max_x() < content.max_x(), "padded from the end");
@@ -160,7 +160,7 @@ fn release_over_another_button_does_nothing() {
     let a = make(&mut gui, "a");
     let b = make(&mut gui, "b");
     column_gui(&mut gui, &[a.into(), b.into()]);
-    let center = |gui: &Gui, button: WidgetId<Button>| gui.get_area(button).unwrap().content_rect.center();
+    let center = |gui: &Gui, button: WidgetId<Button>| gui.area(button).unwrap().content_rect.center();
     let (pa, pb) = (center(&gui, a), center(&gui, b));
     send(&mut gui, motion(pa.x, pa.y));
     send(&mut gui, press());
@@ -242,7 +242,7 @@ fn slider_drag_captures() {
     };
     column_gui(&mut gui, &[slider.into()]);
     assert_eq!(
-        gui.get_area(slider).unwrap().content_rect,
+        gui.area(slider).unwrap().content_rect,
         PhysicalRect::new(PhysicalPoint::origin(), PhysicalSize::new(132, 32))
     );
 
@@ -373,7 +373,7 @@ fn slider_without_travel() {
     // The track is exactly as long as the handle.
     column_gui(&mut gui, &[slider.into()]);
     assert_eq!(
-        gui.get_area(slider).unwrap().content_rect.width(),
+        gui.area(slider).unwrap().content_rect.width(),
         metric(&gui, MetricRole::CONTROL_HEIGHT)
     );
     send(&mut gui, motion(20, 16));
@@ -455,10 +455,10 @@ fn overlapping_buttons_only_topmost_hovers() {
     gui.layout();
     // Both buttons fill the stack's width and are centered vertically by their own cross alignment.
     assert_eq!(
-        gui.get_area(above).unwrap().content_rect,
-        gui.get_area(below).unwrap().content_rect
+        gui.area(above).unwrap().content_rect,
+        gui.area(below).unwrap().content_rect
     );
-    let center = gui.get_area(above).unwrap().content_rect.center();
+    let center = gui.area(above).unwrap().content_rect.center();
     send(&mut gui, motion(center.x, center.y));
     assert_eq!(state(&gui, above), ButtonState::Hover);
     assert_eq!(state(&gui, below), ButtonState::Normal);
@@ -600,7 +600,7 @@ fn overflowing_children_are_clipped() {
         .child(probe)
         .build(&mut gui);
     column_gui(&mut gui, &[parent]);
-    assert!(gui.get_area(parent).unwrap().overflowed);
+    assert!(gui.area(parent).unwrap().overflowed);
     // Inside the probe, but outside its parent.
     let (_, unhandled) = send(&mut gui, motion(15, 15));
     assert!(log.borrow().last().unwrap().blocked);
@@ -651,7 +651,7 @@ fn check_box_label_toggles_it() {
         .build(&mut gui);
     gui.set_root(root);
     gui.layout();
-    let area = gui.get_area(checkbox).unwrap().clone();
+    let area = gui.area(checkbox).unwrap().clone();
     let control = metric(&gui, MetricRole::CONTROL_HEIGHT);
     let click_at = |gui: &mut Gui, x: i32| {
         send(
@@ -665,7 +665,7 @@ fn check_box_label_toggles_it() {
     click_at(&mut gui, control / 2);
     click_at(&mut gui, area.children_size.width - 2);
     assert_eq!(count.get(), 2);
-    assert!(!gui.get_widget(checkbox).unwrap().toggled());
+    assert!(!gui.get_widget(checkbox).unwrap().is_toggled());
     // The space after the label doesn't.
     click_at(&mut gui, area.children_size.width + 10);
     assert_eq!(count.get(), 2);

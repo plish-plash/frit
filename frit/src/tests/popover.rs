@@ -47,7 +47,7 @@ fn a_popover_opens_below_its_button_and_closes() {
         click(&mut gui, button);
         assert!(button.is_open(&gui));
         let popup = top_popup(&gui);
-        let (below, above) = (gui.get_area(popup).unwrap(), gui.get_area(button).unwrap());
+        let (below, above) = (gui.area(popup).unwrap(), gui.area(button).unwrap());
         assert_eq!(below.border_rect().min_y(), above.border_rect().max_y());
         assert!(
             gui.is_inside(gui.focused().unwrap(), popup),
@@ -89,7 +89,7 @@ fn a_dropdown_in_a_popover_closes_alone() {
     click(&mut gui, dropdown);
     gui.dismiss_popup(popover).execute(&mut gui, &mut ());
     assert!(gui.popups.is_empty() && !button.is_open(&gui));
-    assert!(gui.get_area(popover).is_none());
+    assert!(gui.area(popover).is_none());
 }
 
 #[test]
@@ -109,7 +109,7 @@ fn a_popover_of_details_takes_the_focus() {
     // Deleting the button closes it.
     gui.delete(button);
     EventExecutor::new().execute(&mut gui, &mut ());
-    assert!(gui.popups.is_empty() && gui.get_area(popup).is_none());
+    assert!(gui.popups.is_empty() && gui.area(popup).is_none());
 }
 
 #[test]
@@ -194,7 +194,7 @@ fn a_form_command_asks_before_it_acts() {
     assert_eq!(top_popup(&gui), popup);
     assert_eq!(gui.focused(), field);
     let error = gui.children(popup)[1];
-    assert_eq!(gui.get_style(error).unwrap().visibility, Visibility::Visible);
+    assert_eq!(gui.style(error).unwrap().visibility, Visibility::Visible);
     assert!(names.borrow().is_empty());
     // Accepted: it closes.
     for _ in 0.."taken".len() {

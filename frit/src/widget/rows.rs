@@ -611,11 +611,11 @@ pub(super) fn arrange(gui: &mut Gui, rows: &SharedRows, content: NodeId, build: 
 fn pinned(gui: &Gui, rows: &Rows, content: NodeId) -> Vec<usize> {
     let mut pinned: Vec<usize> = rows.current.into_iter().collect();
     for node in [gui.focused(), gui.pointer_capture()].into_iter().flatten() {
-        let around: Vec<NodeId> = std::iter::successors(Some(node), |node| gui.get_parent(*node))
+        let around: Vec<NodeId> = std::iter::successors(Some(node), |node| gui.parent(*node))
             .take_while(|node| *node != content)
             .collect();
         // The rows are only looked through for a node that is in the content.
-        if around.last().and_then(|top| gui.get_parent(*top)) == Some(content) {
+        if around.last().and_then(|top| gui.parent(*top)) == Some(content) {
             let row = rows.rows.iter().find(|(_, row)| around.contains(&row.node));
             pinned.extend(row.map(|(index, _)| *index));
         }
@@ -634,7 +634,7 @@ pub(super) fn update(gui: &mut Gui, rows: &SharedRows, scroll: &ScrollState, con
             return;
         }
     }
-    let Some(area) = gui.get_area(content).cloned() else {
+    let Some(area) = gui.area(content).cloned() else {
         return;
     };
     let view = scroll.view.get().height;
@@ -663,7 +663,7 @@ pub(super) fn update(gui: &mut Gui, rows: &SharedRows, scroll: &ScrollState, con
             rows.heights.fill(None);
         }
         let heights: Vec<(usize, i32)> = (rows.lines.iter())
-            .filter_map(|(line, node)| Some((*line, gui.get_area(*node)?.measured_size.height)))
+            .filter_map(|(line, node)| Some((*line, gui.area(*node)?.measured_size.height)))
             .collect();
         for (line, height) in heights {
             rows.heights[line] = Some(height);

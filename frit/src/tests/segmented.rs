@@ -5,7 +5,7 @@ use super::*;
 /// The widths of `control`'s segments, laid out.
 fn segment_widths<T: Clone + 'static, M: 'static>(gui: &Gui, control: WidgetId<SegmentedControl<T, M>>) -> Vec<i32> {
     (gui.children(control).iter())
-        .map(|segment| gui.get_area(*segment).unwrap().border_rect().width())
+        .map(|segment| gui.area(*segment).unwrap().border_rect().width())
         .collect()
 }
 

@@ -72,7 +72,7 @@ fn single_selection_follows_clicks_and_keys() {
     assert_eq!(*selected.borrow(), [2, 3, 4, 3]);
     // Enter, or a second click on the same item, activates it.
     send(&mut gui, tap(Key::Enter));
-    let center = gui.get_area(row(&gui, list, 1)).unwrap().content_rect.center();
+    let center = gui.area(row(&gui, list, 1)).unwrap().content_rect.center();
     send(&mut gui, InputEvent::MouseMotion(center));
     for _ in 0..2 {
         send(&mut gui, press());
@@ -109,7 +109,7 @@ fn activate_on_click() {
     click(&mut gui, target);
     assert_eq!(*activated.borrow(), [2, 1]);
     // Releasing elsewhere, or clicking with a modifier, only selects.
-    let center = gui.get_area(row(&gui, list, 3)).unwrap().content_rect.center();
+    let center = gui.area(row(&gui, list, 3)).unwrap().content_rect.center();
     send(&mut gui, InputEvent::MouseMotion(center));
     send(&mut gui, press());
     send(&mut gui, InputEvent::MouseMotion(PhysicalPoint::new(500, 500)));
@@ -232,11 +232,11 @@ fn grid_keys_move_in_two_dimensions() {
         .build(&mut gui, |_, _| {});
     show(&mut gui, list, 300, 300);
     // The cells share the width, as many to a row as fit.
-    let first = gui.get_area(row(&gui, list, 0)).unwrap().background_rect;
-    let second = gui.get_area(row(&gui, list, 1)).unwrap().background_rect;
+    let first = gui.area(row(&gui, list, 0)).unwrap().background_rect;
+    let second = gui.area(row(&gui, list, 1)).unwrap().background_rect;
     assert_eq!(first.min_y(), second.min_y());
     let per_row = (0..7)
-        .take_while(|index| gui.get_area(row(&gui, list, *index)).unwrap().background_rect.min_y() == first.min_y())
+        .take_while(|index| gui.area(row(&gui, list, *index)).unwrap().background_rect.min_y() == first.min_y())
         .count();
     assert!(per_row > 1 && per_row < 7, "{per_row} items per row");
     let target = row(&gui, list, 0);
@@ -292,8 +292,8 @@ fn moving_to_an_item_scrolls_it_into_view() {
     send(&mut gui, tap(Key::End));
     gui.layout();
     // The scroll area followed the current item to the end.
-    let viewport = gui.get_parent(gui.get_widget(list).unwrap().content()).unwrap();
-    let area = WidgetId::<ScrollArea>(gui.get_parent(viewport).unwrap(), std::marker::PhantomData);
+    let viewport = gui.parent(gui.get_widget(list).unwrap().content()).unwrap();
+    let area = WidgetId::<ScrollArea>(gui.parent(viewport).unwrap(), std::marker::PhantomData);
     assert_eq!(area.scroll(&gui, Axis::Vertical), 1.0);
     // Page Up moves up by about the list's height.
     send(&mut gui, tap(Key::PageUp));
@@ -310,11 +310,11 @@ fn revealing_an_item_scrolls_to_it() {
             .layout(layout)
             .build(&mut gui, |_, _| {});
         show(&mut gui, list, 300, 150);
-        let viewport = gui.get_parent(gui.get_widget(list).unwrap().content()).unwrap();
+        let viewport = gui.parent(gui.get_widget(list).unwrap().content()).unwrap();
         // Lays out the list, and checks that the whole row of the item at `index` is in view.
         let assert_shown = |gui: &mut Gui, index: usize| {
             gui.layout();
-            let view = gui.get_area(viewport).unwrap().content_rect;
+            let view = gui.area(viewport).unwrap().content_rect;
             let (_, rect) = gui.node_anchor(row(gui, list, index)).unwrap();
             assert!(view.contains_rect(&rect), "{layout:?}: {rect:?} in {view:?}");
         };
@@ -416,8 +416,8 @@ fn removing_past_the_end_panics() {
 
 /// The part of a long list that is in view.
 fn view<T: 'static, M: 'static>(gui: &Gui, list: WidgetId<ListView<T, M>>) -> PhysicalRect {
-    let viewport = gui.get_parent(gui.get_widget(list).unwrap().content()).unwrap();
-    gui.get_area(viewport).unwrap().content_rect
+    let viewport = gui.parent(gui.get_widget(list).unwrap().content()).unwrap();
+    gui.area(viewport).unwrap().content_rect
 }
 /// Where the row of the item at `index` is shown, if it is built.
 fn shown_at<T: 'static, M: 'static>(gui: &Gui, list: WidgetId<ListView<T, M>>, index: usize) -> Option<PhysicalRect> {
@@ -448,8 +448,8 @@ fn items_in_view<M: 'static>(gui: &Gui, list: WidgetId<ListView<String, M>>) -> 
     first.0..last.0 + 1
 }
 fn scroll_area<M: 'static>(gui: &Gui, list: WidgetId<ListView<String, M>>) -> WidgetId<ScrollArea> {
-    let viewport = gui.get_parent(gui.get_widget(list).unwrap().content()).unwrap();
-    WidgetId(gui.get_parent(viewport).unwrap(), std::marker::PhantomData)
+    let viewport = gui.parent(gui.get_widget(list).unwrap().content()).unwrap();
+    WidgetId(gui.parent(viewport).unwrap(), std::marker::PhantomData)
 }
 /// How many rows of `list` are built.
 fn built<M: 'static>(gui: &Gui, list: WidgetId<ListView<String, M>>) -> usize {
@@ -698,7 +698,7 @@ fn a_grid_as_wide_as_its_content_is_a_cell_wide() {
             .build(&mut gui, |_, _| {});
         column_gui(&mut gui, &[list.into()]);
         let width = |gui: &Gui| {
-            gui.get_area(gui.get_widget(list).unwrap().content())
+            gui.area(gui.get_widget(list).unwrap().content())
                 .unwrap()
                 .content_rect
                 .width()

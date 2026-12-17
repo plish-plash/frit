@@ -18,11 +18,11 @@ fn group_gui(gui: &mut Gui) -> (WidgetId<GroupBox>, NodeId, NodeId, [WidgetId<Bu
 fn the_heading_is_above_the_panel() {
     let mut gui = padded_gui();
     let (group, heading, panel, [a, b]) = group_gui(&mut gui);
-    assert_eq!(gui.get_parent(a), Some(panel));
+    assert_eq!(gui.parent(a), Some(panel));
     let related = metric(&gui, MetricRole::SPACING_RELATED);
-    let group_rect = gui.get_area(group).unwrap().content_rect;
-    let heading_rect = gui.get_area(heading).unwrap().border_rect();
-    let panel_area = gui.get_area(panel).unwrap();
+    let group_rect = gui.area(group).unwrap().content_rect;
+    let heading_rect = gui.area(heading).unwrap().border_rect();
+    let panel_area = gui.area(panel).unwrap();
     // The heading is at the group box's start, and the panel, with its whole frame, below it.
     assert_eq!(heading_rect.origin, group_rect.origin);
     assert_eq!(panel_area.border_rect().min_y(), heading_rect.max_y() + related);
@@ -30,10 +30,7 @@ fn the_heading_is_above_the_panel() {
     assert_eq!(open_sides(&gui, panel), Sides::NONE);
     // The widgets are stacked inside the panel, padded by it.
     let padding = metric(&gui, MetricRole::PANEL_PADDING);
-    let (a_rect, b_rect) = (
-        gui.get_area(a).unwrap().border_rect(),
-        gui.get_area(b).unwrap().border_rect(),
-    );
+    let (a_rect, b_rect) = (gui.area(a).unwrap().border_rect(), gui.area(b).unwrap().border_rect());
     assert_eq!(
         a_rect.origin,
         panel_area.background_rect.origin + PhysicalVector::new(padding, padding)

@@ -49,12 +49,12 @@ fn splitter_gui(
 /// The divider's line in `splitter`, between its panes.
 fn line(gui: &Gui, splitter: WidgetId<Splitter>) -> PhysicalRect {
     let panes = gui.children(splitter)[0];
-    gui.get_area(gui.children(panes)[1]).unwrap().content_rect
+    gui.area(gui.children(panes)[1]).unwrap().content_rect
 }
 
 /// The length of `splitter`'s content box along its axis, which the panes and the line share.
 fn length(gui: &Gui, splitter: WidgetId<Splitter>, vertical: bool) -> i32 {
-    let content = gui.get_area(splitter).unwrap().content_rect;
+    let content = gui.area(splitter).unwrap().content_rect;
     if vertical { content.height() } else { content.width() }
 }
 
@@ -64,21 +64,18 @@ fn dragging_the_divider_resizes_the_panes() {
     let (splitter, first, second, _, moved) = splitter_gui(&mut gui, |first, second| {
         Splitter::builder("Sidebar", first, second).pane_width(100)
     });
-    assert_eq!(gui.get_area(first).unwrap().content_rect.width(), 100);
+    assert_eq!(gui.area(first).unwrap().content_rect.width(), 100);
     let width = metric(&gui, MetricRole::SEPARATOR_WIDTH);
     let length = length(&gui, splitter, false);
     // The second pane takes the rest.
-    assert_eq!(
-        gui.get_area(second).unwrap().border_rect().width(),
-        length - 100 - width
-    );
+    assert_eq!(gui.area(second).unwrap().border_rect().width(), length - 100 - width);
     // Grabbed beside its line, the divider keeps the spot that was grabbed under the pointer.
     let rect = line(&gui, splitter);
     send(&mut gui, motion(rect.min_x() - 2, 100));
     send(&mut gui, press());
     send(&mut gui, motion(rect.min_x() + 48, 120));
     gui.layout();
-    assert_eq!(gui.get_area(first).unwrap().content_rect.width(), 150);
+    assert_eq!(gui.area(first).unwrap().content_rect.width(), 150);
     assert!(moved.borrow().is_empty(), "the handler waits for the end of the drag");
     send(&mut gui, release());
     assert_eq!(*moved.borrow(), pane_widths([150]));
@@ -130,7 +127,7 @@ fn without_a_width_the_first_pane_has_its_natural_size() {
     let (splitter, first, _, _, _) =
         splitter_gui(&mut gui, |first, second| Splitter::builder("Sidebar", first, second));
     assert_eq!(splitter.pane_width(&gui), None);
-    assert_eq!(gui.get_area(first).unwrap().content_rect.width(), 40);
+    assert_eq!(gui.area(first).unwrap().content_rect.width(), 40);
     // The pointer over the divider shows that it resizes.
     let center = line(&gui, splitter).center();
     send(&mut gui, InputEvent::MouseMotion(center));
@@ -167,8 +164,8 @@ fn stacked_splitters_stack_the_panes() {
             .pane_height(60)
     });
     let (first, second) = (
-        gui.get_area(first).unwrap().content_rect,
-        gui.get_area(second).unwrap().border_rect(),
+        gui.area(first).unwrap().content_rect,
+        gui.area(second).unwrap().border_rect(),
     );
     assert_eq!((first.height(), first.width()), (60, length(&gui, splitter, false)));
     assert_eq!(
@@ -188,7 +185,7 @@ fn the_second_pane_can_keep_its_size() {
             .sized_pane(SplitPane::Second)
             .pane_width(100)
     });
-    assert_eq!(gui.get_area(second).unwrap().border_rect().width(), 100);
+    assert_eq!(gui.area(second).unwrap().border_rect().width(), 100);
     let width = metric(&gui, MetricRole::SEPARATOR_WIDTH);
     // Resized, the splitter keeps the second pane's size, and the first takes the change.
     gui.modify_style(splitter, |style| {
@@ -197,8 +194,8 @@ fn the_second_pane_can_keep_its_size() {
     });
     gui.layout();
     let length = length(&gui, splitter, false);
-    assert_eq!(gui.get_area(second).unwrap().border_rect().width(), 100);
-    assert_eq!(gui.get_area(first).unwrap().border_rect().width(), length - 100 - width);
+    assert_eq!(gui.area(second).unwrap().border_rect().width(), 100);
+    assert_eq!(gui.area(first).unwrap().border_rect().width(), length - 100 - width);
     // Dragged right, the divider makes the second pane smaller.
     let center = line(&gui, splitter).center();
     send(&mut gui, InputEvent::MouseMotion(center));
@@ -257,19 +254,19 @@ fn panes_take_drops_under_the_grip() {
     column_gui(&mut gui, &[splitter.into()]);
     gui.drag_enter([DragKind::Text]);
     for pane in [NodeId::from(first), second.into()] {
-        let center = gui.get_area(pane).unwrap().border_rect().center();
+        let center = gui.area(pane).unwrap().border_rect().center();
         gui.drag_motion(center);
         assert_eq!(gui.drag_target(), Some(pane));
     }
     // Not where the divider would be grabbed.
-    let edge = gui.get_area(first).unwrap().border_rect();
+    let edge = gui.area(first).unwrap().border_rect();
     gui.drag_motion(PhysicalPoint::new(edge.max_x() - 1, edge.center().y));
     assert_eq!(gui.drag_target(), None);
 }
 
 /// Lays `gui` out in a window `width` by `height`.
 fn resize(gui: &mut Gui, width: i32, height: i32) {
-    gui.set_area(PhysicalRect::from_size(PhysicalSize::new(width, height)));
+    gui.set_root_area(PhysicalRect::from_size(PhysicalSize::new(width, height)));
     gui.layout();
 }
 
@@ -304,7 +301,7 @@ fn preview_gui(
 fn an_automatic_splitter_follows_its_shape() {
     let mut gui = test_gui();
     let (splitter, _, preview, moved) = preview_gui(&mut gui, |builder| builder.direction(SplitDirection::Automatic));
-    let size = |gui: &Gui| gui.get_area(preview).unwrap().border_rect().size;
+    let size = |gui: &Gui| gui.area(preview).unwrap().border_rect().size;
     // One layout is enough, however often the shape changes. A square is side by side.
     for _ in 0..2 {
         resize(&mut gui, 600, 400);
@@ -360,7 +357,7 @@ fn a_hidden_pane_leaves_the_whole_splitter_to_the_other() {
     let button = Button::builder("Open").build(&mut gui, |_| {});
     gui.add_child(preview, button);
     resize(&mut gui, 600, 400);
-    let width = |gui: &Gui, node: NodeId| gui.get_area(node).unwrap().border_rect().width();
+    let width = |gui: &Gui, node: NodeId| gui.area(node).unwrap().border_rect().width();
     let whole = width(&gui, splitter.into());
     assert_eq!(width(&gui, list.into()), whole);
     // Nothing is left of the divider to grab or to focus.
@@ -389,14 +386,14 @@ fn a_hidden_pane_leaves_the_whole_splitter_to_the_other() {
 fn the_other_pane_keeps_its_minimum_size() {
     let mut gui = test_gui();
     let (splitter, list, preview, _) = preview_gui(&mut gui, |builder| builder);
-    let width = |gui: &Gui, node: NodeId| gui.get_area(node).unwrap().border_rect().width();
+    let width = |gui: &Gui, node: NodeId| gui.area(node).unwrap().border_rect().width();
     resize(&mut gui, 600, 400);
     let least = gui.min_size(list).width;
     let line_width = metric(&gui, MetricRole::SEPARATOR_WIDTH);
     // The pane gives way where there is no room for it, and has its size again where there is.
     resize(&mut gui, 200, 400);
     let space = length(&gui, splitter, false) - line_width;
-    assert_eq!(gui.get_area(preview).unwrap().border_rect().width(), space - least);
+    assert_eq!(gui.area(preview).unwrap().border_rect().width(), space - least);
     assert_eq!(splitter.pane_width(&gui), Some(220));
     // The divider moves from where it is, and stops there.
     let grip = gui.children(splitter)[1];

@@ -238,7 +238,7 @@ impl Host {
         resources.resize(TargetSize::new(config.width, config.height));
         let mut gui = Gui::new(std::rc::Rc::new(Theme::dark()));
         gui.set_scale_factor(window.scale_factor() as f32);
-        gui.set_area(PhysicalRect::new(
+        gui.set_root_area(PhysicalRect::new(
             PhysicalPoint::origin(),
             PhysicalSize::new(config.width as i32, config.height as i32),
         ));
@@ -271,7 +271,7 @@ impl Host {
         self.surface.configure(&self.device, &self.config);
         self.resources
             .resize(TargetSize::new(self.config.width, self.config.height));
-        self.gui.set_area(PhysicalRect::new(
+        self.gui.set_root_area(PhysicalRect::new(
             PhysicalPoint::origin(),
             PhysicalSize::new(self.config.width as i32, self.config.height as i32),
         ));

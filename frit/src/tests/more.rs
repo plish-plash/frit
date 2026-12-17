@@ -4,7 +4,7 @@ use super::*;
 
 /// Lays out `bar` in a window `width` pixels wide.
 fn lay_out(gui: &mut Gui, width: i32) {
-    gui.set_area(PhysicalRect::new(
+    gui.set_root_area(PhysicalRect::new(
         PhysicalPoint::origin(),
         PhysicalSize::new(width, 600),
     ));
@@ -14,7 +14,7 @@ fn lay_out(gui: &mut Gui, width: i32) {
 /// The names of the children of `row` that are shown, in order.
 fn shown(gui: &Gui, row: impl Into<NodeId>) -> Vec<String> {
     let shown = gui.children(row.into()).iter();
-    let shown = shown.filter(|child| !gui.get_area(**child).unwrap().hidden);
+    let shown = shown.filter(|child| !gui.area(**child).unwrap().hidden);
     shown.map(|child| gui.name_or_text(*child)).collect()
 }
 
@@ -49,7 +49,7 @@ fn a_toolbar_drops_its_last_items_into_a_menu() {
     column_gui(&mut gui, &[bar.into()]);
     lay_out(&mut gui, 800);
     let more = *gui.children(bar).last().unwrap();
-    assert!(gui.get_area(more).unwrap().hidden, "everything fits");
+    assert!(gui.area(more).unwrap().hidden, "everything fits");
 
     lay_out(&mut gui, 160);
     assert_eq!(shown(&gui, bar), ["Cut", "More"]);
@@ -57,7 +57,7 @@ fn a_toolbar_drops_its_last_items_into_a_menu() {
     let (names, items) = open_menu(&mut gui, bar);
     // A split button's variations are listed after its command.
     assert_eq!(names, ["Copy", "Save", "Export", "Print", "View"]);
-    assert!(gui.enabled(items[0]) && !gui.enabled(items[3]));
+    assert!(gui.is_enabled(items[0]) && !gui.is_enabled(items[3]));
     click(&mut gui, items[2]);
     assert_eq!(*log.borrow(), ["Export"]);
     assert!(gui.popups.is_empty());
@@ -66,8 +66,8 @@ fn a_toolbar_drops_its_last_items_into_a_menu() {
     let (_, items) = open_menu(&mut gui, bar);
     click(&mut gui, items[4]);
     assert_eq!(gui.popups.len(), 1);
-    let below = gui.get_area(gui.popups[0].node).unwrap().border_rect().min_y();
-    assert_eq!(below, gui.get_area(more).unwrap().border_rect().max_y());
+    let below = gui.area(gui.popups[0].node).unwrap().border_rect().min_y();
+    assert_eq!(below, gui.area(more).unwrap().border_rect().max_y());
     assert_eq!(gui.popup_anchor(gui.popups[0].node), gui.node_anchor(more));
     send(&mut gui, tap(Key::Escape));
     assert_eq!(gui.focused(), Some(more));
@@ -84,7 +84,7 @@ fn a_toolbar_in_a_row_makes_room() {
     column_gui(&mut gui, &[row]);
     lay_out(&mut gui, 400);
     assert_eq!(shown(&gui, bar), ["Cut", "More"]);
-    assert!(gui.get_area(search).unwrap().border_rect().max_x() <= 400);
+    assert!(gui.area(search).unwrap().border_rect().max_x() <= 400);
 }
 
 #[test]

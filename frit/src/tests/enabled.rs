@@ -24,7 +24,7 @@ fn a_disabled_container_disables_what_is_inside() {
     let mut gui = test_gui();
     let (group, field, slider) = settings_gui(&mut gui);
     gui.set_enabled(group, false);
-    assert!(!gui.enabled(group) && !gui.enabled(field) && !gui.enabled(slider));
+    assert!(!gui.is_enabled(group) && !gui.is_enabled(field) && !gui.is_enabled(slider));
 
     // Clicks and Tab don't focus anything inside, and typing changes nothing.
     click(&mut gui, field);
@@ -37,7 +37,7 @@ fn a_disabled_container_disables_what_is_inside() {
     // Enabling the container enables them again; a node disabled itself stays disabled.
     gui.set_enabled(slider, false);
     gui.set_enabled(group, true);
-    assert!(gui.enabled(field) && !gui.enabled(slider));
+    assert!(gui.is_enabled(field) && !gui.is_enabled(slider));
     click(&mut gui, field);
     assert_eq!(gui.focused(), Some(field.into()));
 }
@@ -49,7 +49,7 @@ fn disabling_takes_the_focus_and_the_capture() {
     click(&mut gui, field);
     assert_eq!(gui.focused(), Some(field.into()));
     // Pressing the slider captures the pointer, and focuses it.
-    let center = gui.get_area(slider).unwrap().content_rect.center();
+    let center = gui.area(slider).unwrap().content_rect.center();
     send(&mut gui, InputEvent::MouseMotion(center));
     send(&mut gui, press());
     assert_eq!(gui.captured, Some(slider.into()));
@@ -97,5 +97,5 @@ fn builders_start_disabled() {
     let mut gui = test_gui();
     let field = TextField::builder("Name").enabled(false).build(&mut gui, |_, _| {});
     let group = NodeBuilder::new().enabled(false).build(&mut gui);
-    assert!(!gui.enabled(field) && !gui.enabled(group));
+    assert!(!gui.is_enabled(field) && !gui.is_enabled(group));
 }

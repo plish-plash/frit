@@ -303,12 +303,12 @@ impl Gui {
         self.children.get(parent.into()).map_or(&[], Vec::as_slice)
     }
     /// The parent of `child`, or `None` if it is detached or is the top of the tree (the root, or a window's frame).
-    pub fn get_parent(&self, child: impl Into<NodeId>) -> Option<NodeId> {
+    pub fn parent(&self, child: impl Into<NodeId>) -> Option<NodeId> {
         self.parents.get(child.into()).copied()
     }
 
     /// The style of `node`, or `None` if it has been deleted.
-    pub fn get_style(&self, node: impl Into<NodeId>) -> Option<&Style> {
+    pub fn style(&self, node: impl Into<NodeId>) -> Option<&Style> {
         self.nodes.get(node.into()).map(|node| &node.style)
     }
     /// The surface `node` is drawn with, or `None` if it has none or has been deleted.
@@ -357,7 +357,7 @@ impl Gui {
         }
     }
     /// The area computed for `node` by the last layout, or `None` if it has been deleted.
-    pub fn get_area(&self, node: impl Into<NodeId>) -> Option<&Area> {
+    pub fn area(&self, node: impl Into<NodeId>) -> Option<&Area> {
         self.nodes.get(node.into()).map(|node| &node.area)
     }
 }

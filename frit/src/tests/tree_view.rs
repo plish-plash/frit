@@ -57,7 +57,7 @@ fn row<M: 'static>(gui: &Gui, tree: Tree<M>, id: TreeItemId) -> NodeId {
 fn click_arrow<M: 'static>(gui: &mut Gui, tree: Tree<M>, id: TreeItemId) {
     gui.layout();
     let content = gui.children(row(gui, tree, id))[1];
-    let rect = gui.get_area(content).unwrap().border_rect();
+    let rect = gui.area(content).unwrap().border_rect();
     let arrow = PhysicalPoint::new(rect.min_x() - 4, rect.center().y);
     send(gui, InputEvent::MouseMotion(arrow));
     send(gui, press());
@@ -84,7 +84,7 @@ fn arrows_and_keys_expand_and_collapse() {
     click_arrow(&mut gui, tree, b);
     let left = |id| {
         let content = gui.children(row(&gui, tree, id))[1];
-        gui.get_area(content).unwrap().content_rect.min_x()
+        gui.area(content).unwrap().content_rect.min_x()
     };
     assert!(left(b) > left(a));
     assert_eq!(left(c) - left(b), left(b) - left(a));
@@ -247,15 +247,15 @@ fn a_long_tree_builds_the_rows_in_view() {
     let built = |gui: &Gui| gui.children(content).len();
     // Where a row is below the top of the view.
     let y = |gui: &Gui, id| {
-        let viewport = gui.get_parent(content).unwrap();
-        let area = gui.get_area(viewport).unwrap();
+        let viewport = gui.parent(content).unwrap();
+        let area = gui.area(viewport).unwrap();
         let offset = gui.nodes[viewport]
             .widget
             .as_ref()
             .unwrap()
             .scroll_offset(area)
             .unwrap();
-        gui.get_area(row(gui, tree, id)).unwrap().border_rect().min_y() + offset.y - area.content_rect.min_y()
+        gui.area(row(gui, tree, id)).unwrap().border_rect().min_y() + offset.y - area.content_rect.min_y()
     };
     // Scrolled to the end, expanding the last item leaves it where it is, with what is inside it below.
     let last = top[99];
@@ -300,7 +300,7 @@ fn items_take_drops_and_expand_for_them() {
     tree.set_expanded(&mut gui, a, true);
     gui.layout();
     let over = |gui: &mut Gui, id| {
-        let center = gui.get_area(row(gui, tree, id)).unwrap().content_rect.center();
+        let center = gui.area(row(gui, tree, id)).unwrap().content_rect.center();
         send(gui, InputEvent::MouseMotion(center));
         gui.drag_target()
     };
@@ -333,7 +333,7 @@ fn items_take_drops_and_expand_for_them() {
     send(&mut gui, tap(Key::Escape));
     send(&mut gui, release());
     gui.drag_enter([DragKind::Value(std::any::TypeId::of::<TreeItemId>())]);
-    let center = gui.get_area(row(&gui, tree, c)).unwrap().content_rect.center();
+    let center = gui.area(row(&gui, tree, c)).unwrap().content_rect.center();
     assert!(gui.drag_motion(center).is_some());
 }
 

@@ -235,7 +235,7 @@ pub struct FileDialogRequest {
 
 impl Gui {
     /// Whether a file dialog is waiting for its answer. Until it is answered, the GUI ignores input.
-    pub fn file_dialog_shown(&self) -> bool {
+    pub fn is_file_dialog_shown(&self) -> bool {
         !self.file_dialogs.is_empty()
     }
     /// Gives the file dialog `id` what the user chose: the paths, or none if they cancelled or the dialog couldn't be

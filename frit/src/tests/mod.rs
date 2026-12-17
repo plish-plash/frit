@@ -78,14 +78,14 @@ pub(crate) fn metric(gui: &Gui, role: MetricRole) -> i32 {
 /// 800 × 600 area. No GPU device is needed.
 pub(crate) fn test_gui() -> Gui {
     let mut gui = Gui::new(theme());
-    gui.set_area(PhysicalRect::new(PhysicalPoint::origin(), PhysicalSize::new(800, 600)));
+    gui.set_root_area(PhysicalRect::new(PhysicalPoint::origin(), PhysicalSize::new(800, 600)));
     gui
 }
 
 /// A GUI like [`test_gui`]'s, with the theme's window and panel padding, for tests of borders and padding.
 pub(crate) fn padded_gui() -> Gui {
     let mut gui = Gui::new(padded_theme());
-    gui.set_area(PhysicalRect::new(PhysicalPoint::origin(), PhysicalSize::new(800, 600)));
+    gui.set_root_area(PhysicalRect::new(PhysicalPoint::origin(), PhysicalSize::new(800, 600)));
     gui
 }
 
@@ -219,7 +219,7 @@ pub(crate) fn button_content(gui: &Gui, button: impl Into<NodeId>) -> Vec<NodeId
 }
 /// Moves the pointer to the center of `node`, presses the primary button and releases it.
 pub(crate) fn click(gui: &mut Gui, node: impl Into<NodeId>) {
-    let center = gui.get_area(node.into()).unwrap().content_rect.center();
+    let center = gui.area(node.into()).unwrap().content_rect.center();
     send(gui, InputEvent::MouseMotion(center));
     send(gui, press());
     send(gui, release());
@@ -357,7 +357,7 @@ fn gui_without_device() {
     let root = NodeBuilder::new().child(label).build(&mut gui);
     gui.set_root(root);
     gui.layout();
-    let area = gui.get_area(label).unwrap();
+    let area = gui.area(label).unwrap();
     assert!(!area.hidden);
     assert!(area.content_rect.width() > 0 && area.content_rect.height() > 0);
 }
@@ -375,7 +375,7 @@ fn label_draws_text_wrapped_as_measured() {
         .build(&mut gui);
     gui.set_root(root);
     gui.layout();
-    let area = gui.get_area(label).unwrap().clone();
+    let area = gui.area(label).unwrap().clone();
     assert!(area.content_rect.width() <= 150);
     let drawn = gui.get_widget_mut(label).unwrap().drawn_size();
     assert_eq!(drawn, area.content_rect.size);
@@ -417,7 +417,7 @@ fn a_word_wider_than_its_label_is_broken() {
             .build(gui);
         gui.set_root(root);
         gui.layout();
-        gui.get_area(label).unwrap().content_rect.size
+        gui.area(label).unwrap().content_rect.size
     };
     let line = size(&mut gui, path, Limit::Unbounded);
     let broken = size(&mut gui, path, Limit::Max(150));
@@ -456,7 +456,7 @@ fn widgets_scale_with_the_gui() {
         .build(&mut gui);
     gui.set_root(root);
     gui.layout();
-    let size = |gui: &Gui, node: NodeId| gui.get_area(node).unwrap().content_rect.size;
+    let size = |gui: &Gui, node: NodeId| gui.area(node).unwrap().content_rect.size;
     let label_1x = size(&gui, label.into());
     let button_size = PhysicalSize::new(
         metric(&gui, MetricRole::BUTTON_MIN_WIDTH),
@@ -504,7 +504,7 @@ fn set_theme_lays_out_again() {
         .build(&mut gui);
     gui.set_root(root);
     gui.layout();
-    let size = |gui: &Gui, node: NodeId| gui.get_area(node).unwrap().measured_size;
+    let size = |gui: &Gui, node: NodeId| gui.area(node).unwrap().measured_size;
     let (label_size, field_size) = (size(&gui, label.into()), size(&gui, field.into()));
     let light_background = gui.background_color();
 

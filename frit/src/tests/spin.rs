@@ -50,10 +50,7 @@ fn buttons_and_keys_step_within_the_range() {
     let (field, up, down) = parts(&gui, spin);
     assert_eq!(field.text(&gui), "10");
     // The buttons split the field's height, and aren't Tab stops.
-    let (up_rect, down_rect) = (
-        gui.get_area(up).unwrap().content_rect,
-        gui.get_area(down).unwrap().content_rect,
-    );
+    let (up_rect, down_rect) = (gui.area(up).unwrap().content_rect, gui.area(down).unwrap().content_rect);
     assert_eq!(up_rect.max_y(), down_rect.min_y());
     assert_eq!(up_rect.height(), down_rect.height());
     assert_eq!(up_rect.width(), metric(&gui, MetricRole::SPIN_BUTTON_WIDTH));
@@ -151,7 +148,7 @@ fn the_wheel_steps_only_while_focused() {
     let mut gui = test_gui();
     let (spin, _) = spin_gui(&mut gui, SpinBox::builder("Count", 0.0..=50.0).value(10.0));
     let (field, _, _) = parts(&gui, spin);
-    let center = gui.get_area(field).unwrap().content_rect.center();
+    let center = gui.area(field).unwrap().content_rect.center();
     send(&mut gui, InputEvent::MouseMotion(center));
     send(&mut gui, wheel_down(1.0));
     assert_eq!(spin.value(&gui), 10.0, "not focused");

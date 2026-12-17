@@ -31,7 +31,7 @@ fn secondary(pressed: bool) -> Event {
 
 /// Moves the pointer to the center of `node` and clicks the secondary button there.
 fn right_click(gui: &mut Gui, node: impl Into<NodeId>) -> PhysicalPoint {
-    let center = gui.get_area(node.into()).unwrap().content_rect.center();
+    let center = gui.area(node.into()).unwrap().content_rect.center();
     right_click_at(gui, center);
     center
 }
@@ -66,7 +66,7 @@ fn the_secondary_button_opens_the_menu_at_the_pointer() {
     let pointer = right_click(&mut gui, button);
     let (menu, items) = open_menu(&mut gui);
     assert_eq!(
-        gui.get_area(menu).unwrap().border_rect().origin,
+        gui.area(menu).unwrap().border_rect().origin,
         pointer + PhysicalVector::new(0, 1)
     );
     assert_eq!(items.len(), 2);
@@ -88,8 +88,8 @@ fn the_menu_key_opens_the_menu_below_the_focused_widget() {
     gui.set_focus(button);
     send(&mut gui, key(Modifiers::NONE, Key::ContextMenu));
     let (menu, items) = open_menu(&mut gui);
-    let below = gui.get_area(button).unwrap().border_rect().max_y();
-    assert_eq!(gui.get_area(menu).unwrap().border_rect().min_y(), below);
+    let below = gui.area(button).unwrap().border_rect().max_y();
+    assert_eq!(gui.area(menu).unwrap().border_rect().min_y(), below);
     // The focus is on the first item.
     assert_eq!(gui.focused(), Some(items[0]));
     send(&mut gui, key(Modifiers::NONE, Key::Escape));
@@ -177,7 +177,7 @@ fn a_lists_context_menu_acts_on_the_row_under_the_pointer() {
     right_click(&mut gui, second);
     assert_eq!(list.selected_indices(&gui), [0, 1]);
     let (_, items) = open_menu(&mut gui);
-    assert!(gui.enabled(items[0]));
+    assert!(gui.is_enabled(items[0]));
     send(&mut gui, key(Modifiers::NONE, Key::Escape));
     // A row outside it is selected alone, before the menu opens, so its commands are enabled.
     list.set_selected_indices(&mut gui, []);
@@ -190,15 +190,15 @@ fn a_lists_context_menu_acts_on_the_row_under_the_pointer() {
     // The Menu key opens it below the current row.
     send(&mut gui, key(Modifiers::NONE, Key::ContextMenu));
     let (menu, _) = open_menu(&mut gui);
-    let below = gui.get_area(third).unwrap().border_rect().max_y();
-    assert_eq!(gui.get_area(menu).unwrap().border_rect().min_y(), below);
+    let below = gui.area(third).unwrap().border_rect().max_y();
+    assert_eq!(gui.area(menu).unwrap().border_rect().min_y(), below);
 }
 
 /// Whether each item of the open menu is enabled, and its name.
 fn items_enabled(gui: &mut Gui) -> Vec<(String, bool)> {
     let (_, items) = open_menu(gui);
     (items.iter())
-        .map(|item| (gui.name(*item).unwrap().to_string(), gui.enabled(*item)))
+        .map(|item| (gui.name(*item).unwrap().to_string(), gui.is_enabled(*item)))
         .collect()
 }
 
@@ -221,10 +221,10 @@ fn a_text_fields_menu_edits_its_text() {
     // The focus goes back to the field, which the press focused.
     assert_eq!(gui.focused(), Some(field.into()));
     // A press in the selection, on the text's first character, keeps it, for the menu to act on.
-    let content = gui.get_area(field).unwrap().content_rect;
+    let content = gui.area(field).unwrap().content_rect;
     right_click_at(&mut gui, content.origin + PhysicalVector::new(2, content.height() / 2));
     let (_, items) = open_menu(&mut gui);
-    assert!(gui.enabled(items[2]) && gui.enabled(items[3]));
+    assert!(gui.is_enabled(items[2]) && gui.is_enabled(items[3]));
     click(&mut gui, items[3]);
     assert_eq!(gui.clipboard().text().as_deref(), Some("one two"));
     // Cut, then undo it, from the menu the Menu key opens.
@@ -234,7 +234,7 @@ fn a_text_fields_menu_edits_its_text() {
     assert_eq!(field.text(&gui), "");
     send(&mut gui, key(Modifiers::NONE, Key::ContextMenu));
     let (_, items) = open_menu(&mut gui);
-    assert!(gui.enabled(items[0]) && !gui.enabled(items[5]));
+    assert!(gui.is_enabled(items[0]) && !gui.is_enabled(items[5]));
     click(&mut gui, items[0]);
     assert_eq!(field.text(&gui), "one two");
     // Paste puts the clipboard's text in place of the selection, which undoing restored.

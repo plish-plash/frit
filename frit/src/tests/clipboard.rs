@@ -26,13 +26,13 @@ fn paste_is_enabled_while_there_are_files() {
     let (paste, pasted) = paste_command(&mut gui);
     let button = Button::command_builder(paste).build(&mut gui);
     column_gui(&mut gui, &[button.into()]);
-    assert!(!paste.is_enabled(&gui) && !gui.enabled(button));
+    assert!(!paste.is_enabled(&gui) && !gui.is_enabled(button));
 
     // Files put there outside a handler are noticed by the next frame.
     gui.clipboard().set_files(ClipboardFiles::copied(paths()));
     assert!(gui.needs_redraw());
     gui.layout();
-    assert!(paste.is_enabled(&gui) && gui.enabled(button));
+    assert!(paste.is_enabled(&gui) && gui.is_enabled(button));
     click(&mut gui, button);
     send(&mut gui, key(Modifiers::COMMAND, Key::V));
     let copied = ClipboardFiles::copied(paths());
@@ -40,12 +40,12 @@ fn paste_is_enabled_while_there_are_files() {
 
     // It also needs the app to have it enabled.
     paste.set_enabled(&mut gui, false);
-    assert!(!paste.is_enabled(&gui) && !gui.enabled(button));
+    assert!(!paste.is_enabled(&gui) && !gui.is_enabled(button));
     paste.set_enabled(&mut gui, true);
-    assert!(gui.enabled(button));
+    assert!(gui.is_enabled(button));
     gui.clipboard().set_text("text");
     gui.layout();
-    assert!(!paste.is_enabled(&gui) && !gui.enabled(button));
+    assert!(!paste.is_enabled(&gui) && !gui.is_enabled(button));
 }
 
 #[test]

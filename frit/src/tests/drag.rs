@@ -44,7 +44,7 @@ fn drag_gui() -> DragGui {
 }
 
 fn center(gui: &Gui, node: impl Into<NodeId>) -> PhysicalPoint {
-    gui.get_area(node.into()).unwrap().content_rect.center()
+    gui.area(node.into()).unwrap().content_rect.center()
 }
 
 /// Moves the pointer to the center of `node`.
@@ -252,8 +252,8 @@ fn a_drag_whose_position_is_unknown_goes_to_the_only_target() {
     // Items of the list are inside it, so it takes what could go to any of them.
     gui.set_drop_target(panel, None);
     list.set_item_drop_targets(&mut gui, move |_| Some(DropTarget::files(open, |_, _| {})));
-    let viewport = gui.get_parent(gui.get_widget(list).unwrap().content()).unwrap();
-    let frame = gui.get_parent(viewport).unwrap();
+    let viewport = gui.parent(gui.get_widget(list).unwrap().content()).unwrap();
+    let frame = gui.parent(viewport).unwrap();
     gui.drag_enter([DragKind::Files]);
     assert_eq!(gui.drag_anywhere(), Some(DragKind::Files));
     assert_eq!(gui.drag_target(), Some(frame));
@@ -352,8 +352,8 @@ fn holding_a_drag_near_an_edge_scrolls() {
     gui.layout();
     let drops = take_drops_on_folders(&mut gui, list, copy);
     let content = gui.get_widget(list).unwrap().content();
-    let viewport = gui.get_parent(content).unwrap();
-    let view = gui.get_area(viewport).unwrap().content_rect;
+    let viewport = gui.parent(content).unwrap();
+    let view = gui.area(viewport).unwrap().content_rect;
     let near_end = PhysicalPoint::new(view.center().x, view.max_y() - 2);
     let offset = |gui: &Gui| {
         let node = &gui.nodes[viewport];

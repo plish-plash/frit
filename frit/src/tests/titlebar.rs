@@ -24,7 +24,7 @@ fn titlebar_gui(gui: &mut Gui) -> (WidgetId<TitleBar>, [NodeId; 3]) {
 fn dragging_moves_the_window_and_double_clicking_maximizes_it() {
     let mut gui = test_gui();
     let (bar, _) = titlebar_gui(&mut gui);
-    let rect = gui.get_area(bar).unwrap().content_rect;
+    let rect = gui.area(bar).unwrap().content_rect;
     let (x, y) = (rect.min_x() + 20, rect.center().y);
     send(&mut gui, motion(x, y));
     send(&mut gui, press());
@@ -80,8 +80,8 @@ fn the_buttons_ask_the_window() {
             ..WindowControls::ALL
         },
     );
-    assert_eq!(gui.get_style(minimize).unwrap().visibility, Visibility::Collapsed);
-    assert_eq!(gui.get_style(close).unwrap().visibility, Visibility::Visible);
+    assert_eq!(gui.style(minimize).unwrap().visibility, Visibility::Collapsed);
+    assert_eq!(gui.style(close).unwrap().visibility, Visibility::Visible);
 }
 
 #[test]
@@ -100,7 +100,7 @@ fn the_title_is_centered_on_the_title_bar_where_it_fits() {
 /// Lays `gui` out in a window `width` logical pixels wide.
 fn resize(gui: &mut Gui, width: u32) {
     let width = (width as f32 * gui.scale_factor().get()).round() as i32;
-    gui.set_area(PhysicalRect::new(
+    gui.set_root_area(PhysicalRect::new(
         PhysicalPoint::origin(),
         PhysicalSize::new(width, 600),
     ));
@@ -109,7 +109,7 @@ fn resize(gui: &mut Gui, width: u32) {
 
 /// Whether each of `nodes` is dropped.
 fn dropped<const N: usize>(gui: &Gui, nodes: [NodeId; N]) -> [bool; N] {
-    nodes.map(|node| gui.get_area(node).unwrap().dropped)
+    nodes.map(|node| gui.area(node).unwrap().dropped)
 }
 
 #[test]
@@ -158,8 +158,8 @@ fn a_narrow_title_bar_keeps_the_close_button_longest() {
             dropped(&gui, [bar, minimize, maximize, close]),
             [true, true, true, false]
         );
-        let window = gui.get_area(frame.node()).unwrap().border_rect();
-        assert!(window.contains_rect(&gui.get_area(close).unwrap().border_rect()));
+        let window = gui.area(frame.node()).unwrap().border_rect();
+        assert!(window.contains_rect(&gui.area(close).unwrap().border_rect()));
     }
 }
 
@@ -182,7 +182,7 @@ fn activating_a_window_changes_its_look_but_moves_nothing() {
         *gui.children(titlebar).last().unwrap(),
         content,
     ];
-    let rects = |gui: &Gui| nodes.map(|node| gui.get_area(node).unwrap().border_rect());
+    let rects = |gui: &Gui| nodes.map(|node| gui.area(node).unwrap().border_rect());
     let inactive = rects(&gui);
 
     frame.set_active(&mut gui, true);

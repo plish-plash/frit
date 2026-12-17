@@ -214,7 +214,7 @@ impl AppWindow {
     fn resize(&mut self, size: TargetSize) {
         self.surface.resize(size);
         self.gui
-            .set_area(PhysicalRect::new(PhysicalPoint::origin(), size.to_i32().cast_unit()));
+            .set_root_area(PhysicalRect::new(PhysicalPoint::origin(), size.to_i32().cast_unit()));
         self.resources.resize(size);
     }
     /// Fits the window to its GUI again if the GUI changed while the window still has the size it was fitted to.

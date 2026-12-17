@@ -32,10 +32,7 @@ fn icons_are_square_and_decorative() {
     let icon = Icon::builder(IconRole::EDIT_FIND).build(&mut gui);
     show(&mut gui, icon, 400);
     let size = metric(&gui, MetricRole::ICON_SIZE);
-    assert_eq!(
-        gui.get_area(icon).unwrap().content_rect.size,
-        PhysicalSize::new(size, size)
-    );
+    assert_eq!(gui.area(icon).unwrap().content_rect.size, PhysicalSize::new(size, size));
     let update = gui.accessibility_tree();
     assert!(access_node(&update, icon).is_none_or(|node| node.is_hidden()));
     // Every icon role the built-in themes promise is there.
@@ -49,7 +46,7 @@ fn pictures_have_their_natural_size_and_shrink_to_fit() {
     let mut gui = test_gui();
     let picture = Picture::builder(Bitmap::new(40, 20), "A test pattern").build(&mut gui);
     let root = show(&mut gui, picture, 400);
-    let size = |gui: &Gui| gui.get_area(picture).unwrap().content_rect.size;
+    let size = |gui: &Gui| gui.area(picture).unwrap().content_rect.size;
     assert_eq!(size(&gui), PhysicalSize::new(40, 20));
     // Offered half the width, it keeps its proportions.
     gui.modify_style(root, |style| style.max_size.width = Limit::Max(20));
@@ -68,7 +65,7 @@ fn svg_pictures_have_their_declared_size_scaled_and_sizes_can_be_set() {
     let svg = br#"<svg width="32" height="16" xmlns="http://www.w3.org/2000/svg"><rect width="32" height="16"/></svg>"#;
     let picture = Picture::decorative_builder(Image::from_svg(svg).unwrap()).build(&mut gui);
     show(&mut gui, picture, 400);
-    let size = |gui: &Gui| gui.get_area(picture).unwrap().content_rect.size;
+    let size = |gui: &Gui| gui.area(picture).unwrap().content_rect.size;
     assert_eq!(size(&gui), PhysicalSize::new(32, 16));
     gui.set_scale_factor(1.5);
     gui.layout();
@@ -109,7 +106,7 @@ fn buttons_show_icons() {
     // An icon-only button is a square, the control height on each side.
     let control = metric(&gui, MetricRole::CONTROL_HEIGHT);
     assert_eq!(
-        gui.get_area(delete).unwrap().content_rect.size,
+        gui.area(delete).unwrap().content_rect.size,
         PhysicalSize::new(control, control)
     );
     // A labeled button shows the icon before the label, and is named by the label.

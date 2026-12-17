@@ -298,7 +298,7 @@ impl WidgetId<Splitter> {
         let (nodes, state) = (splitter.nodes, splitter.state.clone());
         if splitter.direction == SplitDirection::Automatic
             && gui.pointer_capture() != Some(nodes.grip.into())
-            && let Some(rect) = gui.get_area(*self).map(Area::border_rect)
+            && let Some(rect) = gui.area(*self).map(Area::border_rect)
         {
             let stacked = rect.height() > rect.width();
             if state.stacked.replace(stacked) != stacked {

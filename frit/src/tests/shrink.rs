@@ -14,7 +14,7 @@ fn label_of(gui: &Gui, node: impl Into<NodeId>) -> &Label {
 
 /// Lays out `child` as the only child of a column `width` pixels wide, stretched across it.
 fn in_column(gui: &mut Gui, width: i32, child: impl Into<NodeId>) {
-    gui.set_area(PhysicalRect::new(
+    gui.set_root_area(PhysicalRect::new(
         PhysicalPoint::origin(),
         PhysicalSize::new(width, 600),
     ));
@@ -73,15 +73,15 @@ fn squeezed_buttons_share_a_row_and_keep_their_names() {
         .build(&mut gui);
     in_column(&mut gui, 400, row);
 
-    let row_area = gui.get_area(row).unwrap();
+    let row_area = gui.area(row).unwrap();
     assert!(!row_area.overflowed);
-    let last = gui.get_area(buttons[2]).unwrap().border_rect();
+    let last = gui.area(buttons[2]).unwrap().border_rect();
     assert!(last.max_x() <= 400, "the buttons overflow to {}", last.max_x());
     // The short title stays whole, and the long ones are shortened to about the same width.
     assert!(!label_of(&gui, buttons[0]).is_shortened());
     assert!(label_of(&gui, buttons[1]).is_shortened());
     assert!(label_of(&gui, buttons[2]).is_shortened());
-    let width = |button: WidgetId<Button>| gui.get_area(button).unwrap().border_rect().width();
+    let width = |button: WidgetId<Button>| gui.area(button).unwrap().border_rect().width();
     assert!((width(buttons[1]) - width(buttons[2])).abs() <= 1);
     // The label keeps the whole title, which names the button.
     assert_eq!(label_of(&gui, buttons[1]).text(), titles[1]);
@@ -97,7 +97,7 @@ fn buttons_that_dont_squeeze_overflow() {
         .children(buttons.iter().map(|button| NodeId::from(*button)))
         .build(&mut gui);
     in_column(&mut gui, 300, row);
-    assert!(gui.get_area(buttons[3]).unwrap().border_rect().max_x() > 300);
+    assert!(gui.area(buttons[3]).unwrap().border_rect().max_x() > 300);
     assert!(buttons.iter().all(|button| !label_of(&gui, *button).is_shortened()));
 }
 
@@ -110,13 +110,13 @@ fn tabs_are_squeezed_in_a_narrow_tab_view() {
     in_column(&mut gui, 300, view);
     let bar = gui.children(view)[1];
     let tabs = gui.children(bar).to_vec();
-    assert!(!gui.get_area(bar).unwrap().overflowed);
+    assert!(!gui.area(bar).unwrap().overflowed);
     assert!(!label_of(&gui, tabs[0]).is_shortened());
     assert!(label_of(&gui, tabs[1]).is_shortened());
     assert!(label_of(&gui, tabs[2]).is_shortened());
 
     // With room, they are whole.
-    gui.set_area(PhysicalRect::new(PhysicalPoint::origin(), PhysicalSize::new(800, 600)));
+    gui.set_root_area(PhysicalRect::new(PhysicalPoint::origin(), PhysicalSize::new(800, 600)));
     gui.layout();
     assert!(tabs.iter().all(|tab| !label_of(&gui, *tab).is_shortened()));
 }
@@ -129,7 +129,7 @@ fn a_dropdown_is_squeezed_before_a_button_beside_it() {
     let button = Button::builder("Apply").build(&mut gui, |_| {});
     let row = Gui::row().child(dropdown).child(button).build(&mut gui);
     in_column(&mut gui, 200, row);
-    assert!(!gui.get_area(row).unwrap().overflowed);
+    assert!(!gui.area(row).unwrap().overflowed);
     assert!(label_of(&gui, dropdown).is_shortened());
     assert!(!label_of(&gui, button).is_shortened());
 }
@@ -160,12 +160,12 @@ fn squeezed_buttons_with_icons_and_content_get_as_narrow_as_labeled_ones() {
         .build(&mut gui);
     // Too narrow for any of them at its minimum width: each is squeezed to it, padding included.
     in_column(&mut gui, 100, row);
-    let width = |gui: &Gui, node: NodeId| gui.get_area(node).unwrap().border_rect().width();
+    let width = |gui: &Gui, node: NodeId| gui.area(node).unwrap().border_rect().width();
     assert_eq!(width(&gui, with_icon.into()), width(&gui, labeled.into()));
     assert_eq!(width(&gui, content.into()), width(&gui, labeled.into()));
     // The content is padded inside the button, and the title ends in an ellipsis.
-    let button = gui.get_area(content).unwrap().border_rect();
-    let icon = gui.get_area(icon).unwrap().border_rect();
+    let button = gui.area(content).unwrap().border_rect();
+    let icon = gui.area(icon).unwrap().border_rect();
     assert!(icon.min_x() > button.min_x());
     assert!(gui.get_widget(label).unwrap().is_shortened());
 }

@@ -52,7 +52,7 @@ impl Gui {
         let mut next = Some(node);
         while let Some(id) = next {
             if self.tables.context_menus.contains_key(id) {
-                return self.enabled(id).then_some(id);
+                return self.is_enabled(id).then_some(id);
             }
             next = self.parents.get(id).copied();
         }
@@ -61,7 +61,7 @@ impl Gui {
     /// Whether `owner`'s context menu can open now: it is enabled, and not under a modal popup.
     pub(crate) fn takes_context_menu(&self, owner: NodeId) -> bool {
         let modal = self.popups.iter().rfind(|popup| popup.modal);
-        self.enabled(owner) && modal.is_none_or(|popup| self.is_inside(owner, popup.node))
+        self.is_enabled(owner) && modal.is_none_or(|popup| self.is_inside(owner, popup.node))
     }
     /// Opens `owner`'s context menu at `at`, as a modal popup, unless it has none or is under a modal popup.
     pub(crate) fn open_context_menu(&mut self, owner: NodeId, at: ContextMenuAt) {

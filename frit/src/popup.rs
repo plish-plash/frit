@@ -170,9 +170,9 @@ impl Gui {
     /// Shows `popup` above the rest of the GUI, at its measured size, placed against `anchor` (see [`PopupSide`]).
     ///
     /// If the host gives popups surfaces of their own ([`HostCapabilities::popup_surfaces`]), the popup
-    /// can extend past the GUI's area. Otherwise it is kept inside the area set by [`set_area`](Self::set_area), or
-    /// inside the surface of the popup its anchor is in. Popups are laid out again whenever the tree is, so they follow
-    /// their anchor and stay inside the area when it changes.
+    /// can extend past the GUI's area. Otherwise it is kept inside the area set by
+    /// [`set_root_area`](Self::set_root_area), or inside the surface of the popup its anchor is in. Popups are laid out
+    /// again whenever the tree is, so they follow their anchor and stay inside the area when it changes.
     ///
     /// Popups are drawn after the root, in the order they were added, and receive input before it, the most recent
     /// first.

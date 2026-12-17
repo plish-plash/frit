@@ -55,7 +55,7 @@ impl PopupMenu {
                     let name = gui.name_or_text(node);
                     let close = close.clone();
                     let item = Button::menu_item_builder(&name)
-                        .enabled(gui.enabled(node))
+                        .enabled(gui.is_enabled(node))
                         .max_width(Dialog::MAX_WIDTH)
                         .build_named(gui, reserve_icon, move |mut context| {
                             // The menu closes first, so that what the widget does can open a popup of its own.

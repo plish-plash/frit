@@ -17,7 +17,7 @@ fn tooltip_gui() -> (Gui, WidgetId<Button>, WidgetId<Button>) {
 }
 
 fn hover(gui: &mut Gui, node: impl Into<NodeId>) {
-    let center = gui.get_area(node.into()).unwrap().content_rect.center();
+    let center = gui.area(node.into()).unwrap().content_rect.center();
     send(gui, InputEvent::MouseMotion(center));
 }
 
@@ -48,8 +48,8 @@ fn a_tooltip_shows_below_its_widget_after_a_moment() {
     assert_eq!(text, "Does A");
     assert!(!gui.popups[0].modal);
     gui.layout();
-    let button = gui.get_area(a).unwrap().border_rect();
-    let tooltip = gui.get_area(popup).unwrap().border_rect();
+    let button = gui.area(a).unwrap().border_rect();
+    let tooltip = gui.area(popup).unwrap().border_rect();
     assert_eq!(tooltip.min_y(), button.max_y());
     assert_eq!(tooltip.min_x(), button.center().x);
 

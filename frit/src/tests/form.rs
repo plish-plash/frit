@@ -29,14 +29,14 @@ fn labels_are_the_controls_names_and_controls_line_up() {
     assert_eq!(label_text(&gui, cells[2]), "Volume");
     assert!(gui.children(cells[4]).is_empty(), "a check box's row has no label");
     // The controls' cells start at the same x, after the widest label, and each control at the start of its cell.
-    let x = |gui: &Gui, node: NodeId| gui.get_area(node).unwrap().content_rect.min_x();
+    let x = |gui: &Gui, node: NodeId| gui.area(node).unwrap().content_rect.min_x();
     assert_eq!(x(&gui, cells[1]), x(&gui, cells[3]));
     assert_eq!(x(&gui, cells[1]), x(&gui, cells[5]));
     assert_eq!(x(&gui, cells[1]), x(&gui, slider.into()));
     assert_eq!(x(&gui, cells[1]), x(&gui, check.into()));
-    assert!(x(&gui, cells[1]) > gui.get_area(cells[2]).unwrap().content_rect.max_x());
+    assert!(x(&gui, cells[1]) > gui.area(cells[2]).unwrap().content_rect.max_x());
     // What follows a control is in its cell, after it.
-    assert_eq!(gui.get_parent(value), Some(cells[3]));
+    assert_eq!(gui.parent(value), Some(cells[3]));
     assert!(x(&gui, value.into()) > x(&gui, slider.into()));
 
     // Each control keeps its name, and its label says that it labels it.
@@ -73,7 +73,7 @@ fn clicking_a_label_focuses_its_control() {
     // A spin box isn't focusable itself: its text field takes the focus.
     click(&mut gui, cells[2]);
     let focused = gui.focused().unwrap();
-    assert_eq!(gui.get_parent(focused), Some(spin.into()));
+    assert_eq!(gui.parent(focused), Some(spin.into()));
     assert!(
         gui.get_widget::<TextField>(WidgetId(focused, std::marker::PhantomData))
             .is_some()

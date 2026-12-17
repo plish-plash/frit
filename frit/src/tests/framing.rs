@@ -29,7 +29,7 @@ fn a_region_filling_the_window_merges_with_its_edges() {
     gui.layout();
     // The list extends over the window's padding, and its frame is the window's edge, so none of it is drawn.
     let frame = frame(&gui, list);
-    assert_eq!(gui.get_area(frame).unwrap().border_rect(), window());
+    assert_eq!(gui.area(frame).unwrap().border_rect(), window());
     assert_eq!(open_sides(&gui, frame), Sides::ALL);
 }
 
@@ -47,13 +47,13 @@ fn what_is_attached_to_a_region_lines_up_with_the_content_around_it() {
     let padding = gui.theme().metric_sides(MetricRole::WINDOW_PADDING).unwrap().sides;
     let related = metric(&gui, MetricRole::SPACING_RELATED);
     let bar = gui.children(list)[0];
-    let button = gui.get_area(gui.children(bar)[0]).unwrap().border_rect();
-    let frame = gui.get_area(frame(&gui, list)).unwrap().border_rect();
+    let button = gui.area(gui.children(bar)[0]).unwrap().border_rect();
+    let frame = gui.area(frame(&gui, list)).unwrap().border_rect();
     let [heading, panel] = gui.children(group)[..] else {
         panic!()
     };
-    let heading = gui.get_area(heading).unwrap().border_rect();
-    let panel = gui.get_area(panel).unwrap().border_rect();
+    let heading = gui.area(heading).unwrap().border_rect();
+    let panel = gui.area(panel).unwrap().border_rect();
     // The list's bar and the group box's heading keep the window's padding from its edges, and the frames below them
     // merge with the window's edges at the bottom and sides, sharing one line between them.
     assert_eq!(button.origin, PhysicalPoint::new(padding[3] as i32, padding[0] as i32));
@@ -64,7 +64,7 @@ fn what_is_attached_to_a_region_lines_up_with_the_content_around_it() {
     assert_eq!(panel.min_x(), frame.max_x());
     assert!(open_sides(&gui, gui.children(group)[1]).left);
     // The heading is in line with the group box's content.
-    let check = gui.get_area(check).unwrap().border_rect();
+    let check = gui.area(check).unwrap().border_rect();
     assert_eq!(heading.min_x(), check.min_x());
 }
 
@@ -80,7 +80,7 @@ fn a_panel_in_a_corner_keeps_its_frame() {
     gui.layout();
     // It reaches no two opposite sides of the window, so it stays padded from them, with all of its frame.
     let padding = gui.theme().metric_sides(MetricRole::WINDOW_PADDING).unwrap().sides;
-    let rect = gui.get_area(panel).unwrap().border_rect();
+    let rect = gui.area(panel).unwrap().border_rect();
     assert_eq!(rect.origin, PhysicalPoint::new(padding[3] as i32, padding[0] as i32));
     assert_eq!(open_sides(&gui, panel), Sides::NONE);
     let border = gui.theme().surface_border(SurfaceRole::PANEL).unwrap();
@@ -106,17 +106,17 @@ fn a_splitter_shares_its_lines_with_the_lists_in_it() {
     gui.layout();
     let padding = metric(&gui, MetricRole::PANEL_PADDING);
     let panes = gui.children(splitter)[0];
-    let line = gui.get_area(gui.children(panes)[1]).unwrap().content_rect;
+    let line = gui.area(gui.children(panes)[1]).unwrap().content_rect;
     let (places, files) = (frame(&gui, places), frame(&gui, files));
     let (places_rect, files_rect) = (
-        gui.get_area(places).unwrap().border_rect(),
-        gui.get_area(files).unwrap().border_rect(),
+        gui.area(places).unwrap().border_rect(),
+        gui.area(files).unwrap().border_rect(),
     );
-    let title = gui.get_area(title).unwrap().border_rect();
+    let title = gui.area(title).unwrap().border_rect();
 
     // The splitter is the window's edge, and the lists fill its panes up to the divider's line, which runs from edge to
     // edge: every line is drawn once.
-    assert_eq!(gui.get_area(splitter).unwrap().border_rect(), window());
+    assert_eq!(gui.area(splitter).unwrap().border_rect(), window());
     assert_eq!(open_sides(&gui, splitter), Sides::ALL);
     assert_eq!((line.min_y(), line.max_y()), (0, 600));
     assert_eq!(
@@ -151,9 +151,9 @@ fn a_separator_runs_from_border_to_border() {
     gui.set_root(root);
     gui.layout();
     let padding = gui.theme().metric_sides(MetricRole::WINDOW_PADDING).unwrap().sides;
-    let line = gui.get_area(separator).unwrap().border_rect();
-    let first = gui.get_area(first).unwrap().border_rect();
-    let second = gui.get_area(second).unwrap().border_rect();
+    let line = gui.area(separator).unwrap().border_rect();
+    let first = gui.area(first).unwrap().border_rect();
+    let second = gui.area(second).unwrap().border_rect();
     // It extends over the window's padding, and the labels are padded from it as from the window's edge.
     assert_eq!((line.min_y(), line.max_y()), (0, 600));
     assert_eq!(first.min_x(), padding[3] as i32);
@@ -170,8 +170,8 @@ fn a_scroll_areas_content_is_padded_inside_its_frame() {
     gui.layout();
     let padding = metric(&gui, MetricRole::PANEL_PADDING);
     // The frame merges with the window's edges, and the content scrolls padded inside it.
-    assert_eq!(gui.get_area(area).unwrap().border_rect(), window());
-    let label = gui.get_area(label).unwrap().border_rect();
+    assert_eq!(gui.area(area).unwrap().border_rect(), window());
+    let label = gui.area(label).unwrap().border_rect();
     assert_eq!(label.origin, PhysicalPoint::new(padding, padding));
 }
 
@@ -183,8 +183,8 @@ fn a_tab_view_passes_the_window_edges_to_its_panel() {
     gui.set_root(tabs);
     gui.layout();
     let padding = gui.theme().metric_sides(MetricRole::WINDOW_PADDING).unwrap().sides;
-    let panel = gui.get_parent(NodeId::from(page)).unwrap();
-    let rect = gui.get_area(panel).unwrap().border_rect();
+    let panel = gui.parent(NodeId::from(page)).unwrap();
+    let rect = gui.area(panel).unwrap().border_rect();
     // The panel merges with the window's sides and bottom; the tabs above it keep the window's padding from its edges.
     assert_eq!((rect.min_x(), rect.max_x(), rect.max_y()), (0, 800, 600));
     assert!(rect.min_y() > padding[0] as i32);
@@ -219,10 +219,10 @@ fn a_root_with_an_apps_surface_is_padded_by_its_metric() {
     gui.set_root(root);
     gui.layout();
     // The bar fills the window, merging with its edges, and its content is `titlebar.padding` from them.
-    assert_eq!(gui.get_area(root).unwrap().border_rect(), window());
+    assert_eq!(gui.area(root).unwrap().border_rect(), window());
     assert_eq!(open_sides(&gui, root), Sides::ALL);
     let padding = metric(&gui, MetricRole::TITLEBAR_PADDING);
-    let button = gui.get_area(button).unwrap().border_rect();
+    let button = gui.area(button).unwrap().border_rect();
     assert_eq!(button.origin, PhysicalPoint::new(padding, padding));
 }
 
@@ -239,10 +239,10 @@ fn a_region_over_the_padding_is_not_clipped_when_something_overflows() {
     let root = Gui::column().children([wide.into(), list.into()]).build(&mut gui);
     gui.set_root(root);
     gui.layout();
-    assert!(gui.get_area(root).unwrap().overflowed);
+    assert!(gui.area(root).unwrap().overflowed);
     // The list merges with the window's edge, and can be clicked right up to it.
     let row = gui.get_widget(list).unwrap().row(0);
-    let y = gui.get_area(row).unwrap().border_rect().center().y;
+    let y = gui.area(row).unwrap().border_rect().center().y;
     send(&mut gui, motion(1, y));
     send(&mut gui, press());
     assert_eq!(list.selected_index(&gui), Some(0));

@@ -171,7 +171,7 @@ impl Change {
         match self {
             Change::Resize => {
                 let width = case.width - (iteration % 16) as i32;
-                case.gui.set_area(area(width));
+                case.gui.set_root_area(area(width));
             }
             Change::Leaf => case.gui.request_layout(case.leaf),
         }
@@ -190,7 +190,7 @@ fn area(width: i32) -> PhysicalRect {
 
 fn gui(theme: &Rc<Theme>, width: i32) -> Gui {
     let mut gui = Gui::new(theme.clone());
-    gui.set_area(area(width));
+    gui.set_root_area(area(width));
     gui
 }
 

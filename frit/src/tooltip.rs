@@ -158,7 +158,7 @@ impl Gui {
         let Some(text) = self.tooltip_text(owner) else {
             return;
         };
-        if self.file_dialog_shown()
+        if self.is_file_dialog_shown()
             || self
                 .popups
                 .iter()

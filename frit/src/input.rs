@@ -66,7 +66,7 @@ pub enum InputPurpose {
 /// Where and what the focused widget takes as text input. See [`Gui::text_input`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TextInput {
-    /// The caret, in the coordinates of [`Gui::set_area`], with scrolling applied. For a widget in a popup on a
+    /// The caret, in the coordinates of [`Gui::set_root_area`], with scrolling applied. For a widget in a popup on a
     /// surface of its own, they are still the root surface's: the popup's position is added. From
     /// [`Gui::popup_text_input`], they are the popup surface's.
     pub area: PhysicalRect,
@@ -100,8 +100,8 @@ pub enum InputEvent<Keyboard, MouseButton> {
         /// The input method's cursor, as a byte range in `text`.
         cursor: Option<(usize, usize)>,
     },
-    /// The pointer moved to this position, in the same coordinates as [`Gui::set_area`], or in a popup surface's own
-    /// coordinates when passed to [`Gui::handle_popup_input`].
+    /// The pointer moved to this position, in the same coordinates as [`Gui::set_root_area`], or in a popup surface's
+    /// own coordinates when passed to [`Gui::handle_popup_input`].
     MouseMotion(PhysicalPoint),
     /// The pointer left the window, or the popup surface when passed to [`Gui::handle_popup_input`]. Until the next
     /// `MouseMotion`, it is over no widget.
@@ -757,7 +757,7 @@ impl Gui {
             InputEvent::MouseButton(button) => !button.is_pressed(),
             _ => false,
         };
-        self.file_dialog_shown() && !ends
+        self.is_file_dialog_shown() && !ends
     }
     /// The enabled command that `kind` runs, if it is a press of a mouse button with one. None does while a modal popup
     /// is open, since commands belong to the window under it, or while a widget has captured the pointer, as in a drag.
@@ -958,7 +958,7 @@ impl Gui {
         } else if !captured && kind.is_primary_down() {
             // The hit node consumed the press. A container without a widget doesn't capture, nor does a disabled
             // widget.
-            self.captured = hit.filter(|id| self.nodes[*id].widget.is_some() && self.enabled(*id));
+            self.captured = hit.filter(|id| self.nodes[*id].widget.is_some() && self.is_enabled(*id));
             // Clicking a focusable widget focuses it. Either way, the focus indicator stops showing.
             let focused = hit.filter(|id| self.is_focusable(*id)).or(self.focused);
             self.set_focus_state(focused, false);
@@ -1010,11 +1010,11 @@ impl Gui {
     /// Whether the theme draws the focus indicator around the focused widget. It does after keyboard navigation (Tab,
     /// or keys that move the focus, like the arrow keys in a menu), and stops after a click. In an inactive window
     /// ([`set_window_active`](Self::set_window_active)) it isn't drawn meanwhile, which doesn't change this.
-    pub fn focus_visible(&self) -> bool {
+    pub fn is_focus_visible(&self) -> bool {
         self.focus_visible
     }
     /// Whether the window has the keyboard, as the host last said (see [`set_window_active`](Self::set_window_active)).
-    pub fn window_active(&self) -> bool {
+    pub fn is_window_active(&self) -> bool {
         self.window_active
     }
     /// Says whether the window the GUI is in has the keyboard, so that keys typed now go to the GUI. While it doesn't,
@@ -1130,8 +1130,8 @@ impl Gui {
             .unwrap_or(false)
     }
     /// Where and what the focused widget takes as text input: the caret, in the coordinates of
-    /// [`set_area`](Self::set_area), with scrolling applied, and the kind of text. `None` if the focused widget doesn't
-    /// take text, or nothing has the focus.
+    /// [`set_root_area`](Self::set_root_area), with scrolling applied, and the kind of text. `None` if the focused
+    /// widget doesn't take text, or nothing has the focus.
     ///
     /// Hosts enable the platform's input method (IME) while this is `Some`, tell it the area, so that its candidate
     /// window appears next to the caret, and tell it the purpose, so that it doesn't learn from or suggest a password.
@@ -1163,11 +1163,11 @@ impl Gui {
             .get(id)
             .and_then(|node| node.widget.as_ref())
             .is_some_and(|widget| widget.focusable())
-            && self.enabled(id)
+            && self.is_enabled(id)
     }
     /// Whether `node` accepts input: it exists, and neither it nor any of its ancestors is disabled (see
     /// [`set_enabled`](Self::set_enabled)).
-    pub fn enabled(&self, node: impl Into<NodeId>) -> bool {
+    pub fn is_enabled(&self, node: impl Into<NodeId>) -> bool {
         let node = node.into();
         self.nodes.contains_key(node) && !Self::disabled_in(&self.tables.disabled, &self.parents, node)
     }

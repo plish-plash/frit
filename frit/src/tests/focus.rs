@@ -50,7 +50,7 @@ fn tab_moves_focus_in_tree_order() {
     let (_, unhandled) = send(&mut gui, tap(Key::Tab));
     assert_eq!(unhandled, None);
     assert_eq!(focused(&gui), Some(a.into()));
-    assert!(gui.focus_visible());
+    assert!(gui.is_focus_visible());
     send(&mut gui, tap(Key::Tab));
     assert_eq!(focused(&gui), Some(c.into()));
     send(&mut gui, tap(Key::Tab));
@@ -66,16 +66,16 @@ fn click_focuses_without_indicator() {
     let (b, _) = counting_button(&mut gui, "B");
     column(&mut gui, &[a.into(), b.into()]);
     send(&mut gui, tap(Key::Tab));
-    assert!(gui.focus_visible());
+    assert!(gui.is_focus_visible());
     click(&mut gui, b);
     assert_eq!(focused(&gui), Some(b.into()));
     assert!(
-        !gui.focus_visible(),
+        !gui.is_focus_visible(),
         "the indicator only shows after keyboard navigation"
     );
     send(&mut gui, key(Modifiers::SHIFT, Key::Tab));
     assert_eq!(focused(&gui), Some(a.into()));
-    assert!(gui.focus_visible());
+    assert!(gui.is_focus_visible());
 }
 
 #[test]
@@ -321,7 +321,7 @@ fn space_toggles_a_check_box_despite_the_text_it_types() {
     send(&mut gui, tap(Key::Space));
     send(&mut gui, InputEvent::Text(" ".to_string()));
     send(&mut gui, key_up(Key::Space));
-    assert!(!checkbox.toggled(&gui));
+    assert!(!checkbox.is_toggled(&gui));
 }
 
 #[test]
@@ -340,7 +340,7 @@ fn focus_order_follows_reversed_directions() {
     assert!(
         gui.get_widget(WidgetId::<Button<Tab>>(first, std::marker::PhantomData))
             .unwrap()
-            .toggled()
+            .is_toggled()
     );
     send(&mut gui, tap(Key::Tab));
     assert_eq!(focused(&gui), Some(inside.into()));
@@ -363,7 +363,7 @@ fn the_focus_shows_only_while_the_window_has_the_keyboard() {
     gui.set_window_active(false);
     EventExecutor::new().execute(&mut gui, &mut ());
     assert_eq!(gui.focus_indicator(), None);
-    assert_eq!((gui.focused(), gui.focus_visible()), (field, true));
+    assert_eq!((gui.focused(), gui.is_focus_visible()), (field, true));
     assert_eq!(committed.get(), 0);
     // The focus can move meanwhile, as an app may move it.
     gui.set_focus(button);

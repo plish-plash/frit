@@ -115,7 +115,7 @@ impl WidgetId<PopoverButton> {
     /// command whose shortcut opens it, for example. Does nothing if it is open then, or if the button is disabled or
     /// has been deleted.
     pub fn open(&self, gui: &mut Gui) {
-        if gui.enabled(*self)
+        if gui.is_enabled(*self)
             && let Some(show) = gui.get_widget(*self).map(|button| button.show.clone())
         {
             gui.queue_event(*self, &show, ());

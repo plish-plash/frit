@@ -27,7 +27,7 @@ fn handlers_run_only_on_execute() {
     };
     gui.set_root(button);
     gui.layout();
-    let center = gui.get_area(button).unwrap().content_rect.center();
+    let center = gui.area(button).unwrap().content_rect.center();
     send(&mut gui, InputEvent::MouseMotion(center));
     send(&mut gui, press());
     let (executor, _) = gui.handle_input::<Keyboard, Mouse>(release());
@@ -122,7 +122,7 @@ fn context_names_the_raising_widget() {
         let seen = seen.clone();
         Button::checkbox_builder("Bold").build(&mut gui, move |mut context, _| {
             let button = context.widget();
-            let toggled = button.toggled(context.gui());
+            let toggled = button.is_toggled(context.gui());
             seen.set(Some((button, toggled)));
         })
     };
@@ -209,7 +209,7 @@ fn widgets_request_redraw_during_input() {
     let button = Button::builder("OK").build(&mut gui, |_| {});
     gui.set_root(button);
     gui.layout();
-    let center = gui.get_area(button).unwrap().content_rect.center();
+    let center = gui.area(button).unwrap().content_rect.center();
     let (redraw, _) = send(&mut gui, InputEvent::MouseMotion(center));
     assert!(redraw, "hovering changes the button's appearance");
     let (redraw, _) = send(&mut gui, InputEvent::MouseMotion(center));
@@ -352,19 +352,19 @@ fn tab_view_switches_pages() {
         .build(&mut gui);
     gui.set_root(root);
     gui.layout();
-    let visible = |gui: &Gui, page: NodeId| gui.get_style(page).unwrap().visibility == Visibility::Visible;
+    let visible = |gui: &Gui, page: NodeId| gui.style(page).unwrap().visibility == Visibility::Visible;
     assert!(visible(&gui, small) && !visible(&gui, large));
     // The panel is as large as the largest page, whichever is shown, and each page fills it.
     let panel = gui.children(view)[0];
-    let panel_size = gui.get_area(panel).unwrap().content_rect.size;
+    let panel_size = gui.area(panel).unwrap().content_rect.size;
     assert_eq!(panel_size.height, 40);
-    assert_eq!(gui.get_area(small).unwrap().content_rect.size, panel_size);
+    assert_eq!(gui.area(small).unwrap().content_rect.size, panel_size);
 
     let tabs = gui.children(gui.children(view)[1]).to_vec();
     click(&mut gui, tabs[1]);
     assert!(!visible(&gui, small) && visible(&gui, large));
     assert_eq!(view.selected_index(&gui), Some(1));
-    assert_eq!(gui.get_area(panel).unwrap().content_rect.size, panel_size);
+    assert_eq!(gui.area(panel).unwrap().content_rect.size, panel_size);
     view.set_selected_index(&mut gui, 0);
     assert!(visible(&gui, small) && !visible(&gui, large));
 }
@@ -389,7 +389,7 @@ fn tab_view_with_shared_content_calls_its_handler() {
     assert_eq!(selected.get(), Some((view, 1)));
     assert_eq!(view.selected_index(&gui), Some(1));
     // The content is shared, and stays visible.
-    assert_eq!(gui.get_style(content).unwrap().visibility, Visibility::Visible);
+    assert_eq!(gui.style(content).unwrap().visibility, Visibility::Visible);
 }
 
 #[test]

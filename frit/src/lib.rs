@@ -85,8 +85,8 @@
 //!    without files, load it from a [`MemorySource`].
 //! 2. Create [`GuiResources`](render::GuiResources) with the borrowed device and queue ([`render::Gpu`]) and the format
 //!    of the target the GUI is drawn into. The format may be sRGB or not.
-//! 3. Tell the `Gui` the area it covers ([`Gui::set_area`]) and the scale factor ([`Gui::set_scale_factor`]), and the
-//!    resources the target's size ([`GuiResources::resize`](render::GuiResources::resize)), now and whenever they
+//! 3. Tell the `Gui` the area it covers ([`Gui::set_root_area`]) and the scale factor ([`Gui::set_scale_factor`]), and
+//!    the resources the target's size ([`GuiResources::resize`](render::GuiResources::resize)), now and whenever they
 //!    change.
 //!
 //! **On each input event**, the host:
@@ -550,8 +550,8 @@ impl Gui {
     pub fn background_color(&self) -> Rgba {
         theme::role_color(&self.theme, ColorRole::BACKGROUND)
     }
-    /// The app's root node, which is laid out to fill the area set by [`set_area`](Self::set_area), inside the
-    /// window's frame if the host puts one around it ([`WindowFrame`]).
+    /// The app's root node, which is laid out to fill the area set by [`set_root_area`](Self::set_root_area), inside
+    /// the window's frame if the host puts one around it ([`WindowFrame`]).
     pub fn root(&self) -> NodeId {
         self.root
     }
@@ -722,7 +722,7 @@ impl Gui {
         }
     }
     /// Sets the rectangle the root is laid out in, usually the whole window in physical pixels.
-    pub fn set_area(&mut self, area: PhysicalRect) {
+    pub fn set_root_area(&mut self, area: PhysicalRect) {
         if self.layout_area != area {
             self.layout_area = area;
             self.needs_layout = true;
@@ -804,8 +804,8 @@ impl Gui {
         }
     }
     /// The size the root takes when it is offered `limit`, in physical pixels: for hosts that size a surface to fit its
-    /// content, such as a panel or a dialog, and then [`set_area`](Self::set_area) to it. An axis whose limit is
-    /// [`Limit::Unbounded`] gets the root's preferred length. The tree is laid out again before it is next drawn.
+    /// content, such as a panel or a dialog, and then [`set_root_area`](Self::set_root_area) to it. An axis whose limit
+    /// is [`Limit::Unbounded`] gets the root's preferred length. The tree is laid out again before it is next drawn.
     pub fn measure_root(&mut self, limit: PhysicalSizeLimit) -> PhysicalSize {
         self.measure_node(self.top_node(), limit)
     }

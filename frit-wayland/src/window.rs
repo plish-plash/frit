@@ -348,7 +348,7 @@ impl AppWindow {
     /// Whether the widget with the focus is in the root's tree, rather than in a popup.
     fn focus_in_root(&self) -> bool {
         let root = self.gui.root();
-        std::iter::successors(self.gui.focused(), |node| self.gui.get_parent(*node)).any(|node| node == root)
+        std::iter::successors(self.gui.focused(), |node| self.gui.parent(*node)).any(|node| node == root)
     }
     /// How a layer surface takes the keyboard now: as its options say, or exclusively while a popup needs it.
     pub fn layer_keyboard(&self) -> KeyboardInteractivity {
@@ -381,7 +381,7 @@ impl AppWindow {
         self.gui.set_scale_factor(self.scale as f32);
         let offset = self.geometry_offset();
         let area = PhysicalSize::new(size.width as i32 - 2 * offset.x, size.height as i32 - 2 * offset.y);
-        self.gui.set_area(PhysicalRect::new(
+        self.gui.set_root_area(PhysicalRect::new(
             PhysicalPoint::origin() + offset,
             area.max(PhysicalSize::new(1, 1)),
         ));
@@ -449,10 +449,10 @@ impl AppWindow {
             frit::Limit::Unbounded,
             frit::Limit::Unbounded,
         ));
-        self.gui.set_area(PhysicalRect::new(PhysicalPoint::origin(), size));
+        self.gui.set_root_area(PhysicalRect::new(PhysicalPoint::origin(), size));
         self.gui.layout();
-        let outer = self.gui.get_area(node).map(|area| area.border_rect().size);
-        let inner = self.gui.get_area(content).map(|area| area.border_rect().size);
+        let outer = self.gui.area(node).map(|area| area.border_rect().size);
+        let inner = self.gui.area(content).map(|area| area.border_rect().size);
         let (Some(outer), Some(inner)) = (outer, inner) else {
             return (0, 0);
         };

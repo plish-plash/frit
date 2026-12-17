@@ -336,8 +336,8 @@ impl Gui {
 
     /// Tells the GUI that a drag from elsewhere (another app, or the platform's own drag of this GUI's data) entered
     /// the root's surface, carrying `kinds` of data. Hosts call [`drag_motion`](Self::drag_motion) next, and end the
-    /// drag with [`drag_leave`](Self::drag_leave) or [`drag_drop`](Self::drag_drop). Ignored while a drag that started in this
-    /// GUI is in progress.
+    /// drag with [`drag_leave`](Self::drag_leave) or [`drag_drop`](Self::drag_drop). Ignored while a drag that started
+    /// in this GUI is in progress.
     pub fn drag_enter(&mut self, kinds: impl IntoIterator<Item = DragKind>) {
         if self.drag.as_ref().is_some_and(|drag| drag.data.is_some()) {
             return;
@@ -345,9 +345,9 @@ impl Gui {
         self.hide_tooltip();
         self.drag = Some(DragState::new(kinds.into_iter().collect(), None));
     }
-    /// Moves the drag from elsewhere to `point`, in the coordinates of [`set_area`](Self::set_area), and returns the
-    /// kind of data the node there accepts, if any: the host tells the source it accepts that kind, and asks for it
-    /// when the drag is dropped.
+    /// Moves the drag from elsewhere to `point`, in the coordinates of [`set_root_area`](Self::set_root_area), and
+    /// returns the kind of data the node there accepts, if any: the host tells the source it accepts that kind, and
+    /// asks for it when the drag is dropped.
     pub fn drag_motion(&mut self, point: PhysicalPoint) -> Option<DragKind> {
         self.drag.as_ref()?;
         self.pointer = point;
@@ -541,7 +541,7 @@ impl Gui {
         std::iter::successors(under, |id| self.parents.get(*id).copied()).find(|id| {
             let widget = self.nodes[*id].widget.as_ref();
             widget.is_some_and(|widget| widget.opens_for_drag())
-                && self.enabled(*id)
+                && self.is_enabled(*id)
                 && !self.drag_source.is_some_and(|source| self.is_inside(source, *id))
         })
     }
@@ -574,7 +574,7 @@ impl Gui {
             let offset = self.nodes[id].widget.as_ref()?.scroll_offset(area)?;
             let view = area.content_rect;
             let point = self.pointer - self.region_of(id).offset;
-            if !view.contains(point) || !self.enabled(id) {
+            if !view.contains(point) || !self.is_enabled(id) {
                 return None;
             }
             let axis = |point: i32, start: i32, end: i32, offset: i32, content: i32| {
@@ -638,7 +638,7 @@ impl Gui {
     /// ([`Widget::drop_kind`]). A disabled node accepts nothing, nor does the node the drag started from or one around
     /// it.
     fn accepted_kind(&self, id: NodeId, kinds: &[DragKind]) -> Option<DragKind> {
-        if !self.enabled(id) || self.drag_source.is_some_and(|source| self.is_inside(source, id)) {
+        if !self.is_enabled(id) || self.drag_source.is_some_and(|source| self.is_inside(source, id)) {
             return None;
         }
         if let Some(target) = self.tables.drop_targets.get(id) {

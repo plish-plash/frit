@@ -75,7 +75,7 @@ fn popups() {
     gui.add_popup(popup, anchor, false);
     // A popup is laid out at its measured size, against its anchor.
     assert_eq!(
-        gui.get_area(popup).unwrap().content_rect,
+        gui.area(popup).unwrap().content_rect,
         PhysicalRect::new(PhysicalPoint::new(100, 200), PhysicalSize::new(50, 20))
     );
     gui.remove_popup(popup);
@@ -86,8 +86,8 @@ fn popups() {
 fn dropdown_menu_opens_below_it() {
     let mut gui = test_gui();
     let (dropdown, menu) = open_dropdown(&mut gui);
-    let dropdown = gui.get_area(dropdown).unwrap().border_rect();
-    let menu = gui.get_area(menu).unwrap().border_rect();
+    let dropdown = gui.area(dropdown).unwrap().border_rect();
+    let menu = gui.area(menu).unwrap().border_rect();
     assert_eq!(menu.origin, PhysicalPoint::new(dropdown.min_x(), dropdown.max_y()));
 }
 
@@ -138,21 +138,21 @@ fn popups_stay_inside_the_area() {
     gui.layout();
     let anchor = anchor_at(&mut gui, 780, 590);
     gui.add_popup(popup, anchor, false);
-    let rect = |gui: &Gui| gui.get_area(popup).unwrap().content_rect;
+    let rect = |gui: &Gui| gui.area(popup).unwrap().content_rect;
     // There is no room below the anchor, so the popup flips above it, and slides left to fit.
     assert_eq!(
         rect(&gui),
         PhysicalRect::new(PhysicalPoint::new(750, 569), PhysicalSize::new(50, 20))
     );
     // When the area shrinks, the popup is moved back inside it.
-    gui.set_area(PhysicalRect::new(PhysicalPoint::origin(), PhysicalSize::new(640, 480)));
+    gui.set_root_area(PhysicalRect::new(PhysicalPoint::origin(), PhysicalSize::new(640, 480)));
     gui.layout();
     assert_eq!(
         rect(&gui),
         PhysicalRect::new(PhysicalPoint::new(590, 460), PhysicalSize::new(50, 20))
     );
     // When it grows again, the popup returns to its anchor.
-    gui.set_area(PhysicalRect::new(PhysicalPoint::origin(), PhysicalSize::new(800, 600)));
+    gui.set_root_area(PhysicalRect::new(PhysicalPoint::origin(), PhysicalSize::new(800, 600)));
     gui.layout();
     assert_eq!(
         rect(&gui),
@@ -219,7 +219,7 @@ fn popups_opened_from_a_popup_close_with_it() {
     };
     assert_eq!(*popup, submenu);
     assert_eq!(placement.parent, Some(menu));
-    assert_eq!(placement.anchor_rect, gui.get_area(item).unwrap().border_rect());
+    assert_eq!(placement.anchor_rect, gui.area(item).unwrap().border_rect());
     assert_eq!(placement.side, PopupSide::Beside);
     // Removing the menu closes the submenu first, as Wayland requires.
     gui.remove_popup(menu);
@@ -241,14 +241,14 @@ fn host_gives_a_popup_a_surface() {
         ..Default::default()
     });
     let (dropdown, menu) = open_dropdown(&mut gui);
-    let size = gui.get_area(menu).unwrap().border_rect().size;
+    let size = gui.area(menu).unwrap().border_rect().size;
     assert_eq!(
         popup_events(&mut gui),
         [PopupEvent::Opened {
             popup: menu,
             placement: PopupPlacement {
                 parent: None,
-                anchor_rect: gui.get_area(dropdown).unwrap().border_rect(),
+                anchor_rect: gui.area(dropdown).unwrap().border_rect(),
                 side: PopupSide::Below,
                 size,
             },
@@ -272,10 +272,10 @@ fn host_gives_a_popup_a_surface() {
     draw(&mut gui);
     assert!(ids(&gui).contains(&menu_id));
     // It fills its own surface, in that surface's coordinates.
-    assert_eq!(gui.get_area(menu).unwrap().border_rect(), PhysicalRect::from_size(size));
+    assert_eq!(gui.area(menu).unwrap().border_rect(), PhysicalRect::from_size(size));
     // Clicking the second item on the popup's surface selects it.
     let item = gui.children(menu)[1];
-    let center = gui.get_area(item).unwrap().content_rect.center();
+    let center = gui.area(item).unwrap().content_rect.center();
     for event in [InputEvent::MouseMotion(center), press(), release()] {
         let (executor, unhandled) = gui.handle_popup_input(menu, event);
         assert_eq!(unhandled, None);
@@ -299,7 +299,7 @@ fn text_input_in_a_popup_on_its_own_surface() {
     let popup = Gui::column().child(field).build(&mut gui);
     let anchor = anchor_at(&mut gui, 100, 100);
     gui.add_popup(popup, anchor, true);
-    let size = gui.get_area(popup).unwrap().border_rect().size;
+    let size = gui.area(popup).unwrap().border_rect().size;
     let origin = PhysicalPoint::new(100, 110);
     gui.place_popup(popup, PhysicalRect::new(origin, size));
     draw(&mut gui);
@@ -317,14 +317,14 @@ fn click_on_the_window_closes_a_popup_on_its_own_surface() {
         ..Default::default()
     });
     let (_, menu) = open_dropdown(&mut gui);
-    let size = gui.get_area(menu).unwrap().border_rect().size;
+    let size = gui.area(menu).unwrap().border_rect().size;
     gui.place_popup(menu, PhysicalRect::new(PhysicalPoint::new(0, 580), size));
     popup_events(&mut gui);
     // A press on the window, away from where the menu's surface is, is outside the menu.
     send(&mut gui, motion(5, 10));
     send(&mut gui, press());
     assert_eq!(popup_events(&mut gui), [PopupEvent::Closed { popup: menu }]);
-    assert!(gui.get_area(menu).is_none(), "the dropdown deleted its menu");
+    assert!(gui.area(menu).is_none(), "the dropdown deleted its menu");
 }
 
 #[test]
@@ -335,12 +335,12 @@ fn dismissed_popup_tells_what_opened_it() {
         ..Default::default()
     });
     let (dropdown, menu) = open_dropdown(&mut gui);
-    let size = gui.get_area(menu).unwrap().border_rect().size;
+    let size = gui.area(menu).unwrap().border_rect().size;
     gui.place_popup(menu, PhysicalRect::new(PhysicalPoint::new(0, 580), size));
     popup_events(&mut gui);
     gui.dismiss_popup(menu).execute(&mut gui, &mut ());
     assert_eq!(popup_events(&mut gui), [PopupEvent::Closed { popup: menu }]);
-    assert!(gui.get_area(menu).is_none(), "the dropdown deleted its menu");
+    assert!(gui.area(menu).is_none(), "the dropdown deleted its menu");
     assert_eq!(
         gui.focused(),
         Some(dropdown.into()),
@@ -359,7 +359,7 @@ fn popup_on_a_surface_follows_its_anchor() {
         ..Default::default()
     });
     let (dropdown, menu) = open_dropdown(&mut gui);
-    let size = gui.get_area(menu).unwrap().border_rect().size;
+    let size = gui.area(menu).unwrap().border_rect().size;
     gui.place_popup(menu, PhysicalRect::new(PhysicalPoint::new(0, 580), size));
     draw(&mut gui);
     popup_events(&mut gui);
@@ -367,7 +367,7 @@ fn popup_on_a_surface_follows_its_anchor() {
     let spacer = gui.children(gui.root())[0];
     gui.modify_style(spacer, |style| style.min_size = Size::new(10, 80));
     draw(&mut gui);
-    let anchor_rect = gui.get_area(dropdown).unwrap().border_rect();
+    let anchor_rect = gui.area(dropdown).unwrap().border_rect();
     assert!(matches!(
         popup_events(&mut gui).as_slice(),
         [PopupEvent::Moved { popup, placement }] if *popup == menu && placement.anchor_rect == anchor_rect
@@ -388,8 +388,8 @@ fn refused_popup_is_drawn_inside_the_window() {
     let (dropdown, menu) = open_dropdown(&mut gui);
     gui.refuse_popup(menu);
     draw(&mut gui);
-    let dropdown = gui.get_area(dropdown).unwrap().border_rect();
-    let menu_rect = gui.get_area(menu).unwrap().border_rect();
+    let dropdown = gui.area(dropdown).unwrap().border_rect();
+    let menu_rect = gui.area(menu).unwrap().border_rect();
     assert_eq!(menu_rect.origin, PhysicalPoint::new(dropdown.min_x(), dropdown.max_y()));
     // The host is still told when it closes, since it was told it opened.
     send(&mut gui, tap(Key::Escape));

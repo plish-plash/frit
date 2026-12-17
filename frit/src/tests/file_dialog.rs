@@ -27,14 +27,14 @@ fn the_host_shows_file_dialogs_and_answers_them() {
     assert_eq!(request.dialog.title(), "Open Image");
     assert_eq!(request.dialog.filters()[0].patterns, ["*.png", "*.jpg"]);
     assert_eq!(request.dialog.folder(), Some(std::path::Path::new("/tmp")));
-    assert!(gui.file_dialog_shown());
+    assert!(gui.is_file_dialog_shown());
 
     let path = PathBuf::from("/tmp/a.png");
     gui.respond_to_file_dialog(id, vec![path.clone(), "/tmp/b.png".into()])
         .execute(&mut gui, &mut ());
     // One file, the first.
     assert_eq!(chosen.take(), Some(Some(path)));
-    assert!(!gui.file_dialog_shown());
+    assert!(!gui.is_file_dialog_shown());
     // Only once.
     gui.respond_to_file_dialog(id, Vec::new()).execute(&mut gui, &mut ());
     assert_eq!(chosen.take(), None);
@@ -80,7 +80,7 @@ fn without_a_host_file_dialogs_are_cancelled() {
             .show(&mut gui, move |_, paths| *chosen.borrow_mut() = Some(paths));
     }
     assert!(file_dialog_requests(&mut gui).is_empty());
-    assert!(!gui.file_dialog_shown());
+    assert!(!gui.is_file_dialog_shown());
     EventExecutor::new().execute(&mut gui, &mut ());
     assert_eq!(chosen.take(), Some(Vec::new()));
 }

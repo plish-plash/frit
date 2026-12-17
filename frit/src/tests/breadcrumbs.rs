@@ -19,7 +19,7 @@ fn breadcrumbs(gui: &mut Gui, width: i32) -> (WidgetId<Breadcrumbs<usize>>, Rc<R
     let folders = ["Computer", "home", "ada", "projects", "frit", "frit-app", "src"];
     let crumbs = Breadcrumbs::builder("Location", folders.into_iter().enumerate())
         .build(gui, move |_, item| seen.borrow_mut().push(item));
-    gui.set_area(PhysicalRect::new(
+    gui.set_root_area(PhysicalRect::new(
         PhysicalPoint::origin(),
         PhysicalSize::new(width, 600),
     ));
@@ -39,7 +39,7 @@ fn breadcrumbs(gui: &mut Gui, width: i32) -> (WidgetId<Breadcrumbs<usize>>, Rc<R
 fn shown(gui: &Gui, crumbs: WidgetId<Breadcrumbs<usize>>) -> Vec<String> {
     gui.children(crumbs)
         .iter()
-        .filter(|segment| !gui.get_area(**segment).unwrap().hidden)
+        .filter(|segment| !gui.area(**segment).unwrap().hidden)
         .map(|segment| label_text(gui, *segment))
         .collect()
 }
@@ -68,10 +68,7 @@ fn items_after_the_first_are_dropped_and_listed_in_a_menu() {
     assert_eq!(shown[..2], ["Computer", "…"]);
     assert_eq!(shown.last().unwrap(), "src");
     assert!(shown.len() < 8);
-    let right = gui
-        .children(crumbs)
-        .iter()
-        .map(|segment| gui.get_area(*segment).unwrap());
+    let right = gui.children(crumbs).iter().map(|segment| gui.area(*segment).unwrap());
     let right = right
         .filter(|area| !area.hidden)
         .map(|area| area.border_rect().max_x())

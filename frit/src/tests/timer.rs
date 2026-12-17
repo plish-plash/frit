@@ -71,7 +71,7 @@ fn a_held_spin_box_button_repeats_until_released() {
         .build(&mut gui, |_, _| {});
     column_gui(&mut gui, &[spin.into()]);
     let up = gui.children(gui.children(spin)[1])[0];
-    let center = gui.get_area(up).unwrap().content_rect.center();
+    let center = gui.area(up).unwrap().content_rect.center();
     send(&mut gui, InputEvent::MouseMotion(center));
     // It steps when pressed, and again while held.
     send(&mut gui, press());

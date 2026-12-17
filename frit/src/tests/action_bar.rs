@@ -36,7 +36,7 @@ fn a_toolbar_has_a_labeled_button_for_each_command() {
     assert!(buttons.iter().all(|button| button_content(&gui, *button).len() == 2));
     assert_eq!(toolbars(&mut gui), 1);
     cut.set_enabled(&mut gui, false);
-    assert!(!gui.enabled(buttons[0]) && gui.enabled(buttons[1]));
+    assert!(!gui.is_enabled(buttons[0]) && gui.is_enabled(buttons[1]));
 }
 
 #[test]
@@ -80,11 +80,11 @@ fn the_selection_action_bar_is_attached_above_the_list() {
     .build(&mut gui, |_, _| {});
     list.set_selection_actions(&mut gui, [remove]);
     column_gui(&mut gui, &[list.into()]);
-    let list_rect = gui.get_area(list).unwrap().content_rect;
+    let list_rect = gui.area(list).unwrap().content_rect;
     let bar = gui.children(list)[0];
-    let button = gui.get_area(gui.children(bar)[0]).unwrap().border_rect();
+    let button = gui.area(gui.children(bar)[0]).unwrap().border_rect();
     let frame = gui.children(list)[1];
-    let frame_rect = gui.get_area(frame).unwrap().border_rect();
+    let frame_rect = gui.area(frame).unwrap().border_rect();
     // The bar is at the list's start, and the frame around the rows below it, as close as related controls are.
     assert_eq!(button.origin, list_rect.origin);
     assert_eq!(
@@ -114,9 +114,9 @@ fn an_undecorated_frame_shows_the_app_actions_along_the_top() {
     // At the start, padded from the window's edges and from the content as the content is from the window's edges.
     gui.layout();
     let padding = metric(&gui, MetricRole::WINDOW_PADDING);
-    let button = gui.get_area(gui.children(children[0])[0]).unwrap().border_rect();
+    let button = gui.area(gui.children(children[0])[0]).unwrap().border_rect();
     assert_eq!(button.origin, PhysicalPoint::new(padding, padding));
-    let content_rect = gui.get_area(content).unwrap().content_rect;
+    let content_rect = gui.area(content).unwrap().content_rect;
     assert_eq!(content_rect.min_y() - button.max_y(), padding);
     assert_eq!(content_rect.min_x(), padding);
     // A button showing the command's icon alone.
@@ -170,23 +170,23 @@ fn a_new_root_takes_the_place_of_the_old_one_in_the_frame() {
     assert_eq!(gui.children(frame.node()).to_vec(), vec![titlebar.into(), swapped]);
     assert!(frame.update(&mut gui));
     assert_eq!(frame.content(), swapped);
-    assert_eq!(gui.get_style(old).map(|style| style.grow), Some(false));
-    assert_eq!(gui.get_style(swapped).map(|style| style.grow), Some(true));
+    assert_eq!(gui.style(old).map(|style| style.grow), Some(false));
+    assert_eq!(gui.style(swapped).map(|style| style.grow), Some(true));
     // Set, the new content replaces the old, which is deleted with the title bar kept.
     let label = Label::builder("New").build(&mut gui);
     let new = Gui::column().child(label).build(&mut gui);
     gui.set_root(new);
-    assert!(gui.get_style(swapped).is_none());
+    assert!(gui.style(swapped).is_none());
     assert!(frame.update(&mut gui));
     assert_eq!(gui.children(frame.node()).to_vec(), vec![titlebar.into(), new]);
     gui.layout();
-    let content = gui.get_area(new).unwrap().border_rect();
-    assert!(content.min_y() >= gui.get_area(titlebar).unwrap().border_rect().max_y());
-    assert!(!gui.get_area(label).unwrap().hidden);
+    let content = gui.area(new).unwrap().border_rect();
+    assert!(content.min_y() >= gui.area(titlebar).unwrap().border_rect().max_y());
+    assert!(!gui.area(label).unwrap().hidden);
     // Undecorated, the new content is the top of the tree.
     frame.set_decorated(&mut gui, false);
     assert_eq!((gui.top_node(), gui.root()), (new, new));
-    assert_eq!(gui.get_style(new).map(|style| style.grow), Some(false));
+    assert_eq!(gui.style(new).map(|style| style.grow), Some(false));
 }
 
 #[test]
@@ -220,7 +220,7 @@ fn a_toolbar_shows_an_icon_alone_for_a_command_that_prefers_it() {
     assert_eq!(button_content(&gui, buttons[1]).len(), 1);
     let control = metric(&gui, MetricRole::CONTROL_HEIGHT);
     assert_eq!(
-        gui.get_area(buttons[1]).unwrap().border_rect().size,
+        gui.area(buttons[1]).unwrap().border_rect().size,
         PhysicalSize::splat(control)
     );
     assert_eq!(gui.name(buttons[1]), Some("Undo"));

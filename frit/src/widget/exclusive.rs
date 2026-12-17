@@ -50,7 +50,7 @@ impl<K: 'static> ExclusiveGroup<K> {
                 let gui = context.gui();
                 let target = (1..count)
                     .map(|offset| (index as isize + step * offset).rem_euclid(count) as usize)
-                    .find(|other| gui.enabled(buttons[*other]));
+                    .find(|other| gui.is_enabled(buttons[*other]));
                 let Some(target) = target else {
                     return;
                 };

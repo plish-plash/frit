@@ -41,7 +41,7 @@ fn a_confirmation_is_a_centered_modal_popup_that_enter_confirms() {
     let root = gui.popups[0].node;
     assert!(gui.popups[0].modal);
     // Centered in the window.
-    let rect = gui.get_area(root).unwrap().border_rect();
+    let rect = gui.area(root).unwrap().border_rect();
     let center = rect.center();
     assert!((center.x - 400).abs() <= 1 && (center.y - 300).abs() <= 1, "{rect:?}");
     // The confirming button first, and the default instead of the window's.
@@ -50,7 +50,7 @@ fn a_confirmation_is_a_centered_modal_popup_that_enter_confirms() {
     };
     assert_eq!(gui.default_button().map(NodeId::from), Some(delete));
     assert_eq!(gui.focused(), Some(delete));
-    assert!(gui.get_area(delete).unwrap().border_rect().max_x() <= gui.get_area(cancel).unwrap().border_rect().min_x());
+    assert!(gui.area(delete).unwrap().border_rect().max_x() <= gui.area(cancel).unwrap().border_rect().min_x());
 
     send(&mut gui, tap(Key::Enter));
     assert_eq!(answered.get(), Some(DialogResponse::Confirmed));

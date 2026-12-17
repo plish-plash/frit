@@ -52,7 +52,7 @@ fn headings<M: 'static>(gui: &Gui, list: WidgetId<ListView<Item, M>>) -> Vec<Nod
 /// The left and right of each of `nodes`.
 fn spans(gui: &Gui, nodes: &[NodeId]) -> Vec<(i32, i32)> {
     (nodes.iter())
-        .map(|node| gui.get_area(*node).unwrap().border_rect())
+        .map(|node| gui.area(*node).unwrap().border_rect())
         .map(|rect| (rect.min_x(), rect.max_x()))
         .collect()
 }
@@ -106,7 +106,7 @@ fn columns_without_room_are_left_out() {
     // The last goes first, with its cells.
     resize(&mut gui, list, 240, 300);
     let hidden = |gui: &Gui, nodes: &[NodeId]| -> Vec<bool> {
-        (nodes.iter()).map(|node| gui.get_area(*node).unwrap().hidden).collect()
+        (nodes.iter()).map(|node| gui.area(*node).unwrap().hidden).collect()
     };
     assert_eq!(hidden(&gui, &nodes), [false, false, true]);
     let row = gui.get_widget(list).unwrap().row(0);
@@ -193,8 +193,8 @@ fn changes_to_a_sorted_list() {
     for layout in [ListLayout::Table, ListLayout::Grid { cell_width: 60 }, ListLayout::Rows] {
         list.set_layout(&mut gui, layout);
         gui.layout();
-        let header = gui.get_parent(headings(&gui, list)[0]).unwrap();
-        assert_eq!(gui.get_area(header).unwrap().hidden, layout != ListLayout::Table);
+        let header = gui.parent(headings(&gui, list)[0]).unwrap();
+        assert_eq!(gui.area(header).unwrap().hidden, layout != ListLayout::Table);
         assert_eq!(list.selected_index(&gui), Some(2));
     }
     list.set_items(&mut gui, [("a", 1, false), ("b", 2, false)]);
@@ -216,7 +216,7 @@ fn dragging_a_divider_resizes_the_columns_beside_it() {
     show(&mut gui, list, 500, 300);
     let nodes = headings(&gui, list);
     let before = spans(&gui, &nodes);
-    let y = gui.get_area(nodes[0]).unwrap().border_rect().center().y;
+    let y = gui.area(nodes[0]).unwrap().border_rect().center().y;
     // The divider follows the pointer, from just beside it, and what it isn't beside stays.
     send(&mut gui, motion(before[1].0 + 1, y));
     assert_eq!(gui.cursor(), CursorIcon::ResizeHorizontal);

@@ -127,7 +127,8 @@ impl Gui {
             self.needs_redraw = true;
         }
     }
-    /// The node that labels `node` for assistive technology, if one does (see [`set_labelled_by`](Self::set_labelled_by)).
+    /// The node that labels `node` for assistive technology, if one does (see
+    /// [`set_labelled_by`](Self::set_labelled_by)).
     pub fn labelled_by(&self, node: impl Into<NodeId>) -> Option<NodeId> {
         self.tables.labelled_by.get(node.into()).copied()
     }
@@ -143,9 +144,9 @@ impl Gui {
     /// The whole accessibility tree, for the host to give to AccessKit: after each frame, and when AccessKit asks for
     /// the initial tree.
     ///
-    /// Bounds are in physical pixels, in the coordinates of [`set_area`](Self::set_area), with scrolling applied, and
-    /// the position of a popup on a surface of its own added. The
-    /// whole tree is built each time; sending only what changed is a later optimization.
+    /// Bounds are in physical pixels, in the coordinates of [`set_root_area`](Self::set_root_area), with scrolling
+    /// applied, and the position of a popup on a surface of its own added. The whole tree is built each time; sending
+    /// only what changed is a later optimization.
     pub fn accessibility_tree(&self) -> accesskit::TreeUpdate {
         let mut nodes = Vec::new();
         let mut window = AccessNode::new(Role::Window);
@@ -228,7 +229,7 @@ impl Gui {
             };
             widget.accessibility(&mut access, &mut context);
             // A disabled widget can't be operated, so it offers no actions, whatever it declared.
-            if !self.enabled(id) {
+            if !self.is_enabled(id) {
                 access.set_disabled();
                 access.clear_actions();
             }
@@ -237,7 +238,7 @@ impl Gui {
                 nodes.push((child_id, child));
             }
         }
-        if self.tables.context_menus.contains_key(id) && self.enabled(id) {
+        if self.tables.context_menus.contains_key(id) && self.is_enabled(id) {
             access.add_action(Action::ShowContextMenu);
         }
         if access.is_hidden() {
@@ -266,7 +267,7 @@ impl Gui {
         let id = node_id(request.target_node);
         let mut executor = EventExecutor::new();
         let focus_within = self.focus_ancestors().contains(&id);
-        if !self.enabled(id) {
+        if !self.is_enabled(id) {
             // Disabled widgets offer no actions; a request may still arrive from an older tree.
         } else if request.action == Action::Focus {
             self.set_focus(id);

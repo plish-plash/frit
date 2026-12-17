@@ -49,8 +49,8 @@ fn the_button_runs_the_command_and_the_arrow_lists_the_variations() {
     let menu = gui.popups[0].node;
     gui.layout();
     // Below the split button, one item for each variation.
-    let split_area = gui.get_area(split).unwrap().border_rect();
-    assert!(gui.get_area(menu).unwrap().border_rect().min_y() >= split_area.max_y());
+    let split_area = gui.area(split).unwrap().border_rect();
+    assert!(gui.area(menu).unwrap().border_rect().min_y() >= split_area.max_y());
     let items = gui.children(menu).to_vec();
     assert_eq!(items.len(), 2);
     click(&mut gui, items[1]);
@@ -73,12 +73,12 @@ fn menu_items_are_enabled_with_their_commands() {
     save_as.set_enabled(&mut gui, false);
     // The button is disabled with its command, but the arrow isn't, while one of the variations is enabled.
     let arrow = arrow(&gui, split);
-    assert!(!gui.enabled(gui.children(split)[0]) && gui.enabled(arrow));
+    assert!(!gui.is_enabled(gui.children(split)[0]) && gui.is_enabled(arrow));
     click(&mut gui, arrow);
     let menu = gui.popups[0].node;
     gui.layout();
     let items = gui.children(menu).to_vec();
-    assert!(!gui.enabled(items[0]) && gui.enabled(items[1]));
+    assert!(!gui.is_enabled(items[0]) && gui.is_enabled(items[1]));
     // The focus starts on the first item that can be used.
     assert_eq!(gui.focused(), Some(items[1]));
     click(&mut gui, items[0]);
@@ -158,7 +158,7 @@ fn an_icon_only_command_shows_its_icon_alone_on_the_button_but_not_in_the_menu()
     assert_eq!(button_content(&gui, main).len(), 1);
     assert_eq!(gui.name(main), Some("Zoom In"));
     let control = metric(&gui, MetricRole::CONTROL_HEIGHT);
-    assert_eq!(gui.get_area(main).unwrap().border_rect().width(), control);
+    assert_eq!(gui.area(main).unwrap().border_rect().width(), control);
     // The menu item shows the icon and the name.
     let arrow = arrow(&gui, split);
     click(&mut gui, arrow);
@@ -172,21 +172,21 @@ fn the_arrow_is_enabled_while_any_variation_is() {
     let (split, [save, save_as, export], _) = split_gui(&mut gui);
     let arrow = arrow(&gui, split);
     save_as.set_enabled(&mut gui, false);
-    assert!(gui.enabled(arrow));
+    assert!(gui.is_enabled(arrow));
     export.set_enabled(&mut gui, false);
-    assert!(!gui.enabled(arrow));
+    assert!(!gui.is_enabled(arrow));
     // Disabled, it doesn't open the menu.
     click(&mut gui, arrow);
     assert!(gui.popups.is_empty());
     // The main command doesn't change it.
     save.set_enabled(&mut gui, true);
-    assert!(!gui.enabled(arrow));
+    assert!(!gui.is_enabled(arrow));
     export.set_enabled(&mut gui, true);
-    assert!(gui.enabled(arrow));
+    assert!(gui.is_enabled(arrow));
     // A variation that starts disabled leaves the arrow enabled while another variation is.
     let undo = Command::builder("Undo").enabled(false).build(&mut gui, |_| {});
     let redo = Command::builder("Redo").build(&mut gui, |_| {});
     let other = SplitButton::builder(save).variations([undo, redo]).build(&mut gui);
     column_gui(&mut gui, &[other.into()]);
-    assert!(gui.enabled(gui.children(other)[1]));
+    assert!(gui.is_enabled(gui.children(other)[1]));
 }

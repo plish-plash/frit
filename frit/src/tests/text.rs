@@ -112,7 +112,7 @@ fn single_line_fields_have_no_line_breaks() {
 fn multi_line_fields_grow_with_their_text() {
     let mut gui = test_gui();
     let (field, _) = field_gui(&mut gui, TextField::builder("Notes").multi_line(2));
-    let height = |gui: &Gui| gui.get_area(field).unwrap().content_rect.height();
+    let height = |gui: &Gui| gui.area(field).unwrap().content_rect.height();
     let two_rows = height(&gui);
     type_chars(&mut gui, "a");
     for _ in 0..3 {
@@ -150,7 +150,7 @@ fn primary_selection() {
     // Selecting with the keyboard makes the selection primary, and so does a drag, once it ends.
     send(&mut gui, key(Modifiers::COMMAND, Key::A));
     assert_eq!(gui.clipboard().primary_text().as_deref(), Some("one two"));
-    let rect = gui.get_area(field).unwrap().content_rect;
+    let rect = gui.area(field).unwrap().content_rect;
     send(&mut gui, motion(rect.min_x(), rect.center().y));
     send(&mut gui, press());
     send(&mut gui, motion(rect.min_x() + 20, rect.center().y));
@@ -300,7 +300,7 @@ fn password_fields_mask_preedits() {
 fn clicking_places_the_caret() {
     let mut gui = test_gui();
     let (field, _) = field_gui(&mut gui, TextField::builder("Name").text("abc"));
-    let rect = gui.get_area(field).unwrap().content_rect;
+    let rect = gui.area(field).unwrap().content_rect;
     // Click at the left edge, then type: the text goes first.
     send(&mut gui, motion(rect.min_x(), rect.center().y));
     send(&mut gui, press());
@@ -367,7 +367,7 @@ fn text_input_follows_the_focus() {
     let mut gui = test_gui();
     let (field, _) = field_gui(&mut gui, TextField::builder("Name"));
     let input = gui.text_input().unwrap();
-    assert!(gui.get_area(field).unwrap().background_rect.contains(input.area.origin));
+    assert!(gui.area(field).unwrap().background_rect.contains(input.area.origin));
     assert_eq!(input.purpose, InputPurpose::Normal);
     gui.clear_focus();
     assert_eq!(gui.text_input(), None);
@@ -481,7 +481,7 @@ fn selection_highlights_only_selected_lines() {
     send(&mut gui, key(Modifiers::COMMAND, Key::Home));
     send(&mut gui, tap(Key::ArrowDown));
     send(&mut gui, key(Modifiers::SHIFT, Key::End));
-    let area = gui.get_area(field).unwrap().clone();
+    let area = gui.area(field).unwrap().clone();
     let widget = gui.get_widget(field).unwrap();
     let highlights = widget.highlights(area.content_rect);
     let line_height = widget.line_height();

@@ -67,7 +67,7 @@ fn scrolled_buttons(gui: &mut Gui) -> (WidgetId<ScrollArea>, Vec<WidgetId<Button
 fn viewport(gui: &Gui, content: impl Into<NodeId>) -> WidgetId<Viewport> {
     let mut id = content.into();
     loop {
-        id = gui.get_parent(id).unwrap();
+        id = gui.parent(id).unwrap();
         if gui.get_widget::<Viewport>(WidgetId(id, PhantomData)).is_some() {
             return WidgetId(id, PhantomData);
         }
@@ -80,7 +80,7 @@ fn shown_scrollbars(gui: &Gui) -> Vec<PhysicalRect> {
         if gui.nodes[id].area.hidden {
             return false;
         }
-        match gui.get_parent(id) {
+        match gui.parent(id) {
             Some(parent) => id = parent,
             None => return true,
         }
@@ -110,12 +110,12 @@ fn pointer_input_follows_scrolling() {
     let offset = gui
         .get_widget(viewport)
         .unwrap()
-        .scroll_offset(gui.get_area(viewport).unwrap())
+        .scroll_offset(gui.area(viewport).unwrap())
         .unwrap();
     assert!(offset.y < 0);
 
     // The last button is drawn moved up by the offset, and that is where the pointer finds it.
-    let last = gui.get_area(buttons[4]).unwrap().content_rect.center() + offset;
+    let last = gui.area(buttons[4]).unwrap().content_rect.center() + offset;
     send(&mut gui, InputEvent::MouseMotion(last));
     assert!(hovered(&gui, buttons[4]));
     assert!(buttons.iter().take(4).all(|button| !hovered(&gui, *button)));
@@ -125,9 +125,9 @@ fn pointer_input_follows_scrolling() {
 fn pointer_input_is_clipped() {
     let mut gui = test_gui();
     let (_, buttons) = scrolled_buttons(&mut gui);
-    let clip = gui.get_area(viewport(&gui, buttons[0])).unwrap().content_rect;
+    let clip = gui.area(viewport(&gui, buttons[0])).unwrap().content_rect;
     // The last button is laid out below the visible part of the scroll area.
-    let last = gui.get_area(buttons[4]).unwrap().content_rect.center();
+    let last = gui.area(buttons[4]).unwrap().content_rect.center();
     assert!(!clip.contains(last));
     let (_, unhandled) = send(&mut gui, InputEvent::MouseMotion(last));
     assert!(!hovered(&gui, buttons[4]));
@@ -159,14 +159,14 @@ fn builder_style_and_parent_apply_to_the_frame() {
     gui.set_root(root);
     gui.layout();
 
-    assert_eq!(gui.get_parent(frame), Some(root));
-    let frame_rect = gui.get_area(frame).unwrap().content_rect;
+    assert_eq!(gui.parent(frame), Some(root));
+    let frame_rect = gui.area(frame).unwrap().content_rect;
     assert_eq!(frame_rect.size, PhysicalSize::new(200, 100));
     // The viewport and the scrollbar share the frame's content box side by side, with no gap.
     let area = viewport(&gui, content);
     let bar = metric(&gui, MetricRole::SCROLLBAR_WIDTH);
     assert_eq!(
-        gui.get_area(area).unwrap().content_rect,
+        gui.area(area).unwrap().content_rect,
         PhysicalRect::new(frame_rect.origin, PhysicalSize::new(200 - bar, 100))
     );
 }
@@ -187,13 +187,13 @@ fn both_scrollbars() {
     gui.layout();
 
     let area = viewport(&gui, content);
-    assert!(gui.get_style(area).unwrap().overflow.all());
+    assert!(gui.style(area).unwrap().overflow.all());
     // The scroll area's frame merges with the window's edges: the viewport fills the window, apart from a scrollbar on
     // the right and at the bottom.
     let bar = metric(&gui, MetricRole::SCROLLBAR_WIDTH);
     let (width, height) = (800 - bar, 600 - bar);
     assert_eq!(
-        gui.get_area(area).unwrap().content_rect,
+        gui.area(area).unwrap().content_rect,
         PhysicalRect::new(PhysicalPoint::zero(), PhysicalSize::new(width, height))
     );
     let sliders = shown_scrollbars(&gui);
@@ -225,7 +225,7 @@ fn scrollbars_show_only_while_the_content_does_not_fit() {
     // The content fits, so the viewport fills the window, with no scrollbars.
     let area = viewport(&gui, content);
     let window = PhysicalRect::from_size(PhysicalSize::new(800, 600));
-    assert_eq!(gui.get_area(area).unwrap().content_rect, window);
+    assert_eq!(gui.area(area).unwrap().content_rect, window);
     assert!(shown_scrollbars(&gui).is_empty());
 
     // Too tall: only the vertical scrollbar, the whole height of the window.
@@ -235,7 +235,7 @@ fn scrollbars_show_only_while_the_content_does_not_fit() {
     gui.layout();
     assert!(!gui.needs_layout);
     assert_eq!(
-        gui.get_area(area).unwrap().content_rect.size,
+        gui.area(area).unwrap().content_rect.size,
         PhysicalSize::new(800 - bar, 600)
     );
     assert_eq!(
@@ -256,7 +256,7 @@ fn scrollbars_show_only_while_the_content_does_not_fit() {
     // Short again, and as wide as the window: no scrollbars.
     gui.modify_style(content, |style| style.min_size = Size::new(800 / grid, 10));
     gui.layout();
-    assert_eq!(gui.get_area(area).unwrap().content_rect, window);
+    assert_eq!(gui.area(area).unwrap().content_rect, window);
     assert!(shown_scrollbars(&gui).is_empty());
 }
 
@@ -275,9 +275,9 @@ fn wrapped_text_shows_a_scrollbar_once() {
     // The label is measured at the viewport's width, beside the scrollbar it needs.
     assert!(!gui.needs_layout);
     let bar = metric(&gui, MetricRole::SCROLLBAR_WIDTH);
-    let viewport = gui.get_area(viewport(&gui, label)).unwrap().content_rect;
+    let viewport = gui.area(viewport(&gui, label)).unwrap().content_rect;
     assert_eq!(viewport.width(), 200 - bar);
-    assert!(gui.get_area(label).unwrap().content_rect.width() <= viewport.width());
+    assert!(gui.area(label).unwrap().content_rect.width() <= viewport.width());
     assert_eq!(shown_scrollbars(&gui).len(), 1);
 }
 
@@ -286,7 +286,7 @@ fn wheel_scrolls_area_under_pointer() {
     let mut gui = test_gui();
     let (area, buttons) = scrolled_buttons(&mut gui);
     // Five 32-pixel buttons in a 100-pixel area can scroll by 60 pixels, and a line is 48 pixels.
-    let first = gui.get_area(buttons[0]).unwrap().content_rect.center();
+    let first = gui.area(buttons[0]).unwrap().content_rect.center();
     send(&mut gui, InputEvent::MouseMotion(first));
     let (redraw, unhandled) = send(&mut gui, wheel_down(1.0));
     assert!(redraw);
@@ -327,7 +327,7 @@ fn wheel_goes_to_outer_area_if_inner_cant_scroll() {
         .build(&mut gui);
     gui.set_root(outer);
     gui.layout();
-    let point = gui.get_area(inner_content).unwrap().content_rect.center();
+    let point = gui.area(inner_content).unwrap().content_rect.center();
     send(&mut gui, InputEvent::MouseMotion(point));
     send(&mut gui, wheel_down(1.0));
     assert_eq!(inner.scroll(&gui, Axis::Vertical), 0.0);
@@ -341,7 +341,7 @@ fn wheel_lines_are_logical() {
     let (area, buttons) = scrolled_buttons(&mut gui);
     // At 2x, the five buttons are 320 pixels in a 200-pixel area, so the content can scroll by 120 pixels, and one
     // line is 96 pixels.
-    let first = gui.get_area(buttons[0]).unwrap().content_rect.center();
+    let first = gui.area(buttons[0]).unwrap().content_rect.center();
     send(&mut gui, InputEvent::MouseMotion(first));
     send(&mut gui, wheel_down(1.0));
     assert_eq!(area.scroll(&gui, Axis::Vertical), 0.8);

@@ -63,12 +63,12 @@ fn a_disabled_command_disables_its_buttons_and_shortcut() {
     let button = Button::command_builder(command).build(&mut gui);
     column_gui(&mut gui, &[button.into()]);
     command.set_enabled(&mut gui, false);
-    assert!(!command.is_enabled(&gui) && !gui.enabled(button));
+    assert!(!command.is_enabled(&gui) && !gui.is_enabled(button));
     click(&mut gui, button);
     send(&mut gui, key(Modifiers::COMMAND, Key::S));
     assert_eq!(runs.get(), 0);
     command.set_enabled(&mut gui, true);
-    assert!(gui.enabled(button));
+    assert!(gui.is_enabled(button));
     click(&mut gui, button);
     send(&mut gui, key(Modifiers::COMMAND, Key::S));
     assert_eq!(runs.get(), 2);
@@ -112,7 +112,7 @@ fn the_back_button_runs_its_command_over_any_widget() {
     let field = TextField::builder("Name").build(&mut gui, |_, _| {});
     column_gui(&mut gui, &[field.into()]);
     let press_side = |button| InputEvent::MouseButton(Mouse { button, pressed: true });
-    let center = gui.get_area(field).unwrap().content_rect.center();
+    let center = gui.area(field).unwrap().content_rect.center();
     send(&mut gui, InputEvent::MouseMotion(center));
     let cursor = gui.cursor();
     let (_, unhandled) = send(&mut gui, press_side(PointerButton::Back));
@@ -219,8 +219,8 @@ fn an_icon_keeps_its_distance_from_the_edge_beside_a_long_label() {
     let button = Button::command_builder(command).build(&mut gui);
     column_gui(&mut gui, &[button.into()]);
     let icon = gui.children(button)[0];
-    let button_area = gui.get_area(button).unwrap();
-    let icon_rect = gui.get_area(icon).unwrap().content_rect;
+    let button_area = gui.area(button).unwrap();
+    let icon_rect = gui.area(icon).unwrap().content_rect;
     // The button's padding is around the icon too, not only the label.
     let left = gui.theme().metric_sides(MetricRole::BUTTON_PADDING).unwrap().sides[3];
     assert!(left > 0.0);

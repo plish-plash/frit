@@ -97,7 +97,7 @@ impl WindowFrame {
         let content = gui.root();
         let mut frame = WindowFrame {
             content,
-            content_grew: gui.get_style(content).is_some_and(|style| style.grow),
+            content_grew: gui.style(content).is_some_and(|style| style.grow),
             node: None,
             titlebar: None,
             title: title.to_string(),
@@ -199,8 +199,8 @@ impl WindowFrame {
         // The previous content, if it was swapped out rather than deleted, grows as it did before it was framed.
         gui.modify_style(self.content, |style| style.grow = self.content_grew);
         self.content = gui.root();
-        self.content_grew = gui.get_style(self.content).is_some_and(|style| style.grow);
-        if self.node.is_some_and(|node| gui.get_style(node).is_none()) {
+        self.content_grew = gui.style(self.content).is_some_and(|style| style.grow);
+        if self.node.is_some_and(|node| gui.style(node).is_none()) {
             // The GUI was cleared, and the frame with it: build it again.
             self.node = None;
             self.titlebar = None;

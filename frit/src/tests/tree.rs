@@ -15,8 +15,8 @@ fn node(gui: &mut Gui) -> NodeId {
 fn new_nodes_are_detached() {
     let mut gui = test_gui();
     let a = node(&mut gui);
-    assert_eq!(gui.get_parent(a), None);
-    assert_eq!(gui.get_parent(gui.root()), None);
+    assert_eq!(gui.parent(a), None);
+    assert_eq!(gui.parent(gui.root()), None);
 }
 
 #[test]
@@ -28,8 +28,8 @@ fn add_child_appends() {
     gui.add_child(parent, a);
     gui.add_child(parent, b);
     assert_eq!(children_of(&gui, parent), [a, b]);
-    assert_eq!(gui.get_parent(a), Some(parent));
-    assert_eq!(gui.get_parent(b), Some(parent));
+    assert_eq!(gui.parent(a), Some(parent));
+    assert_eq!(gui.parent(b), Some(parent));
 }
 
 #[test]
@@ -40,8 +40,8 @@ fn builder_attaches_children_and_parent() {
     let b = node(&mut gui);
     let built = NodeBuilder::new().child(a).child(b).parent(outer).build(&mut gui);
     assert_eq!(children_of(&gui, built), [a, b]);
-    assert_eq!(gui.get_parent(a), Some(built));
-    assert_eq!(gui.get_parent(built), Some(outer));
+    assert_eq!(gui.parent(a), Some(built));
+    assert_eq!(gui.parent(built), Some(outer));
 }
 
 #[test]
@@ -64,7 +64,7 @@ fn add_child_moves_parent_link() {
     let child = node(&mut gui);
     gui.add_child(first, child);
     gui.add_child(second, child);
-    assert_eq!(gui.get_parent(child), Some(second));
+    assert_eq!(gui.parent(child), Some(second));
     // So deleting the child detaches it from its new parent.
     gui.delete(child);
     assert_eq!(children_of(&gui, second), []);
@@ -80,12 +80,12 @@ fn remove_child_detaches_without_deleting() {
     gui.remove_child(parent, label);
     assert!(gui.needs_layout());
     assert_eq!(children_of(&gui, parent), []);
-    assert_eq!(gui.get_parent(label), None);
+    assert_eq!(gui.parent(label), None);
     // The node still exists and can be attached again, to swap content.
     assert!(gui.get_widget(label).is_some());
     gui.add_child(parent, label);
     assert_eq!(children_of(&gui, parent), [label.into()]);
-    assert_eq!(gui.get_parent(label), Some(parent));
+    assert_eq!(gui.parent(label), Some(parent));
 }
 
 #[test]
@@ -161,12 +161,12 @@ fn set_root_keeps_a_new_root_inside_the_previous_one() {
     gui.set_root(old);
     gui.set_focus(field);
     gui.set_root(kept);
-    assert_eq!(gui.get_parent(kept), None);
-    assert!(gui.get_style(old).is_none());
+    assert_eq!(gui.parent(kept), None);
+    assert!(gui.style(old).is_none());
     // What the new root holds stays shown, and keeps the focus.
     assert_eq!(gui.focused(), Some(field.into()));
     gui.layout();
-    assert!(!gui.get_area(field).unwrap().hidden);
+    assert!(!gui.area(field).unwrap().hidden);
 }
 
 #[test]
@@ -181,7 +181,7 @@ fn swap_root_keeps_the_previous_root() {
     assert_eq!(gui.swap_root(menu), credits.into());
     assert_eq!(gui.swap_root(menu), menu.into());
     gui.layout();
-    assert!(!gui.get_area(menu).unwrap().hidden);
+    assert!(!gui.area(menu).unwrap().hidden);
 }
 
 #[test]
@@ -212,7 +212,7 @@ fn clear_makes_every_id_stale() {
     let new_label = Label::builder("New").build(&mut gui);
     gui.add_child(gui.root(), new_label);
     gui.layout();
-    assert!(!gui.get_area(new_label).unwrap().hidden);
+    assert!(!gui.area(new_label).unwrap().hidden);
 }
 
 #[test]
@@ -233,8 +233,8 @@ fn stale_widget_ids_do_nothing() {
     label.set_text(&mut gui, "Ignored");
     gui.set_enabled(button, false);
     button.set_toggled(&mut gui, true);
-    assert!(!gui.enabled(button), "a deleted node doesn't accept input");
-    assert!(!button.toggled(&gui));
+    assert!(!gui.is_enabled(button), "a deleted node doesn't accept input");
+    assert!(!button.is_toggled(&gui));
     slider.set_value(&mut gui, 0.5);
     assert_eq!(slider.value(&gui), 0.0);
 }
@@ -249,15 +249,15 @@ fn stale_node_ids_do_nothing() {
     gui.delete(deleted);
     gui.delete(dropdown);
 
-    assert!(gui.get_style(deleted).is_none());
-    assert!(gui.get_area(deleted).is_none());
+    assert!(gui.style(deleted).is_none());
+    assert!(gui.area(deleted).is_none());
     gui.modify_style(deleted, |style| style.grow = true);
     gui.set_visibility(deleted, Visibility::Hidden);
     gui.add_child(parent, deleted);
     gui.add_child(deleted, parent);
     gui.add_popup(deleted, PopupAnchor::Below(gui.root()), true);
     assert_eq!(children_of(&gui, parent), []);
-    assert_eq!(gui.get_parent(parent), None);
+    assert_eq!(gui.parent(parent), None);
     assert!(gui.popups.is_empty());
     assert_eq!(dropdown.value(&gui), None);
 }
@@ -287,9 +287,9 @@ fn style_changes_request_layout() {
     gui.set_visibility(a, Visibility::Hidden);
     assert!(gui.needs_layout());
     gui.layout();
-    gui.set_area(PhysicalRect::new(PhysicalPoint::origin(), PhysicalSize::new(800, 600)));
+    gui.set_root_area(PhysicalRect::new(PhysicalPoint::origin(), PhysicalSize::new(800, 600)));
     assert!(!gui.needs_layout(), "the same area doesn't need layout");
-    gui.set_area(PhysicalRect::new(PhysicalPoint::origin(), PhysicalSize::new(640, 480)));
+    gui.set_root_area(PhysicalRect::new(PhysicalPoint::origin(), PhysicalSize::new(640, 480)));
     assert!(gui.needs_layout());
 }
 
@@ -347,7 +347,7 @@ fn add_child_to_same_parent_moves_to_end() {
     gui.add_child(parent, b);
     gui.add_child(parent, a);
     assert_eq!(children_of(&gui, parent), [b, a]);
-    assert_eq!(gui.get_parent(a), Some(parent));
+    assert_eq!(gui.parent(a), Some(parent));
 }
 
 #[test]
@@ -377,12 +377,12 @@ fn surface_border_is_the_node_border() {
     assert_eq!(gui.surface(panel), Some(SurfaceRole::PANEL));
     let [top, right, bottom, left] = gui.theme().surface_border(SurfaceRole::PANEL).unwrap();
     assert_eq!(
-        gui.get_area(panel).unwrap().border,
+        gui.area(panel).unwrap().border,
         PhysicalSideOffsets::new(top, right, bottom, left)
     );
     gui.set_surface(panel, None);
     gui.layout();
-    assert_eq!(gui.get_area(panel).unwrap().border, PhysicalSideOffsets::zero());
+    assert_eq!(gui.area(panel).unwrap().border, PhysicalSideOffsets::zero());
 }
 
 #[test]
@@ -402,20 +402,17 @@ fn metric_style_comes_from_the_theme() {
     assert_ne!(box_size, PhysicalSize::zero());
     gui.set_root(node);
     gui.layout();
-    let measured = gui.get_area(node).unwrap().measured_size;
+    let measured = gui.area(node).unwrap().measured_size;
     assert_eq!(measured, PhysicalSize::splat(control) + box_size);
     // The minimum size is a floor: a larger one in the style wins, a smaller one doesn't.
     gui.modify_style(node, |style| style.min_size = Size::new(control * 2, 1));
     gui.layout();
-    let measured = gui.get_area(node).unwrap().measured_size;
+    let measured = gui.area(node).unwrap().measured_size;
     assert_eq!(measured, PhysicalSize::new(control * 2, control) + box_size);
     // Without the metric style, there is no padding, and only the style's minimum size.
     gui.set_metric_style(node, MetricStyle::new());
     gui.layout();
-    assert_eq!(
-        gui.get_area(node).unwrap().measured_size,
-        PhysicalSize::new(control * 2, 1)
-    );
+    assert_eq!(gui.area(node).unwrap().measured_size, PhysicalSize::new(control * 2, 1));
 }
 
 #[test]
@@ -428,12 +425,12 @@ fn styles_are_in_the_themes_grid_units() {
     // In a corner, so that the window's edges don't pad it.
     let root = Gui::column().cross_align(Align::Start).child(node).build(&mut gui);
     gui.set_root(root);
-    gui.set_area(PhysicalRect::from_size(PhysicalSize::new(800, 600)));
+    gui.set_root_area(PhysicalRect::from_size(PhysicalSize::new(800, 600)));
     gui.set_scale_factor(1.5);
     gui.layout();
     let to_physical = |units: i32| ((units * grid) as f32 * 1.5).round() as i32;
     assert_eq!(
-        gui.get_area(node).unwrap().measured_size,
+        gui.area(node).unwrap().measured_size,
         PhysicalSize::new(to_physical(3), to_physical(2))
     );
 }
@@ -447,15 +444,12 @@ fn fixed_size_comes_from_input_not_the_grid() {
     // In a corner, so that the window's edges don't pad it.
     let root = Gui::column().cross_align(Align::Start).child(node).build(&mut gui);
     gui.set_root(root);
-    gui.set_area(PhysicalRect::from_size(PhysicalSize::new(800, 600)));
+    gui.set_root_area(PhysicalRect::from_size(PhysicalSize::new(800, 600)));
     gui.set_fixed_size(node, FixedSize::new(Some(13), None));
     assert_eq!(gui.fixed_size(node), FixedSize::new(Some(13), None));
     gui.layout();
     let grid = gui.theme().grid();
-    assert_eq!(
-        gui.get_area(node).unwrap().measured_size,
-        PhysicalSize::new(13, 10 * grid)
-    );
+    assert_eq!(gui.area(node).unwrap().measured_size, PhysicalSize::new(13, 10 * grid));
 }
 
 #[test]
@@ -530,8 +524,8 @@ fn segments_are_joined_to_their_neighbors() {
     assert_eq!(single_joined, [Sides::NONE]);
     gui.set_root(row);
     gui.layout();
-    let first = gui.get_area(segments[0]).unwrap().content_rect;
-    let second = gui.get_area(segments[1]).unwrap().content_rect;
+    let first = gui.area(segments[0]).unwrap().content_rect;
+    let second = gui.area(segments[1]).unwrap().content_rect;
     assert_eq!(first.max_x(), second.min_x());
     // The focus indicator follows what a segment draws, which extends over the edge it shares with the one before.
     let overlap = gui.theme().metric_sides(MetricRole::SEGMENT_OVERLAP).unwrap().sides[1] as i32;
@@ -539,7 +533,7 @@ fn segments_are_joined_to_their_neighbors() {
         let button = gui
             .get_widget(WidgetId::<Button<Segment>>(segment, PhantomData))
             .unwrap();
-        button.focus_rect(gui.get_area(segment).unwrap(), gui.theme())
+        button.focus_rect(gui.area(segment).unwrap(), gui.theme())
     };
     assert_eq!(focus_rect(&gui, segments[0]), first);
     assert_eq!(focus_rect(&gui, segments[1]).min_x(), second.min_x() - overlap);
