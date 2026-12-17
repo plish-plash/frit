@@ -191,7 +191,7 @@ pub struct Wayland<A: App> {
 }
 
 /// The app and the backend: what calloop and Wayland dispatch events to.
-pub struct Runtime<A: App> {
+pub(crate) struct Runtime<A: App> {
     pub(crate) app: A,
     pub(crate) state: Wayland<A>,
     pub(crate) hooks: Hooks<A>,

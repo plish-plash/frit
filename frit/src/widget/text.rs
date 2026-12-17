@@ -573,9 +573,9 @@ impl<K: TextKind> TextField<K> {
             None => Zeroizing::new(self.editor.text().to_string()),
         }
     }
-    /// Replaces the text, puts the caret at its end, and forgets the undo history. The handler isn't called. A
-    /// single-line field turns line breaks into spaces.
-    pub fn set_text(&mut self, text: &str) {
+    /// Replaces the text, as the handle's method does. The caller requests layout and updates the context menu's
+    /// commands, because the field can't reach its [`Gui`].
+    fn set_text(&mut self, text: &str) {
         self.set_editor_text(&self.clean(text));
         self.drive(|driver| driver.move_to_text_end());
         self.undo.clear();
@@ -1565,8 +1565,8 @@ impl<K: TextKind> WidgetId<TextField<K>> {
         gui.get_widget(*self)
             .map_or_else(|| K::app_text(Zeroizing::default()), |field| field.text())
     }
-    /// Replaces the text, puts the caret at its end, and forgets the undo history, without calling the handler. Does
-    /// nothing if the field has been deleted.
+    /// Replaces the text, puts the caret at its end, and forgets the undo history, without calling the handler. A
+    /// single-line field turns line breaks into spaces. Does nothing if the field has been deleted.
     pub fn set_text(&self, gui: &mut Gui, text: &str) {
         if let Some(field) = gui.get_widget_mut(*self) {
             field.set_text(text);

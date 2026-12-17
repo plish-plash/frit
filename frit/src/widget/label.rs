@@ -123,11 +123,8 @@ impl Label {
     pub fn is_shortened(&self) -> bool {
         self.text.is_shortened()
     }
-    /// Replaces the text with plain text.
-    ///
-    /// This doesn't request layout, because the label can't reach its [`Gui`]. Prefer [`WidgetId<Label>::set_text`],
-    /// which does.
-    pub fn set_text(&mut self, text: &str) {
+    /// Replaces the text with plain text. The caller requests layout, because the label can't reach its [`Gui`].
+    pub(crate) fn set_text(&mut self, text: &str) {
         self.text.set_text(text);
     }
     /// The color role the text is drawn in, or `None` for the foreground color where it is drawn.
@@ -135,12 +132,12 @@ impl Label {
         self.color
     }
     /// Draws the text in the color the theme gives `role`, or with `None`, in the foreground color where it is drawn.
-    pub fn set_color(&mut self, role: Option<ColorRole>) {
+    pub(crate) fn set_color(&mut self, role: Option<ColorRole>) {
         self.color = role;
     }
-    /// Replaces the text with spans that each have a style of their own: a weight, italic or a color role. The rest
-    /// of the text has the label's font role and color.
-    pub fn set_rich_text<'s>(&mut self, spans: impl IntoIterator<Item = (&'s str, SpanStyle)>) {
+    /// Replaces the text with spans that each have a style of their own. The caller requests layout, as after
+    /// [`set_text`](Self::set_text).
+    pub(crate) fn set_rich_text<'s>(&mut self, spans: impl IntoIterator<Item = (&'s str, SpanStyle)>) {
         self.text.set_rich_text(spans);
     }
 }
@@ -195,6 +192,11 @@ impl Widget for Label {
     }
 }
 impl WidgetId<Label> {
+    /// The text, without the styles of its spans. Lines are separated by newlines. This is the whole text, even where
+    /// the label [shortens](LabelBuilder::ellipsize) it. Empty if the label has been deleted.
+    pub fn text(&self, gui: &Gui) -> String {
+        gui.get_widget(*self).map(|label| label.text()).unwrap_or_default()
+    }
     /// Replaces the text, and requests layout, since the text's size may change. Does nothing if the label has been
     /// deleted.
     pub fn set_text(&self, gui: &mut Gui, text: &str) {
@@ -215,8 +217,9 @@ impl WidgetId<Label> {
             label.set_color(role);
         }
     }
-    /// Replaces the text with styled spans. Does nothing if the label has been deleted. See
-    /// [`set_text`](Self::set_text).
+    /// Replaces the text with spans that each have a style of their own: a weight, italic or a color role. The rest of
+    /// the text has the label's font role and color. Requests layout, as [`set_text`](Self::set_text) does. Does nothing
+    /// if the label has been deleted.
     pub fn set_rich_text<'s>(&self, gui: &mut Gui, spans: impl IntoIterator<Item = (&'s str, SpanStyle)>) {
         if let Some(label) = gui.get_widget_mut(*self) {
             label.set_rich_text(spans);

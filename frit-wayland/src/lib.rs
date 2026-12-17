@@ -89,7 +89,7 @@ pub use smithay_client_toolkit::{
 pub use wayland_client::protocol::wl_output::WlOutput;
 
 use crate::runtime::Hooks;
-pub use crate::runtime::{Runtime, Wayland};
+pub use crate::runtime::Wayland;
 
 /// Runs `app` until it exits: until its last window closes, or a callback calls
 /// [`AppContext::exit`](frit_app::AppContext::exit) or an event handler [`Gui::request_exit`].

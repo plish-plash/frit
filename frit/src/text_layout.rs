@@ -44,7 +44,7 @@ pub enum TextOverflow {
     Ellipsis,
 }
 
-/// How a span of rich text differs from the text around it (see [`Label::set_rich_text`](crate::Label::set_rich_text)).
+/// How a span of rich text differs from the text around it (see [`set_rich_text`](crate::WidgetId::set_rich_text) on a label).
 /// The default changes nothing.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct SpanStyle {

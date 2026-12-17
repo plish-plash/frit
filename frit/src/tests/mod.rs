@@ -382,6 +382,27 @@ fn label_draws_text_wrapped_as_measured() {
 }
 
 #[test]
+fn a_labels_text_is_read_and_changed_through_its_handle() {
+    let mut gui = test_gui();
+    let label = Label::builder("Old").build(&mut gui);
+    gui.set_root(label);
+    gui.layout();
+    assert_eq!(label.text(&gui), "Old");
+    label.set_text(&mut gui, "New");
+    assert!(gui.needs_layout());
+    assert_eq!(label.text(&gui), "New");
+    gui.layout();
+    label.set_rich_text(
+        &mut gui,
+        [("Very ", SpanStyle::default()), ("new", SpanStyle::weight(700))],
+    );
+    assert!(gui.needs_layout());
+    assert_eq!(label.text(&gui), "Very new");
+    gui.delete(label);
+    assert_eq!(label.text(&gui), "");
+}
+
+#[test]
 fn a_word_wider_than_its_label_is_broken() {
     let mut gui = test_gui();
     let path = "/home/me/a/very/long/path/without/any/spaces/to/break/it/at.txt";

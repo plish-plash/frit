@@ -4,7 +4,7 @@ This document describes how frit's parts work: the crates, the core concepts, an
 
 ## Crates
 
-`frit-layout`, `frit-wgpu` and `frit-asset` are internal: apps reach what they need from them through `frit`'s re-exports (and `frit-theme`'s, for asset sources and images), and they have no stability promise of their own.
+`frit-layout`, `frit-wgpu` and `frit-asset` are internal: apps reach what they need from them through `frit`'s re-exports (and `frit-theme`'s, for asset sources and images), and they have no stability promise of their own. `frit` lists its re-exports from `frit-layout` by name, so that only the types apps and widgets use are in its API, and not the functions and traits that lay a tree out.
 
 | Crate | Responsibility | Depends on | Builds for wasm |
 |---|---|---|---|

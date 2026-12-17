@@ -24,9 +24,9 @@
 //!   containers. A builder's `build` creates the node and returns its id, so it can be passed to a parent's `child`.
 //!   The methods every builder shares, such as `grow` and `parent`, come from the [`Builder`] and [`ContainerBuilder`]
 //!   traits.
-//! - **Layout** is constraint-based, with no absolute positioning: see `frit_layout` for [`Style`] and [`Layout`]. The
-//!   tree is laid out again before rendering whenever something changed, measuring again only the nodes that changed,
-//!   their ancestors, and those offered a different space.
+//! - **Layout** is constraint-based, with no absolute positioning: see [`Style`], [`Layout`] and [`Align`]. The tree is
+//!   laid out again before rendering whenever something changed, measuring again only the nodes that changed, their
+//!   ancestors, and those offered a different space.
 //! - **Input.** [`Gui::handle_input`] routes an event to the widgets, topmost first. Each returns an [`InputAction`].
 //!   Events no widget consumed are given back to the host.
 //! - **Deferred events.** Widgets never call app code while input is being routed. They queue [`EventFn`]s through
@@ -198,7 +198,15 @@ mod window;
 use std::{any::Any, marker::PhantomData, rc::Rc};
 
 pub use frit_color::*;
-pub use frit_layout::*;
+/// Layout: the [`Style`] of a node and the types in it, and lengths and positions in each unit. What lays the tree
+/// out with them is internal.
+pub use frit_layout::{
+    Align, Area, Axis, Columns, Direction, FixedSize, Grid, Layout, Limit, Logical, LogicalPoint, LogicalRect,
+    LogicalSideOffsets, LogicalSize, LogicalSizeLimit, LogicalVector, Physical, PhysicalPoint, PhysicalRect,
+    PhysicalSideOffsets, PhysicalSize, PhysicalSizeLimit, PhysicalVector, ScaleFactor, Shrink, Size, SizeLimit, Style,
+    ToPhysical, Visibility,
+};
+use frit_layout::{GridScale, LayoutWidget, Units, measure_and_layout};
 /// Theme data, re-exported for its value types, such as [`Look`](frit_theme::Look).
 pub use frit_theme;
 /// Loading from zip archives, with the `zip` cargo feature.
@@ -294,7 +302,7 @@ fn requiring(theme: Rc<Theme>, roles: RoleSet) -> Result<Rc<Theme>, MissingRoles
 }
 
 /// A node in a [`Gui`]'s tree, holding a boxed [`Widget`].
-pub type Node = frit_layout::Node<NodeId, Box<dyn Widget>>;
+pub(crate) type Node = frit_layout::Node<NodeId, Box<dyn Widget>>;
 
 /// The widget tree, plus the state needed to lay it out, route input to it and draw it.
 ///

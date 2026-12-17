@@ -55,7 +55,7 @@ How the crates depend on each other:
 - `frit-app` (the backend-neutral app API) depends only on `frit`, and `frit-winit` (the winit backend) and `frit-wayland` (the Wayland backend, which builds only on Linux and the BSDs and is empty elsewhere) each on `frit-app`, `frit` and `frit-wgpu`.
 - `tools/atlas` (`frit-atlas`) is a command-line tool, not a library: it rasterizes the atlas's SVGs with `resvg`, which `frit-asset` also uses for SVG images.
 
- `frit` re-exports `frit_color::*` and `frit_layout::*`, the asset sources and image types (which `frit-theme` re-exports from `frit-asset`, since its API takes them), and in `frit::render` the GPU types hosts pass in (`Gpu`, `TargetSize`, `wgpu`), so examples only need `use frit::*` and apps never depend on the internal crates (`frit-layout`, `frit-wgpu`, `frit-asset`), whose crate docs say they are internal. `frit-color` is public and meant to be usable on its own.
+ `frit` re-exports `frit_color::*`, what apps and widgets need of `frit_layout` (listed by name in `frit/src/lib.rs`, so that the engine's own functions and traits stay internal), the asset sources and image types (which `frit-theme` re-exports from `frit-asset`, since its API takes them), and in `frit::render` the GPU types hosts pass in (`Gpu`, `TargetSize`, `wgpu`), so examples only need `use frit::*` and apps never depend on the internal crates (`frit-layout`, `frit-wgpu`, `frit-asset`), whose crate docs say they are internal. `frit-color` is public and meant to be usable on its own.
 
 Key ideas that span several files:
 
