@@ -905,9 +905,9 @@ impl<T: 'static, M: 'static> ListViewBuilder<T, M> {
     /// Makes a single click activate an item, rather than a double-click, for lists whose items act at once, such as a
     /// sidebar of places or a launcher's results. The click selects the item too, and activates it when the button is
     /// released over it, unless the pointer dragged it or a modifier was held (Ctrl+click and Shift+click still only
-    /// select). Enter activates the current item either way. The default is `false`.
-    pub fn activate_on_click(mut self, activate_on_click: bool) -> Self {
-        self.activate_on_click = activate_on_click;
+    /// select). Enter activates the current item either way.
+    pub fn activate_on_click(mut self) -> Self {
+        self.activate_on_click = true;
         self
     }
     /// Creates the list, raising each change of selection with `on_selection`.

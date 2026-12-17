@@ -731,9 +731,9 @@ impl<T: 'static, M: 'static> TreeViewBuilder<T, M> {
     /// Makes a single click activate an item, rather than a double-click, for trees whose items act at once, such as
     /// the folders in a file manager's sidebar. The click selects the item too, and activates it when the button is
     /// released over it, unless the pointer dragged it or a modifier was held. Clicking an arrow doesn't activate the
-    /// item. Enter activates the current item either way. The default is `false`.
-    pub fn activate_on_click(mut self, activate_on_click: bool) -> Self {
-        self.activate_on_click = activate_on_click;
+    /// item. Enter activates the current item either way.
+    pub fn activate_on_click(mut self) -> Self {
+        self.activate_on_click = true;
         self
     }
     /// Creates the tree, raising each change of selection with `on_selection`.

@@ -193,7 +193,7 @@ fn choices(gui: &mut Gui, status: Status) -> WidgetId<GroupBox> {
         });
     // Narrow segments are as small as icon buttons, for short labels.
     let workspace = SegmentedControl::builder("Workspace", [(1, "1"), (2, "2"), (3, "3"), (4, "4")])
-        .narrow(true)
+        .narrow()
         .build(gui, move |mut context, number| {
             status.set_text(context.gui(), &format!("Workspace: {number}."));
         });
@@ -301,18 +301,17 @@ fn text_page(gui: &mut Gui, status: Status) -> NodeId {
         .build(gui, |_, _| {});
     // Segmented controls and sliders can be vertical too. A vertical slider has its least value at the bottom.
     let size = SegmentedControl::builder("Size", [(12, "Small"), (16, "Medium"), (20, "Large")])
-        .vertical(true)
+        .vertical()
         .selected_index(1)
         .build(gui, move |mut context, size| {
             status.set_text(context.gui(), &format!("Size: {size}."));
         });
-    let zoom =
-        Slider::builder("Zoom", 50.0..=200.0)
-            .vertical(true)
-            .value(100.0)
-            .build(gui, move |mut context, zoom| {
-                status.set_text(context.gui(), &format!("Zoomed to {zoom:.0}%."));
-            });
+    let zoom = Slider::builder("Zoom", 50.0..=200.0)
+        .vertical()
+        .value(100.0)
+        .build(gui, move |mut context, zoom| {
+            status.set_text(context.gui(), &format!("Zoomed to {zoom:.0}%."));
+        });
     let row = Gui::row()
         .gap(MetricRole::SPACING_UNRELATED)
         .grow()

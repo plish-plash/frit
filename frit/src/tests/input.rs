@@ -296,7 +296,7 @@ fn slider_handle_moves_from_where_it_was_grabbed() {
 fn vertical_slider_has_zero_at_the_bottom() {
     let mut gui = test_gui();
     let slider = Slider::builder("Value", 0.0..=1.0)
-        .vertical(true)
+        .vertical()
         .modify_style(|style| style.min_size = Size::new(28, 128))
         .build(&mut gui, |_, _| {});
     column_gui(&mut gui, &[slider.into()]);

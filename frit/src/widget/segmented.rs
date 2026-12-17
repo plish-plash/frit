@@ -338,15 +338,15 @@ impl<T: Clone + 'static, M: 'static> SegmentedControlBuilder<T, M> {
         builder
     }
     /// Arranges the segments in a column, from top to bottom. The default is a row, from left to right.
-    pub fn vertical(mut self, vertical: bool) -> Self {
-        self.vertical = vertical;
+    pub fn vertical(mut self) -> Self {
+        self.vertical = true;
         self
     }
     /// Makes each segment at least an icon button's square, [`MetricRole::CONTROL_HEIGHT`] on each side, rather than
     /// [`MetricRole::BUTTON_MIN_WIDTH`] wide, for short labels such as numbers: a desktop's workspaces. A longer label
-    /// still fits. An icon-only control's segments are that square already. The default is `false`.
-    pub fn narrow(mut self, narrow: bool) -> Self {
-        self.narrow = narrow;
+    /// still fits. An icon-only control's segments are that square already.
+    pub fn narrow(mut self) -> Self {
+        self.narrow = true;
         self
     }
     /// Creates the control and its segments, building each with `build_segment` from its index, a builder with its

@@ -483,12 +483,14 @@ fn segments_are_joined_to_their_neighbors() {
     let mut gui = test_gui();
     let joined = |gui: &mut Gui, labels: &[&str], vertical: bool| {
         // The segments touch.
-        let control = SegmentedControl::builder(
+        let mut builder = SegmentedControl::builder(
             "Choice",
             labels.iter().enumerate().map(|(index, label)| (index, *label)),
-        )
-        .vertical(vertical)
-        .build(gui, |_, _| {});
+        );
+        if vertical {
+            builder = builder.vertical();
+        }
+        let control = builder.build(gui, |_, _| {});
         let segments = gui.children(control).to_vec();
         let joined: Vec<Sides> = segments
             .iter()

@@ -13,7 +13,7 @@ fn segment_widths<T: Clone + 'static, M: 'static>(gui: &Gui, control: WidgetId<S
 fn narrow_segments_are_icon_buttons_wide() {
     let mut gui = test_gui();
     let workspaces = SegmentedControl::builder("Workspace", [(1, "1"), (2, "2"), (3, "3")])
-        .narrow(true)
+        .narrow()
         .build(&mut gui, |_, _| {});
     let wide = SegmentedControl::builder("Size", [(1, "1"), (2, "2")]).build(&mut gui, |_, _| {});
     column_gui(&mut gui, &[workspaces.into(), wide.into()]);
@@ -25,7 +25,7 @@ fn narrow_segments_are_icon_buttons_wide() {
     );
     // A longer label still fits.
     let long = SegmentedControl::builder("Long", [(1, "A long label")])
-        .narrow(true)
+        .narrow()
         .build(&mut gui, |_, _| {});
     column_gui(&mut gui, &[long.into()]);
     assert!(segment_widths(&gui, long)[0] > control);

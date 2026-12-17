@@ -54,7 +54,7 @@ fn folder_tree(gui: &mut Gui, top: PathBuf, status: WidgetId<Label>) -> WidgetId
             tree.set_has_children(gui, id, false);
         }
     })
-    .activate_on_click(true)
+    .activate_on_click()
     .on_activated(move |mut context, id| {
         let tree = context.widget();
         let gui = context.gui();

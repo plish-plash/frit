@@ -174,8 +174,8 @@ pub struct SliderBuilder {
 impl SliderBuilder {
     /// Makes the slider vertical, with the start of its range at the bottom, so that Up raises the value. The default
     /// is horizontal, with the start at the left.
-    pub fn vertical(mut self, vertical: bool) -> Self {
-        self.vertical = vertical;
+    pub fn vertical(mut self) -> Self {
+        self.vertical = true;
         self
     }
     /// Makes the value snap to `step`, counted from the start of the range, and the arrow keys move it by one step. The

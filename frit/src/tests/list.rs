@@ -93,7 +93,7 @@ fn activate_on_click() {
         let activated = activated.clone();
         ListView::builder("Places", label_row)
             .items(names(5))
-            .activate_on_click(true)
+            .activate_on_click()
             .on_activated(move |_, index| activated.borrow_mut().push(index))
             .build(&mut gui, |_, _| {})
     };
