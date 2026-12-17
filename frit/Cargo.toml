@@ -1,0 +1,47 @@
+[package]
+name = "frit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A small retained-mode GUI library that enforces good UI practice: widgets, layout, input, accessibility and rendering on wgpu"
+readme = "../README.md"
+keywords = ["gui", "ui", "widgets", "accessibility", "wgpu"]
+categories = ["gui", "accessibility"]
+
+[dependencies]
+log.workspace = true
+frit-asset.workspace = true
+frit-color.workspace = true
+frit-layout.workspace = true
+frit-theme.workspace = true
+frit-wgpu.workspace = true
+accesskit.workspace = true
+bytemuck = { workspace = true, features = ["derive"] }
+etagere.workspace = true
+euclid = { workspace = true, features = ["bytemuck", "serde"] }
+parley = { workspace = true, features = ["std"] }
+skrifa = { workspace = true, features = ["std"] }
+slotmap.workspace = true
+unicode-segmentation.workspace = true
+web-time.workspace = true
+zeno = { workspace = true, features = ["std", "eval"] }
+zeroize = { workspace = true, features = ["alloc"] }
+
+[features]
+# Loading assets from zip archives (`ArchiveSource`).
+zip = ["frit-theme/zip"]
+# Lets the host load system fonts (`SystemFonts`). See the `system` feature of frit-theme.
+system = ["frit-theme/system"]
+# Breaks lines in Thai, Khmer, Lao and Myanmar text, which has no spaces between words, at word boundaries. See the
+# `complex-scripts` feature of frit-theme.
+complex-scripts = ["frit-theme/complex-scripts"]
+
+[package.metadata.docs.rs]
+# Documents `ArchiveSource` and `SystemFonts`.
+features = ["zip", "system"]
+
+[[bench]]
+name = "layout"
+harness = false

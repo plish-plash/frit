@@ -11,16 +11,16 @@
 # exits.
 set -eu
 # Without the headless sway, the example and its dialogs would open on the desktop.
-env="${SILICA_HEADLESS:-}/env"
+env="${FRIT_HEADLESS:-}/env"
 if [ ! -f "$env" ] || [ "${WAYLAND_DISPLAY:-}" != "$(. "$env"; echo "$WAYLAND_DISPLAY")" ]; then
     echo "run tools/headless/start.sh and source the env file it names first" >&2
     exit 1
 fi
-if [ -z "${SILICA_PORTAL_INNER:-}" ]; then
+if [ -z "${FRIT_PORTAL_INNER:-}" ]; then
     state=$(mktemp -d)
     # Set before the bus starts, so that the portal it starts gets them too. Sway's portal configuration picks
     # xdg-desktop-portal-gtk, which D-Bus starts when the app first asks.
-    SILICA_PORTAL_INNER=$state XDG_CURRENT_DESKTOP=sway \
+    FRIT_PORTAL_INNER=$state XDG_CURRENT_DESKTOP=sway \
         XDG_DATA_HOME="$state/data" XDG_CONFIG_HOME="$state/config" XDG_CACHE_HOME="$state/cache" GTK_A11Y=none \
         dbus-run-session -- "$0" "$@" || status=$?
     rm -rf "$state"

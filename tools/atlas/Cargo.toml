@@ -1,11 +1,11 @@
 [package]
-name = "silica-atlas"
+name = "frit-atlas"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "Generates the atlas and configuration files of silica's built-in themes from their SVG sources"
+description = "Generates the atlas and configuration files of frit's built-in themes from their SVG sources"
 publish = false
 
 [dependencies]

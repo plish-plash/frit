@@ -9,9 +9,9 @@
 # Everything runs in its own D-Bus session, so the desktop session's accessibility setting isn't touched.
 set -eu
 here=$(cd "$(dirname "$0")" && pwd)
-if [ -z "${SILICA_ATSPI_INNER:-}" ]; then
+if [ -z "${FRIT_ATSPI_INNER:-}" ]; then
     cargo build --quiet --offline --manifest-path "$here/a11ybus/Cargo.toml"
-    SILICA_ATSPI_INNER=1 exec dbus-run-session -- "$0" "$@" 2>/dev/null
+    FRIT_ATSPI_INNER=1 exec dbus-run-session -- "$0" "$@" 2>/dev/null
 fi
 example=$1
 state=$(mktemp -d)

@@ -1,0 +1,31 @@
+[package]
+name = "frit-winit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The cross-platform desktop backend of the frit GUI library, on winit"
+readme = "../README.md"
+keywords = ["gui", "winit", "desktop", "frit"]
+categories = ["gui"]
+
+[dependencies]
+frit.workspace = true
+frit-app.workspace = true
+frit-wgpu.workspace = true
+euclid.workspace = true
+accesskit_winit.workspace = true
+log.workspace = true
+arboard = { workspace = true, features = ["wayland-data-control"] }
+pollster.workspace = true
+# Linux file dialogs through the portal, belonging to Wayland windows through `xdg-foreign`.
+rfd = { workspace = true, features = ["xdg-portal", "wayland"] }
+winit.workspace = true
+
+[features]
+# Lets the app load system fonts (`SystemFonts`). See the `system` feature of frit-theme.
+system = ["frit/system"]
+# Breaks lines in Thai, Khmer, Lao and Myanmar text, which has no spaces between words, at word boundaries. See the
+# `complex-scripts` feature of frit-theme.
+complex-scripts = ["frit/complex-scripts"]

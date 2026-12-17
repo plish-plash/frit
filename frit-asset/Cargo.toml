@@ -1,0 +1,25 @@
+[package]
+name = "frit-asset"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Asset loading for the frit GUI library (internal: use frit)"
+categories = ["gui"]
+
+[dependencies]
+frit-color.workspace = true
+bytemuck.workspace = true
+euclid.workspace = true
+png.workspace = true
+# Parses and renders SVGs. No text, fonts or raster images, so nothing is read from the system and it builds for the
+# web.
+resvg = { workspace = true, default-features = false }
+serde.workspace = true
+serde-saphyr.workspace = true
+zip = { workspace = true, optional = true }
+
+[features]
+# Loading assets from zip archives (`ArchiveSource`).
+zip = ["dep:zip"]

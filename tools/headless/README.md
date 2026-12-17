@@ -1,20 +1,20 @@
 # Driving the examples headlessly
 
-These tools run silica's examples in a headless sway compositor, so that pointer, keyboard and HiDPI behavior can be
+These tools run frit's examples in a headless sway compositor, so that pointer, keyboard and HiDPI behavior can be
 checked with real input and screenshots, without touching the desktop session. They are for Linux and need `sway`,
 `grim` (screenshots) and `wtype` (keyboard input).
 
 The headless output has no input devices, so `swaymsg seat … cursor` does nothing. `vpointer` provides a pointer
 instead, through the wlroots virtual pointer protocol. It is its own small Cargo workspace (it only builds on Linux),
-and its dependencies are the versions already in silica's `Cargo.lock`, so it builds offline.
+and its dependencies are the versions already in frit's `Cargo.lock`, so it builds offline.
 
 ## Use
 
 From the workspace root:
 
 ```sh
-cargo build -p silica-winit -p silica-wayland --examples
-tools/headless/start.sh my-task && . "$XDG_RUNTIME_DIR/silica-headless-my-task/env"    # sets WAYLAND_DISPLAY, SWAYSOCK and POINTER
+cargo build -p frit-winit -p frit-wayland --examples
+tools/headless/start.sh my-task && . "$XDG_RUNTIME_DIR/frit-headless-my-task/env"    # sets WAYLAND_DISPLAY, SWAYSOCK and POINTER
 
 target/debug/examples/gallery & example=$!
 sleep 2
@@ -44,16 +44,16 @@ with its own pointer, keyboard and output scale:
 - **Read what `start.sh` prints,** and source the env file only if it succeeds (`&&`). When a session with the name is
   running, it says which checkout started it, and fails: pick another name.
 - **Stop only your own.** `stop.sh` leaves a session started from another checkout alone, unless it gets `--force`.
-  `ls -d "$XDG_RUNTIME_DIR"/silica-headless*` lists the sessions, and each one's `owner` file says whose it is.
+  `ls -d "$XDG_RUNTIME_DIR"/frit-headless*` lists the sessions, and each one's `owner` file says whose it is.
 - **Stop examples by their process id,** not with `pkill`, which would stop another session's too.
 
 ## Client-side decorations
 
-Sway draws server-side decorations, so to see `silica-wayland`'s own frame and title bar, ask for client-side ones and
+Sway draws server-side decorations, so to see `frit-wayland`'s own frame and title bar, ask for client-side ones and
 float the window, so that sway doesn't tile it:
 
 ```sh
-SILICA_DECORATIONS=client target/debug/examples/windows &
+FRIT_DECORATIONS=client target/debug/examples/windows &
 sleep 2
 swaymsg floating enable
 ```
@@ -102,11 +102,11 @@ Give each command a moment (0.2 s is enough) before the next one or a screenshot
 - `start.sh` returns as soon as the compositor is up, and its output can be piped. The processes it leaves running
   write only to the files in the state directory.
 - Apps get a logger that prints warnings and errors on stderr, and `RUST_LOG` asks for more: with `RUST_LOG=info`,
-  `silica-winit` and `silica-wayland` say which surface format they picked. `embed` is its own host and installs none, so it prints its
+  `frit-winit` and `frit-wayland` say which surface format they picked. `embed` is its own host and installs none, so it prints its
   format line itself.
-- `silica-wayland`'s examples (`windows`, `panel`) show what winit can't: the dropdown list in `windows` is a popup
+- `frit-wayland`'s examples (`windows`, `panel`) show what winit can't: the dropdown list in `windows` is a popup
   surface of its own, which sway slides and resizes to fit the output, and `panel` reserves space at the top of each
   output with layer-shell. `wl-copy` and `wl-paste` (with `--primary`) check the clipboard and primary selection.
 - Sway's own log is `sway.log` in the session's state directory. Errors about Xwayland and swaybg are harmless.
-- The scripts keep a session's state in `$XDG_RUNTIME_DIR/silica-headless-NAME`, because the paths of Wayland sockets
-  must be short. The env file sets `SILICA_HEADLESS` to it.
+- The scripts keep a session's state in `$XDG_RUNTIME_DIR/frit-headless-NAME`, because the paths of Wayland sockets
+  must be short. The env file sets `FRIT_HEADLESS` to it.

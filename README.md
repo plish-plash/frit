@@ -1,12 +1,12 @@
-# Silica
+# Frit
 
-Silica is a small retained-mode GUI library in Rust for native desktop apps, built on wgpu and parley. It runs on Windows, macOS and Linux, has a native Wayland backend for apps that belong on the Linux desktop, and can be embedded in a host that owns the window and the render loop, such as a game engine.
+Frit is a small retained-mode GUI library in Rust for native desktop apps, built on wgpu and parley. It runs on Windows, macOS and Linux, has a native Wayland backend for apps that belong on the Linux desktop, and can be embedded in a host that owns the window and the render loop, such as a game engine.
 
-Silica is developed on Linux. CI builds it and runs its unit tests on Windows and macOS too, but the examples haven't been tried there yet: [reports are welcome](https://github.com/plish-plash/silica/issues/13).
+Frit is developed on Linux. CI builds it and runs its unit tests on Windows and macOS too, but the examples haven't been tried there yet: [reports are welcome](https://github.com/plish-plash/frit/issues/13).
 
 ## Good practice, enforced
 
-Most toolkits make every kind of interface possible and leave good design to the app. Silica covers less than Qt or GTK, and in exchange it **enforces good UI practice at the cost of generality**: where there is a well-established right way to build an interface, the right way is the easy one, and the alternatives are hard or impossible. Mistakes are caught by the compiler where possible, when a theme loads otherwise, and never while the UI is running.
+Most toolkits make every kind of interface possible and leave good design to the app. Frit covers less than Qt or GTK, and in exchange it **enforces good UI practice at the cost of generality**: where there is a well-established right way to build an interface, the right way is the easy one, and the alternatives are hard or impossible. Mistakes are caught by the compiler where possible, when a theme loads otherwise, and never while the UI is running.
 
 - **Meaning, not appearance.** UI code names what things are (`button.delete`, `panel`, `font.heading`, `spacing.related`), and the theme decides how they look. There are no colors, borders or pixel lengths in layouts, so every app follows the theme, light or dark, and stays on its grid. Apps that need roles of their own add them with a theme extension, checked when the app starts.
 - **Accessible and keyboard-operable by construction.** Every control's accessible name is a required parameter of its builder, and a form shows that name as the control's label, so it is written once. Every widget can be focused and used from the keyboard, and exposed to screen readers through AccessKit. A drag is never the only way to do something: drag sources and drop targets name the command that does the same.
@@ -15,13 +15,13 @@ Most toolkits make every kind of interface possible and leave good design to the
 - **Layout by constraints.** Rows, columns, stacks and grids, with no absolute positioning. Layout runs in whole physical pixels, so edges stay sharp at every display scale, and rows that don't fit shrink in ways the app chooses (squeezing tabs, dropping breadcrumbs into a menu).
 - **Deferred, typed events.** Widgets never call app code while input is dispatched: typed handlers are queued and run afterwards, with access to the whole GUI and the app's state. The app holds typed handles to widgets, never references.
 
-The reasoning behind each rule, and the visual guidelines every theme follows, are in [DESIGN.md](DESIGN.md), and the built-in themes' own visual language is in [silica-theme/themes/DESIGN.md](silica-theme/themes/DESIGN.md).
+The reasoning behind each rule, and the visual guidelines every theme follows, are in [DESIGN.md](DESIGN.md), and the built-in themes' own visual language is in [frit-theme/themes/DESIGN.md](frit-theme/themes/DESIGN.md).
 
 ## A small example
 
 ```rust
-use silica_app::WindowOptions;
-use silica_gui::*;
+use frit_app::WindowOptions;
+use frit::*;
 
 #[derive(Default)]
 struct Profile {
@@ -30,7 +30,7 @@ struct Profile {
 }
 
 fn main() {
-    silica_winit::run(WindowOptions::new("Profile"), Themes::built_in(), Profile::default(), |gui| {
+    frit_winit::run(WindowOptions::new("Profile"), Themes::built_in(), Profile::default(), |gui| {
         // Controls take their name as a parameter: the form shows it as the label, and screen readers read it.
         let name = TextField::builder("Display name")
             .build(gui, |mut context, text| context.app::<Profile>().name = text);
@@ -49,53 +49,55 @@ fn main() {
 }
 ```
 
+This app depends on three crates: `frit`, `frit-app`, and the backend that opens its window, here `frit-winit`. `frit` alone has the GUI but no windows.
+
 The window is sized to fit its content, follows the system's light or dark preference, and the whole form works from the keyboard and with a screen reader.
 
 ## Crates
 
 | Crate | What it is |
 |---|---|
-| `silica-gui` | The widget tree, layout, input, focus, events, accessibility, rendering and the built-in widgets. Embedded hosts use it directly. |
-| `silica-theme` | Themes as data: typed roles, the theme file format, extensions, and the built-in light and dark themes. |
-| `silica-app` | The API desktop apps are written against, shared by both backends. |
-| `silica-winit` | The cross-platform backend, on winit: one window, with popups and dialogs inside it. |
-| `silica-wayland` | The native Linux backend: several windows, menus and dropdowns that extend past the window, dialogs and file dialogs, drag and drop with other apps, client-side decorations, the user's icon theme, and layer-shell and session-lock surfaces for panels and lock screens. |
-| `silica-color` | Linear and gamma-encoded color types with flexible deserialization, usable on their own. |
-| `silica-layout`, `silica-wgpu`, `silica-asset` | Internal: the layout engine, GPU helpers and asset loading underneath. `silica-gui` re-exports what apps and hosts need from them. |
+| `frit` | The widget tree, layout, input, focus, events, accessibility, rendering and the built-in widgets. Every app uses it, with a backend that gives it a window, and embedded hosts use it directly. |
+| `frit-theme` | Themes as data: typed roles, the theme file format, extensions, and the built-in light and dark themes. |
+| `frit-app` | The API desktop apps are written against, shared by both backends. |
+| `frit-winit` | The cross-platform backend, on winit: one window, with popups and dialogs inside it. |
+| `frit-wayland` | The native Linux backend: several windows, menus and dropdowns that extend past the window, dialogs and file dialogs, drag and drop with other apps, client-side decorations, the user's icon theme, and layer-shell and session-lock surfaces for panels and lock screens. |
+| `frit-color` | Linear and gamma-encoded color types with flexible deserialization, usable on their own. |
+| `frit-layout`, `frit-wgpu`, `frit-asset` | Internal: the layout engine, GPU helpers and asset loading underneath. `frit` re-exports what apps and hosts need from them. |
 
-The crates `silica-gui` depends on never read from the system (theme directories, desktop settings, system fonts) unless the host opts in with a cargo feature, so an embedded app stays self-contained. The core crates also build for the web, although no web host is provided.
+The crates `frit` depends on never read from the system (theme directories, desktop settings, system fonts) unless the host opts in with a cargo feature, so an embedded app stays self-contained. The core crates also build for the web, although no web host is provided.
 
 ## Running the examples
 
 ```sh
-cargo run -p silica-winit --example gallery         # widget showcase
-cargo run -p silica-winit --example settings        # a small preferences window
-cargo run -p silica-winit --example table           # a table of files, sorted and resized by its headings, or shown as rows or a grid, with a details pane that follows the window's shape
-cargo run -p silica-winit --example tree            # trees: folders read as they are expanded, and an outline to rearrange
-cargo run -p silica-winit --example list            # list views as rows and as a grid, in splitters, with drag and drop
-cargo run -p silica-winit --example text            # a scroll area with long text; open or drop a text file to show it
-cargo run -p silica-winit --example icons           # the built-in icons on buttons, and pictures
-cargo run -p silica-winit --example messages        # an app with messages from another thread
-cargo run -p silica-winit --example embed           # a host with its own loop and scene, embedding the GUI
-cargo run -p silica-winit --example custom_widget   # how to write a widget of your own, step by step
+cargo run -p frit-winit --example gallery         # widget showcase
+cargo run -p frit-winit --example settings        # a small preferences window
+cargo run -p frit-winit --example table           # a table of files, sorted and resized by its headings, or shown as rows or a grid, with a details pane that follows the window's shape
+cargo run -p frit-winit --example tree            # trees: folders read as they are expanded, and an outline to rearrange
+cargo run -p frit-winit --example list            # list views as rows and as a grid, in splitters, with drag and drop
+cargo run -p frit-winit --example text            # a scroll area with long text; open or drop a text file to show it
+cargo run -p frit-winit --example icons           # the built-in icons on buttons, and pictures
+cargo run -p frit-winit --example messages        # an app with messages from another thread
+cargo run -p frit-winit --example embed           # a host with its own loop and scene, embedding the GUI
+cargo run -p frit-winit --example custom_widget   # how to write a widget of your own, step by step
 ```
 
 On Linux, the Wayland backend has examples of its own:
 
 ```sh
-cargo run -p silica-wayland --example windows   # several windows, menus past the window, dialogs, file dialogs, drag and drop, files on the clipboard
-cargo run -p silica-wayland --example panel     # a layer-shell panel on each output, with a notification bubble
+cargo run -p frit-wayland --example windows   # several windows, menus past the window, dialogs, file dialogs, drag and drop, files on the clipboard
+cargo run -p frit-wayland --example panel     # a layer-shell panel on each output, with a notification bubble
 ```
 
-Set `SILICA_THEME=light` or `SILICA_THEME=dark` to run any example in one theme only.
+Set `FRIT_THEME=light` or `FRIT_THEME=dark` to run any example in one theme only.
 
 ## Documentation
 
-- [DESIGN.md](DESIGN.md): what silica is for, the principles it enforces, and the visual guidelines.
-- [silica-theme/themes/DESIGN.md](silica-theme/themes/DESIGN.md): the built-in themes' visual language.
+- [DESIGN.md](DESIGN.md): what frit is for, the principles it enforces, and the visual guidelines.
+- [frit-theme/themes/DESIGN.md](frit-theme/themes/DESIGN.md): the built-in themes' visual language.
 - [ARCHITECTURE.md](ARCHITECTURE.md): how the parts work, the contracts for widgets and hosts, and the decision log.
-- [GitHub issues](https://github.com/plish-plash/silica/issues): planned work, and what hasn't been tested yet.
-- The API documentation: `cargo doc --workspace --no-deps --open`. The theme file format is in the docs of `silica_theme::Theme` ([source](silica-theme/src/format.md)).
+- [GitHub issues](https://github.com/plish-plash/frit/issues): planned work, and what hasn't been tested yet.
+- The API documentation: `cargo doc --workspace --no-deps --open`. The theme file format is in the docs of `frit_theme::Theme` ([source](frit-theme/src/format.md)).
 
 ## Development
 

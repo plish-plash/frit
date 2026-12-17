@@ -1,0 +1,42 @@
+[package]
+name = "frit-theme"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Themes for the frit GUI library: typed roles, the theme file format, extensions, and built-in light and dark themes"
+readme = "../README.md"
+keywords = ["gui", "theme", "frit"]
+categories = ["gui"]
+
+[dependencies]
+frit-asset.workspace = true
+frit-color.workspace = true
+euclid = { workspace = true, features = ["serde"] }
+# `logging`: ICU4X's data errors (such as no line-breaking dictionary for Thai without the `complex-scripts`
+# feature) go to `log`, rather than to stderr in debug builds.
+icu_provider = { workspace = true, features = ["logging"] }
+log.workspace = true
+# No `system`: system fonts are only reachable with this crate's `system` feature (ARCHITECTURE.md, Theming).
+parley = { workspace = true, features = ["std"] }
+serde = { workspace = true, features = ["derive"] }
+sys-locale.workspace = true
+# `fontconfig-dlopen`: fontconfig is loaded when the program runs, so building needs no fontconfig headers, and the
+# program still runs (without system fonts) where it isn't installed.
+fontique = { workspace = true, optional = true, features = ["system", "fontconfig-dlopen"] }
+
+[features]
+# Loading assets from zip archives (`ArchiveSource`).
+zip = ["frit-asset/zip"]
+# Lets the host load system fonts, for themes that name them and for characters the theme's fonts lack. Embedded apps
+# leave it off, so that frit can't touch system fonts.
+system = ["parley/system", "dep:fontique"]
+# Breaks lines in Thai, Khmer, Lao and Myanmar text, which has no spaces between words, at word boundaries found with
+# ICU4X's dictionaries; without it, such text only breaks at spaces. Chinese and Japanese break between words rather
+# than between any two characters. The dictionaries add about 3 MB to the binary.
+complex-scripts = ["parley/complex-scripts"]
+
+[package.metadata.docs.rs]
+# Documents `ArchiveSource` and `SystemFonts`.
+features = ["zip", "system"]

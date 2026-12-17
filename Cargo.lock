@@ -1205,6 +1205,146 @@ dependencies = [
 ]
 
 [[package]]
+name = "frit"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "bytemuck",
+ "etagere",
+ "euclid",
+ "frit-asset",
+ "frit-color",
+ "frit-layout",
+ "frit-theme",
+ "frit-wgpu",
+ "log",
+ "parley",
+ "skrifa",
+ "slotmap",
+ "unicode-segmentation",
+ "web-time",
+ "zeno",
+ "zeroize",
+]
+
+[[package]]
+name = "frit-app"
+version = "0.1.0"
+dependencies = [
+ "env_logger",
+ "frit",
+ "log",
+]
+
+[[package]]
+name = "frit-asset"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "euclid",
+ "frit-color",
+ "png",
+ "resvg",
+ "serde",
+ "serde-saphyr",
+ "zip",
+]
+
+[[package]]
+name = "frit-atlas"
+version = "0.1.0"
+dependencies = [
+ "color",
+ "png",
+ "resvg",
+ "serde",
+ "serde-saphyr",
+]
+
+[[package]]
+name = "frit-color"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "color",
+ "fast-srgb8",
+ "serde",
+]
+
+[[package]]
+name = "frit-layout"
+version = "0.1.0"
+dependencies = [
+ "euclid",
+ "log",
+ "slotmap",
+]
+
+[[package]]
+name = "frit-theme"
+version = "0.1.0"
+dependencies = [
+ "euclid",
+ "fontique",
+ "frit-asset",
+ "frit-color",
+ "icu_provider",
+ "log",
+ "parley",
+ "serde",
+ "sys-locale",
+]
+
+[[package]]
+name = "frit-wayland"
+version = "0.1.0"
+dependencies = [
+ "accesskit",
+ "accesskit_unix",
+ "calloop 0.14.5",
+ "euclid",
+ "frit",
+ "frit-app",
+ "frit-wgpu",
+ "icon",
+ "log",
+ "percent-encoding",
+ "pollster",
+ "raw-window-handle",
+ "smithay-client-toolkit 0.21.1",
+ "wayland-backend",
+ "wayland-client",
+ "wayland-protocols",
+ "zbus",
+]
+
+[[package]]
+name = "frit-wgpu"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "euclid",
+ "frit-color",
+ "wgpu",
+]
+
+[[package]]
+name = "frit-winit"
+version = "0.1.0"
+dependencies = [
+ "accesskit_winit",
+ "arboard",
+ "euclid",
+ "frit",
+ "frit-app",
+ "frit-wgpu",
+ "log",
+ "pollster",
+ "rfd",
+ "winit",
+]
+
+[[package]]
 name = "futures-core"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3041,146 +3181,6 @@ checksum = "e8688983a5d291cd2220e0f2823aa7b29a2c221ae7066b5815408ea3a3808a34"
 dependencies = [
  "errno",
  "libc",
-]
-
-[[package]]
-name = "silica-app"
-version = "0.1.0"
-dependencies = [
- "env_logger",
- "log",
- "silica-gui",
-]
-
-[[package]]
-name = "silica-asset"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "euclid",
- "png",
- "resvg",
- "serde",
- "serde-saphyr",
- "silica-color",
- "zip",
-]
-
-[[package]]
-name = "silica-atlas"
-version = "0.1.0"
-dependencies = [
- "color",
- "png",
- "resvg",
- "serde",
- "serde-saphyr",
-]
-
-[[package]]
-name = "silica-color"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "color",
- "fast-srgb8",
- "serde",
-]
-
-[[package]]
-name = "silica-gui"
-version = "0.1.0"
-dependencies = [
- "accesskit",
- "bytemuck",
- "etagere",
- "euclid",
- "log",
- "parley",
- "silica-asset",
- "silica-color",
- "silica-layout",
- "silica-theme",
- "silica-wgpu",
- "skrifa",
- "slotmap",
- "unicode-segmentation",
- "web-time",
- "zeno",
- "zeroize",
-]
-
-[[package]]
-name = "silica-layout"
-version = "0.1.0"
-dependencies = [
- "euclid",
- "log",
- "slotmap",
-]
-
-[[package]]
-name = "silica-theme"
-version = "0.1.0"
-dependencies = [
- "euclid",
- "fontique",
- "icu_provider",
- "log",
- "parley",
- "serde",
- "silica-asset",
- "silica-color",
- "sys-locale",
-]
-
-[[package]]
-name = "silica-wayland"
-version = "0.1.0"
-dependencies = [
- "accesskit",
- "accesskit_unix",
- "calloop 0.14.5",
- "euclid",
- "icon",
- "log",
- "percent-encoding",
- "pollster",
- "raw-window-handle",
- "silica-app",
- "silica-gui",
- "silica-wgpu",
- "smithay-client-toolkit 0.21.1",
- "wayland-backend",
- "wayland-client",
- "wayland-protocols",
- "zbus",
-]
-
-[[package]]
-name = "silica-wgpu"
-version = "0.1.0"
-dependencies = [
- "bytemuck",
- "euclid",
- "silica-color",
- "wgpu",
-]
-
-[[package]]
-name = "silica-winit"
-version = "0.1.0"
-dependencies = [
- "accesskit_winit",
- "arboard",
- "euclid",
- "log",
- "pollster",
- "rfd",
- "silica-app",
- "silica-gui",
- "silica-wgpu",
- "winit",
 ]
 
 [[package]]

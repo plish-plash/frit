@@ -1,0 +1,16 @@
+[package]
+name = "frit-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The API desktop apps built with the frit GUI library are written against, shared by its backends"
+readme = "../README.md"
+keywords = ["gui", "desktop", "app", "frit"]
+categories = ["gui"]
+
+[dependencies]
+frit.workspace = true
+env_logger.workspace = true
+log.workspace = true

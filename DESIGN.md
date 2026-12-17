@@ -1,16 +1,16 @@
-# Silica Design
+# Frit Design
 
-This document describes what silica is for, the principles it enforces, and the visual guidelines every theme follows. How the parts work, and the decision log for both documents, are in [ARCHITECTURE.md](ARCHITECTURE.md), and the work that remains is in the [GitHub issues](https://github.com/plish-plash/silica/issues).
+This document describes what frit is for, the principles it enforces, and the visual guidelines every theme follows. How the parts work, and the decision log for both documents, are in [ARCHITECTURE.md](ARCHITECTURE.md), and the work that remains is in the [GitHub issues](https://github.com/plish-plash/frit/issues).
 
 ## Purpose
 
-Silica is a retained-mode GUI library for building native desktop applications in Rust. Its scope is much smaller than Qt or GTK. It can also be embedded in a host application that owns the window and the render loop, such as a game engine. A longer-term aim is for silica to work as a toolkit for Linux desktop applications that follow the user's system theme.
+Frit is a retained-mode GUI library for building native desktop applications in Rust. Its scope is much smaller than Qt or GTK. It can also be embedded in a host application that owns the window and the render loop, such as a game engine. A longer-term aim is for frit to work as a toolkit for Linux desktop applications that follow the user's system theme.
 
-Silica's distinguishing trait is that it **enforces good UI practice**. Where there is a well-established right way to build an interface, silica makes that way the easy one and makes the alternatives hard or impossible. It accepts not being fully general-purpose in exchange.
+Frit's distinguishing trait is that it **enforces good UI practice**. Where there is a well-established right way to build an interface, frit makes that way the easy one and makes the alternatives hard or impossible. It accepts not being fully general-purpose in exchange.
 
 ## Scope
 
-**Targets:** Windows, macOS and Linux desktops, either as standalone applications (written against `silica-app`, on one of its desktop backends) or embedded in a host that already owns a window and a wgpu device.
+**Targets:** Windows, macOS and Linux desktops, either as standalone applications (written against `frit-app`, on one of its desktop backends) or embedded in a host that already owns a window and a wgpu device.
 
 **Non-goals:**
 
@@ -19,8 +19,8 @@ Silica's distinguishing trait is that it **enforces good UI practice**. Where th
 - An animation framework. Simple state transitions (hover, press) are in scope.
 - Rich text editing beyond multi-line plain text with attributes.
 - Mobile platforms.
-- Imitating the native appearance of other toolkits (Windows, macOS, GTK). Silica themes can follow system preferences such as dark mode and the accent color, but silica draws its own widgets.
-- **The web, as a supported target.** However, the core crates (`silica-color`, `silica-layout`, `silica-wgpu`, `silica-asset`, `silica-theme` without its `system` feature, and `silica-gui`) are kept compatible with `wasm32-unknown-unknown`, and CI checks that they build for it. A web host is not provided. See the [decision log](ARCHITECTURE.md#decision-log) for what this costs.
+- Imitating the native appearance of other toolkits (Windows, macOS, GTK). Frit themes can follow system preferences such as dark mode and the accent color, but frit draws its own widgets.
+- **The web, as a supported target.** However, the core crates (`frit-color`, `frit-layout`, `frit-wgpu`, `frit-asset`, `frit-theme` without its `system` feature, and `frit`) are kept compatible with `wasm32-unknown-unknown`, and CI checks that they build for it. A web host is not provided. See the [decision log](ARCHITECTURE.md#decision-log) for what this costs.
 
 ---
 
@@ -36,7 +36,7 @@ Code that builds the UI says what things *are*, never what they look like. Color
 *Why:* apps look consistent, every theme (light, dark, high contrast) works everywhere, and the interface communicates intent rather than decoration.
 
 ### 2. Themes own appearance; apps extend themes
-No theme can predict every role an application needs. Instead of letting apps bypass the theme, silica lets apps **extend** it: an app ships a small theme extension that defines its own roles (`status.warning`, `chess.square.dark`), with values for each kind of base theme. UI code still uses roles only, and the app still controls its own appearance.
+No theme can predict every role an application needs. Instead of letting apps bypass the theme, frit lets apps **extend** it: an app ships a small theme extension that defines its own roles (`status.warning`, `chess.square.dark`), with values for each kind of base theme. UI code still uses roles only, and the app still controls its own appearance.
 
 Theme metrics (minimum sizes, padding, font sizes) also live in the theme. Widgets contain no appearance constants, and app layouts are spaced with metric roles named by what each space separates (`spacing.related`, `spacing.section`), never in pixels, and size what they need to in the theme's grid units. The padding inside a window or a panel belongs to the container, not to the app (see [Surfaces and borders](#surfaces-and-borders)).
 
@@ -47,7 +47,7 @@ A mistake should be caught at the earliest possible point, in this order of pref
 2. **At load time**, for things that are data and so can't be checked by the compiler, such as theme files. Loading fails with a clear error naming what is missing.
 3. **Never during interaction or drawing.** No user mistake should cause a panic or silent misbehavior while the UI is running.
 
-The limit is ergonomics: compile-time checking must not make the API cumbersome or prevent apps from using their own types. Where silica accepts a run-time check for this reason, it is listed in the [decision log](ARCHITECTURE.md#decision-log).
+The limit is ergonomics: compile-time checking must not make the API cumbersome or prevent apps from using their own types. Where frit accepts a run-time check for this reason, it is listed in the [decision log](ARCHITECTURE.md#decision-log).
 
 ### 4. Layout by constraints, never by coordinates
 Widgets are placed by containers using direction, alignment, gap, grow and minimum and maximum sizes. There is no absolute positioning.
@@ -73,7 +73,7 @@ Every interactive widget can be focused and operated without a pointer. Tab orde
 Every widget exposes its role, name, state and actions to assistive technology (through AccessKit). Where a widget would otherwise have no accessible name (an icon-only button, for example), the builder requires one. Buttons and check boxes are named by their labels, and a button without one (a button with an icon as its content) takes a name when its builder is created, as sliders and dropdowns do. The compiler checks it: the name is a required parameter. A control's name is written once: a form shows it as the control's label, rather than the app writing the label's text again beside it.
 
 ### 9. Platform conventions win
-Silica follows established desktop behavior rather than inventing its own:
+Frit follows established desktop behavior rather than inventing its own:
 
 - Buttons activate on pointer **release** inside the widget, so dragging off cancels.
 - Escape closes popups and dialogs. Enter triggers the default action.
@@ -84,12 +84,12 @@ Silica follows established desktop behavior rather than inventing its own:
 - Forms line up their controls in a column, with the labels in the column before them. Clicking a form's label focuses its control.
 
 ### 10. Resolution independence
-All sizes that apps and themes write are in units independent of the display: styles in the theme's grid units, and metrics and font sizes in logical pixels. Silica applies the display scale factor, and lays out and draws in whole physical pixels, so edges stay sharp at every scale. See [ARCHITECTURE.md, Units and scaling](ARCHITECTURE.md#units-and-scaling).
+All sizes that apps and themes write are in units independent of the display: styles in the theme's grid units, and metrics and font sizes in logical pixels. Frit applies the display scale factor, and lays out and draws in whole physical pixels, so edges stay sharp at every scale. See [ARCHITECTURE.md, Units and scaling](ARCHITECTURE.md#units-and-scaling).
 
 ### 11. Platform-agnostic core
-`silica-gui` doesn't depend on a windowing library. Input arrives through small traits, rendering uses wgpu, and the desktop backends are just hosts like any other.
+`frit` doesn't depend on a windowing library. Input arrives through small traits, rendering uses wgpu, and the desktop backends are just hosts like any other.
 
-*Why:* silica can be embedded in a host that owns the window, such as a game engine. This also keeps the core crates usable on the web.
+*Why:* frit can be embedded in a host that owns the window, such as a game engine. This also keeps the core crates usable on the web.
 
 ### 12. Actions where their objects are
 An action is offered next to what it acts on, not collected somewhere else. There is **no menu bar**.
@@ -112,7 +112,7 @@ It's better to have fewer widgets that are complete (keyboard, accessibility, di
 
 ## Visual guidelines
 
-Silica doesn't prescribe how things look: themes do. It prescribes what the look must say. The guidelines below hold for every theme. Silica enforces them where that is cheap (the roles a theme must define, the shapes widgets draw, and where borders and padding go), and the rest are best practice for theme authors, not load errors. The built-in themes' own visual language, one way of following them, is in [silica-theme/themes/DESIGN.md](silica-theme/themes/DESIGN.md).
+Frit doesn't prescribe how things look: themes do. It prescribes what the look must say. The guidelines below hold for every theme. Frit enforces them where that is cheap (the roles a theme must define, the shapes widgets draw, and where borders and padding go), and the rest are best practice for theme authors, not load errors. The built-in themes' own visual language, one way of following them, is in [frit-theme/themes/DESIGN.md](frit-theme/themes/DESIGN.md).
 
 ### Visuals imply function
 **Anything that interacts like a button looks like a button.** A theme chooses the cues that mark something as interactive (raised edges, rounded corners, a fill of its own, or several of them), and every button-like widget has them: buttons, check boxes, dropdown buttons, segmented controls, inactive tabs, and slider and scrollbar handles.
@@ -148,7 +148,7 @@ Borders carry meaning, so they come only from **surfaces** and **lines** (separa
 - **Trees** are list views whose items are inside each other. An item is indented from the one it is inside, and a small arrow before it, with no button around it, says that it has others inside it: pointing right while it is collapsed, and down while it is expanded. An item with none keeps the arrow's space, so that siblings line up. There are no lines between levels.
 - **Group boxes** are a heading above a panel: the heading names the group, and the panel frames its controls.
 - **Regions are framed.** Whatever holds content that fills part of a window has a frame of its own: panels, scroll areas, list views, splitters, the panels of tab views and group boxes, and multi-line text fields. A text field's frame looks like a field; every other region's frame is a panel's. Controls aren't regions, even framed ones: a single-line text field or a spin box keeps its whole frame and its padding wherever it is.
-- **Borders merge.** A frame is never drawn beside another border. Where a region reaches the edge of the container it is in, it extends over that container's padding to its border, and that side of its frame merges with the border, so the line is drawn once. A list view that fills a tab page shows only the page's border, and a splitter that fills a window, with a list view in each pane, shows only the window's edge and the divider. Two regions side by side share one line, as the segments of a segmented control do. The edges of a window count as a border whether or not silica draws them, and so do the edges of an embedded GUI.
+- **Borders merge.** A frame is never drawn beside another border. Where a region reaches the edge of the container it is in, it extends over that container's padding to its border, and that side of its frame merges with the border, so the line is drawn once. A list view that fills a tab page shows only the page's border, and a splitter that fills a window, with a list view in each pane, shows only the window's edge and the divider. Two regions side by side share one line, as the segments of a segmented control do. The edges of a window count as a border whether or not frit draws them, and so do the edges of an embedded GUI.
 - **Lines divide.** Separators and splitters' dividers are lines that divide the container they are in into sections, so each runs across it from border to border, and they look like the borders of panels, so that a divider and the frame it meets read as one structure. A separator isn't decoration between controls in a row: commands are grouped in action bars.
 - **Padding belongs to the container.** Content is padded from each border, line and region's frame around it by the padding of the container it is in: `window.padding` in a window, `panel.padding` in a panel. A container's surface says how much, since the padding is named after it (a `bar` surface's is `bar.padding`), so an app's own kind of container, such as a desktop panel's thin bar, has its padding in the theme rather than in the app. Apps never pad anything: they only choose the gaps between things. So in a file manager's pane, a breadcrumbs bar above a list view is padded from the pane's edges and from the list's frame, while the list fills the rest of the pane.
 - **Content lines up.** What is attached to a region (a tab view's tabs, a list view's selection action bar) stays the container's padding from its edges where the region merges, in line with the content around it. The content of a list's rows is padded as far from the list's frame as content is from a border, so it lines up with the content around the list.
@@ -159,7 +159,7 @@ Borders carry meaning, so they come only from **surfaces** and **lines** (separa
 - A surface's border, for layout, is the border of its image: the part of its nine-slice outside the middle.
 
 ### Color and contrast
-- **Buttons are gray; color shows what a few of them do.** Color belongs to commands, not buttons: a command's role (`button.delete`, `button.warning`, `button.create`, `button.send`, or an app's own) tints the buttons built from it, so the few actions worth telling apart at a glance stand out, and a plain push button can't be colored for decoration. Menu items look the same whatever their command's role. The **default button** (the one Enter triggers), a dialog's affirmative action, is drawn as `button.default` whatever its role, but it isn't a role: it is a property of the window, so there is one, and a dialog makes its confirming button the default while it is shown. A delete button is never the default (principle 9), and silica refuses to make one the default.
+- **Buttons are gray; color shows what a few of them do.** Color belongs to commands, not buttons: a command's role (`button.delete`, `button.warning`, `button.create`, `button.send`, or an app's own) tints the buttons built from it, so the few actions worth telling apart at a glance stand out, and a plain push button can't be colored for decoration. Menu items look the same whatever their command's role. The **default button** (the one Enter triggers), a dialog's affirmative action, is drawn as `button.default` whatever its role, but it isn't a role: it is a property of the window, so there is one, and a dialog makes its confirming button the default while it is shown. A delete button is never the default (principle 9), and frit refuses to make one the default.
 - **The accent color is for focus, and the selection color for selection.** Check marks use the text color, not the accent.
 - **Contrast is measured with APCA** (the Accessible Perceptual Contrast Algorithm) as a lightness contrast, Lc. Unlike WCAG 2's ratio, it accounts for how light the colors are and for which one is darker, so a dark theme is held to the same readability as a light one.
 - **Text is readable on everything it is drawn on:** Lc 90 on the background, APCA's preferred level for body text, and Lc 75, its minimum, on controls, fields and selections. Dim text meets Lc 60 on the background.

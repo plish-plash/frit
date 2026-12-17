@@ -1,31 +1,31 @@
 [workspace]
-members = ["silica-asset", "silica-color", "silica-gui", "silica-layout", "silica-theme", "silica-wgpu", "silica-app", "silica-wayland", "silica-winit", "tools/atlas"]
+members = ["frit", "frit-asset", "frit-color", "frit-layout", "frit-theme", "frit-wgpu", "frit-app", "frit-wayland", "frit-winit", "tools/atlas"]
 resolver = "3"
 
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-repository = "https://github.com/plish-plash/silica"
+repository = "https://github.com/plish-plash/frit"
 # parley and fontique need 1.96.
 rust-version = "1.96"
 
 # Versions only. Each crate enables the features it uses itself, so that it builds on its own (CI checks this).
 [workspace.dependencies]
-silica-app = { path = "silica-app", version = "0.1.0" }
-silica-asset = { path = "silica-asset", version = "0.1.0" }
-silica-color = { path = "silica-color", version = "0.1.0" }
-silica-gui = { path = "silica-gui", version = "0.1.0" }
-silica-layout = { path = "silica-layout", version = "0.1.0" }
-silica-theme = { path = "silica-theme", version = "0.1.0" }
-silica-wgpu = { path = "silica-wgpu", version = "0.1.0" }
+frit = { path = "frit", version = "0.1.0" }
+frit-app = { path = "frit-app", version = "0.1.0" }
+frit-asset = { path = "frit-asset", version = "0.1.0" }
+frit-color = { path = "frit-color", version = "0.1.0" }
+frit-layout = { path = "frit-layout", version = "0.1.0" }
+frit-theme = { path = "frit-theme", version = "0.1.0" }
+frit-wgpu = { path = "frit-wgpu", version = "0.1.0" }
 
 accesskit = "0.25"
 accesskit_unix = { version = "0.24", default-features = false }
 accesskit_winit = "0.34"
 arboard = { version = "3.7", default-features = false }
 bytemuck = "1.25"
-# silica-wayland's event loop.
+# frit-wayland's event loop.
 calloop = "0.14"
 # Only the atlas tool converts colors with it.
 color = "0.3"
@@ -37,23 +37,23 @@ euclid = "0.22"
 fast-srgb8 = "1.0"
 # The version parley uses. Only for its `logging` feature.
 icu_provider = { version = "2.4", default-features = false }
-# The version parley uses. silica-theme enables its system backends (fontconfig, DirectWrite, CoreText) only with
+# The version parley uses. frit-theme enables its system backends (fontconfig, DirectWrite, CoreText) only with
 # its `system` feature.
 fontique = { version = "0.14", default-features = false }
-# silica-wayland finds the icons of the user's freedesktop icon theme with it.
+# frit-wayland finds the icons of the user's freedesktop icon theme with it.
 icon = { version = "0.2", default-features = false }
 log = "0.4"
-# Text layout and editing. Its `system` feature (system fonts) is only enabled by silica-theme's.
+# Text layout and editing. Its `system` feature (system fonts) is only enabled by frit-theme's.
 parley = { version = "0.14", default-features = false }
 png = "0.18"
-# silica-wayland decodes the file URIs the file chooser portal answers with.
+# frit-wayland decodes the file URIs the file chooser portal answers with.
 percent-encoding = "2.3"
 pollster = "1.0"
-# silica-wayland hands wgpu its Wayland surfaces with it.
+# frit-wayland hands wgpu its Wayland surfaces with it.
 raw-window-handle = "0.6"
-# silica-winit shows each platform's file dialogs with it.
+# frit-winit shows each platform's file dialogs with it.
 rfd = { version = "0.18", default-features = false }
-# Renders SVGs: images in silica-asset, and the atlas in the atlas tool. Crates turn off its default features, which
+# Renders SVGs: images in frit-asset, and the atlas in the atlas tool. Crates turn off its default features, which
 # read system fonts.
 resvg = "0.51"
 serde = "1.0"
@@ -61,7 +61,7 @@ serde-saphyr = "3.0"
 # Reads glyph outlines, color glyphs and bitmaps for the glyph atlas. Uses the same read-fonts as parley.
 skrifa = { version = "0.50", default-features = false }
 slotmap = "1.1"
-# silica-wayland speaks Wayland with these.
+# frit-wayland speaks Wayland with these.
 smithay-client-toolkit = { version = "0.21", default-features = false }
 unicode-segmentation = "1.12"
 sys-locale = "0.3"
@@ -71,7 +71,7 @@ wayland-client = "0.31"
 wayland-protocols = "0.32"
 wgpu = "31.0"
 winit = "0.30"
-# silica-wayland reads the desktop's light or dark preference and icon theme from the XDG desktop portal with it, as
+# frit-wayland reads the desktop's light or dark preference and icon theme from the XDG desktop portal with it, as
 # accesskit_unix talks to assistive technology.
 zbus = { version = "5.19", default-features = false }
 # Rasterizes glyph outlines.

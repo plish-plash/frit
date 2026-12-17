@@ -5,10 +5,10 @@ edition = "2024"
 license = "MIT"
 publish = false
 
-# Not part of silica's workspace: it only builds on Linux, and CI checks the workspace on every platform.
+# Not part of frit's workspace: it only builds on Linux, and CI checks the workspace on every platform.
 [workspace]
 
 [dependencies]
-# The versions in silica's Cargo.lock (through winit), so it builds offline.
+# The versions in frit's Cargo.lock (through winit), so it builds offline.
 wayland-client = "=0.31.15"
 wayland-protocols-wlr = { version = "=0.3.12", features = ["client"] }

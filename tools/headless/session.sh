@@ -11,7 +11,7 @@ session() {
         ;;
     esac
     # The state lives in the runtime directory: socket paths must be short.
-    state=$runtime/silica-headless${name:+-$name}
+    state=$runtime/frit-headless${name:+-$name}
 }
 # The checkout the script is run from, which owns the sessions started there.
 checkout() {

@@ -1,0 +1,15 @@
+[package]
+name = "frit-wgpu"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The wgpu helpers of the frit GUI library (internal: use frit)"
+categories = ["gui", "rendering"]
+
+[dependencies]
+frit-color.workspace = true
+bytemuck.workspace = true
+euclid = { workspace = true, features = ["bytemuck"] }
+wgpu.workspace = true

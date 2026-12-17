@@ -1,5 +1,5 @@
 #!/bin/sh
-# Starts a headless sway and a virtual pointer, for driving silica's examples without touching the desktop session.
+# Starts a headless sway and a virtual pointer, for driving frit's examples without touching the desktop session.
 # Usage: start.sh [NAME], then source the env file it names to point Wayland clients, swaymsg and the pointer at it. Each
 # name is a session of its own, so agents working at the same time don't share one. See README.md.
 set -eu
@@ -65,7 +65,7 @@ echo $! >"$state/keyboard.pid"
 cat >"$state/env" <<ENV
 export WAYLAND_DISPLAY=$display
 export SWAYSOCK=$SWAYSOCK
-export SILICA_HEADLESS=$state
+export FRIT_HEADLESS=$state
 export POINTER=$state/pointer
 unset DISPLAY
 ENV
