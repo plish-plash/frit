@@ -115,17 +115,9 @@ Set `FRIT_THEME=light` or `FRIT_THEME=dark` to run any example in one theme only
 - [GitHub issues](https://github.com/plish-plash/frit/issues): planned work, and what hasn't been tested yet.
 - The API documentation: [docs.rs/frit](https://docs.rs/frit), or `cargo doc --workspace --no-deps --open` for every crate. The theme file format is in the docs of `frit_theme::Theme` ([source](https://github.com/plish-plash/frit/blob/main/frit-theme/src/format.md)).
 
-## Development
+## Contributing
 
-Formatting uses unstable rustfmt options, so it needs nightly:
-
-```sh
-cargo +nightly fmt
-cargo clippy --workspace --all-targets -- -D warnings
-cargo test --workspace
-```
-
-[tools/headless](https://github.com/plish-plash/frit/blob/main/tools/headless/README.md) runs the examples in a headless sway, to drive them with real input and take screenshots without touching the desktop session.
+Contributions are welcome, and so is discussion of frit's design principles. [CONTRIBUTING.md](https://github.com/plish-plash/frit/blob/main/CONTRIBUTING.md) says how to propose a change, which checks to run, and how to test input, layout and drawing.
 
 ## License
 
