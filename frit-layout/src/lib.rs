@@ -135,7 +135,7 @@ pub type LogicalSize = euclid::Size2D<i32, Logical>;
 pub type LogicalRect = euclid::Rect<i32, Logical>;
 /// Per-side widths (top, right, bottom, left) in logical pixels, such as a node's [border](Node::border).
 pub type LogicalSideOffsets = euclid::SideOffsets2D<i32, Logical>;
-/// A size on each axis that may be missing, in logical pixels: [`Node::fixed_size`].
+/// A width and a height in logical pixels, each of which may be missing: [`Node::fixed_size`], for one.
 pub type FixedSize = euclid::Size2D<Option<i32>, Logical>;
 
 /// A position in layout coordinates, in physical pixels.

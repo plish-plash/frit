@@ -80,7 +80,7 @@ mod protocols;
 mod runtime;
 mod window;
 
-use frit::{Gui, NodeId, Themes};
+use frit::{FixedSize, Gui, LogicalSideOffsets, LogicalSize, NodeId, Themes};
 use frit_app::{App, AppContext, SingleWindow, WindowId, WindowOptions};
 pub use smithay_client_toolkit::{
     output::OutputInfo,
@@ -206,20 +206,32 @@ pub enum LockState {
     Finished,
 }
 
-/// How a layer surface is placed. See the `wlr-layer-shell` protocol for the exact meaning of each field.
-#[derive(Debug, Clone)]
+/// How a layer surface is placed. Create one with [`new`](Self::new). See the `wlr-layer-shell` protocol for the exact
+/// meaning of each field.
+///
+/// ```ignore-windows,ignore-apple
+/// use frit_wayland::{Anchor, ExclusiveZone, Layer, LayerOptions};
+///
+/// // A panel along the top of the output, as high as its GUI, which windows don't cover.
+/// let options = LayerOptions::new(Layer::Top, "myapp-panel")
+///     .anchor(Anchor::TOP | Anchor::LEFT | Anchor::RIGHT)
+///     .exclusive_zone(ExclusiveZone::OwnSize);
+/// ```
+#[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub struct LayerOptions {
     /// The layer: `Top` for panels, `Overlay` for launchers, notifications and on-screen displays.
     pub layer: Layer,
     /// The edges the surface is attached to. Anchoring to two opposite edges stretches it along that axis.
     pub anchor: Anchor,
-    /// The size in logical pixels. Zero along an axis anchored at both ends stretches the surface along it; zero along
-    /// another axis sizes it to fit its GUI, and to fit it again whenever its size changes.
-    pub size: (u32, u32),
+    /// The width and height in logical pixels, each of which may be `None`: then an axis along which the surface is
+    /// anchored at both ends is stretched between them, and another is sized to fit the GUI, and to fit it again
+    /// whenever its size changes.
+    pub size: FixedSize,
     /// Whether the surface reserves space along its edge, so that windows don't cover it.
     pub exclusive_zone: ExclusiveZone,
-    /// Margins from the anchored edges, in logical pixels: top, right, bottom, left.
-    pub margin: (i32, i32, i32, i32),
+    /// Margins from the anchored edges, in logical pixels. The sides that aren't anchored have none.
+    pub margin: LogicalSideOffsets,
     /// Whether the surface takes the keyboard focus: `Exclusive` for a launcher, `None` for a panel.
     /// With [`KeyboardInteractivity::None`], the surface still takes the keyboard while a modal popup of it is open,
     /// such as a dropdown's list or a popover, and gives it back when that closes.
@@ -242,12 +254,54 @@ impl LayerOptions {
         LayerOptions {
             layer,
             anchor: Anchor::empty(),
-            size: (0, 0),
+            size: FixedSize::new(None, None),
             exclusive_zone: ExclusiveZone::None,
-            margin: (0, 0, 0, 0),
+            margin: LogicalSideOffsets::zero(),
             keyboard: KeyboardInteractivity::None,
             namespace: namespace.into(),
             transparent: false,
         }
+    }
+    /// Sets the edges the surface is attached to (see [`anchor`](Self::anchor)).
+    pub fn anchor(mut self, anchor: Anchor) -> Self {
+        self.anchor = anchor;
+        self
+    }
+    /// Sets the width and height, in logical pixels.
+    pub fn size(mut self, size: LogicalSize) -> Self {
+        self.size = FixedSize::new(Some(size.width), Some(size.height));
+        self
+    }
+    /// Sets the width alone, in logical pixels, such as that of a panel stretched along a side of the output.
+    pub fn width(mut self, width: i32) -> Self {
+        self.size.width = Some(width);
+        self
+    }
+    /// Sets the height alone, in logical pixels, such as that of a panel stretched along the top of the output.
+    pub fn height(mut self, height: i32) -> Self {
+        self.size.height = Some(height);
+        self
+    }
+    /// Sets whether the surface reserves space along its edge. The default is [`ExclusiveZone::None`].
+    pub fn exclusive_zone(mut self, zone: ExclusiveZone) -> Self {
+        self.exclusive_zone = zone;
+        self
+    }
+    /// Sets the margins from the anchored edges, in logical pixels.
+    pub fn margin(mut self, margin: LogicalSideOffsets) -> Self {
+        self.margin = margin;
+        self
+    }
+    /// Sets whether the surface takes the keyboard focus (see [`keyboard`](Self::keyboard)). The default is
+    /// [`KeyboardInteractivity::None`].
+    pub fn keyboard(mut self, keyboard: KeyboardInteractivity) -> Self {
+        self.keyboard = keyboard;
+        self
+    }
+    /// Sets whether the surface shows what is behind it where its GUI draws nothing (see
+    /// [`transparent`](Self::transparent)). The default is `false`.
+    pub fn transparent(mut self, transparent: bool) -> Self {
+        self.transparent = transparent;
+        self
     }
 }

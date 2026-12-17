@@ -142,11 +142,9 @@ impl Panel {
         }
     }
     fn open_panel(&mut self, context: &mut AppContext<Self>, output: &WlOutput) {
-        let options = LayerOptions {
-            anchor: Anchor::TOP | Anchor::LEFT | Anchor::RIGHT,
-            exclusive_zone: ExclusiveZone::OwnSize,
-            ..LayerOptions::new(Layer::Top, "frit-panel")
-        };
+        let options = LayerOptions::new(Layer::Top, "frit-panel")
+            .anchor(Anchor::TOP | Anchor::LEFT | Anchor::RIGHT)
+            .exclusive_zone(ExclusiveZone::OwnSize);
         let mut clock_label = None;
         let Some(wayland) = context.wayland() else {
             return;
@@ -202,10 +200,7 @@ impl Panel {
         self.close_bubble(context);
         self.notifications += 1;
         let text = format!("Notification {}: this bubble fits its text.", self.notifications);
-        let options = LayerOptions {
-            anchor: Anchor::TOP | Anchor::RIGHT,
-            ..LayerOptions::new(Layer::Overlay, "frit-notification")
-        };
+        let options = LayerOptions::new(Layer::Overlay, "frit-notification").anchor(Anchor::TOP | Anchor::RIGHT);
         let Some(wayland) = context.wayland() else {
             return;
         };

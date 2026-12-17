@@ -193,8 +193,8 @@ pub(crate) struct AppWindow {
     grab_inside: u32,
     /// An ordinary window's state from its last configure.
     pub toplevel_state: ToplevelState,
-    /// Along which axes the window is sized to fit its GUI: a layer surface's axes of size 0 that aren't stretched,
-    /// and both axes of an ordinary window opened without a size.
+    /// Along which axes the window is sized to fit its GUI: a layer surface's axes without a size that aren't
+    /// stretched, and both axes of an ordinary window opened without a size.
     pub fit_content: (bool, bool),
     /// How a layer surface is placed.
     pub layer_options: Option<LayerOptions>,

@@ -822,9 +822,10 @@ impl<A: App> Wayland<A> {
                     // Along an axis that isn't fitted it asks for what its options say again, not for the size it was
                     // given: 0 stretches it between its anchors, also when the output changes size.
                     let (fit_width, fit_height) = window.fit_content;
+                    let (width, height) = options.requested_size();
                     let size = (
-                        if fit_width { size.0 } else { options.size.0 },
-                        if fit_height { size.1 } else { options.size.1 },
+                        if fit_width { size.0 } else { width },
+                        if fit_height { size.1 } else { height },
                     );
                     options.apply(&layer, size, window.layer_keyboard());
                     layer.commit();
@@ -1127,7 +1128,7 @@ impl<A: App> Wayland<A> {
         let id = self.next_window_id();
         let gui = self.new_gui(build, true);
         let scale = self.output_scale(output);
-        let window = self.insert(id, Role::Layer(layer.clone()), gui, options.size, scale);
+        let window = self.insert(id, Role::Layer(layer.clone()), gui, options.requested_size(), scale);
         window.wants_keyboard = options.keyboard != KeyboardInteractivity::None;
         window.fit_content = options.fit_content();
         window.layer_options = Some(options.clone());
@@ -1156,10 +1157,7 @@ impl<A: App> Wayland<A> {
         window.fit_content = options.fit_content();
         window.layer_options = Some(options.clone());
         window.set_transparent(&self.gpu, options.transparent);
-        window.logical_size = (
-            if window.fit_content.0 { 0 } else { options.size.0 },
-            if window.fit_content.1 { 0 } else { options.size.1 },
-        );
+        window.logical_size = options.requested_size();
         let size = window.fitted_size();
         options.apply(&layer, size, window.layer_keyboard());
         layer.commit();
@@ -1589,12 +1587,17 @@ impl<A: App> Backend<A> for Wayland<A> {
 }
 
 impl LayerOptions {
-    /// Along which axes the surface is sized to fit its GUI: those of size 0 that aren't anchored at both ends.
+    /// Along which axes the surface is sized to fit its GUI: those without a size that aren't anchored at both ends.
     fn fit_content(&self) -> (bool, bool) {
         (
-            self.size.0 == 0 && !self.anchor.contains(Anchor::LEFT | Anchor::RIGHT),
-            self.size.1 == 0 && !self.anchor.contains(Anchor::TOP | Anchor::BOTTOM),
+            self.size.width.is_none() && !self.anchor.contains(Anchor::LEFT | Anchor::RIGHT),
+            self.size.height.is_none() && !self.anchor.contains(Anchor::TOP | Anchor::BOTTOM),
         )
+    }
+    /// The size as the protocol has it: 0 along an axis without one, which stretches the surface along it.
+    fn requested_size(&self) -> (u32, u32) {
+        let length = |length: Option<i32>| length.map_or(0, |length| length.max(1) as u32);
+        (length(self.size.width), length(self.size.height))
     }
     /// Gives `layer` these options, with its size fitted to its GUI and how it takes the keyboard now.
     pub(crate) fn apply(
@@ -1614,8 +1617,47 @@ impl LayerOptions {
             ExclusiveZone::OwnSize => 0,
         };
         layer.set_exclusive_zone(zone);
-        let (top, right, bottom, left) = self.margin;
-        layer.set_margin(top, right, bottom, left);
+        let margin = self.margin;
+        layer.set_margin(margin.top, margin.right, margin.bottom, margin.left);
         layer.set_keyboard_interactivity(keyboard);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use frit::LogicalSize;
+
+    use super::*;
+    use crate::Layer;
+
+    #[test]
+    fn a_layer_surface_without_a_size_is_stretched_or_fits_its_gui() {
+        let options = LayerOptions::new(Layer::Top, "test");
+        assert_eq!(options.fit_content(), (true, true));
+        assert_eq!(options.requested_size(), (0, 0));
+
+        // Stretched along the top, and as high as its GUI.
+        let panel = options.clone().anchor(Anchor::TOP | Anchor::LEFT | Anchor::RIGHT);
+        assert_eq!(panel.fit_content(), (false, true));
+        let panel = panel.height(32);
+        assert_eq!(panel.fit_content(), (false, false));
+        assert_eq!(panel.requested_size(), (0, 32));
+
+        let side = options
+            .clone()
+            .anchor(Anchor::LEFT | Anchor::TOP | Anchor::BOTTOM)
+            .width(200);
+        assert_eq!(side.fit_content(), (false, false));
+        assert_eq!(side.requested_size(), (200, 0));
+
+        let launcher = options.size(LogicalSize::new(560, 440));
+        assert_eq!(launcher.fit_content(), (false, false));
+        assert_eq!(launcher.requested_size(), (560, 440));
+    }
+    #[test]
+    fn a_layer_surfaces_size_is_never_zero() {
+        // The protocol takes 0 as no size, which is an error along an axis that isn't anchored at both ends.
+        let options = LayerOptions::new(Layer::Top, "test").size(LogicalSize::new(0, -5));
+        assert_eq!(options.requested_size(), (1, 1));
     }
 }
