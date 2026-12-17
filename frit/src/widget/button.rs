@@ -315,6 +315,7 @@ impl<K> ButtonBuilder<K> {
             // The icon, and the label after it, are centered together.
             gui.modify_style(widget, |style| style.main_align = Align::Center);
         }
+        let mut shown = None;
         if self.kind == ButtonKind::CheckBox
             && let Some(text) = self.label
         {
@@ -325,6 +326,7 @@ impl<K> ButtonBuilder<K> {
             let label = Label::builder(&text).build(gui);
             gui.add_child(widget, square);
             gui.add_child(widget, label);
+            shown = Some(label);
         } else if let Some(text) = self.label {
             let label = Button::create_label(gui, &text);
             if let Some(icon) = icon {
@@ -339,8 +341,12 @@ impl<K> ButtonBuilder<K> {
             } else {
                 gui.add_child(widget, label);
             }
+            shown = Some(label);
         } else if let Some(icon) = icon {
             gui.add_child(widget, icon);
+        }
+        if let Some(button) = gui.get_widget_mut(widget) {
+            button.label = shown;
         }
         widget
     }
@@ -730,6 +736,8 @@ pub struct Button<K = PushButton> {
     role: VisualRole,
     /// Whether its role is for a destructive action, so it can't be the default button.
     destructive: bool,
+    /// The label that shows its text, if it was built with one.
+    label: Option<WidgetId<Label>>,
     /// Whether it is the default button, which Enter triggers (see [`Gui::set_default_button`]).
     pub(crate) is_default: bool,
     state: ButtonState,
@@ -864,6 +872,7 @@ impl<K: 'static> Button<K> {
             kind: ButtonKind::Button,
             role: VisualRole::BUTTON,
             destructive: false,
+            label: None,
             is_default: false,
             state: ButtonState::Normal,
             held: false,
@@ -1153,6 +1162,29 @@ impl<K: 'static> WidgetId<Button<K>> {
     pub(crate) fn set_on(&self, gui: &mut Gui, on: bool) {
         if let Some(button) = gui.get_widget_mut(*self) {
             button.set_toggled(on);
+        }
+    }
+}
+impl WidgetId<Button> {
+    /// Replaces the button's label, and requests layout, since the text's size may change. It is the button's
+    /// accessible name too. This is for a button whose action follows the app's state, such as Connect and then
+    /// Disconnect, or whose label says what it acts on, such as "Install 3 updates"; something that is on or off is a
+    /// check box ([`Button::checkbox_builder`]). Does nothing if the button has been deleted.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the button was built from a [`Command`] ([`Button::command_builder`]): it shows the command's name,
+    /// as everything else that offers the command does.
+    pub fn set_label(&self, gui: &mut Gui, label: &str) {
+        let Some(button) = gui.get_widget(*self) else {
+            return;
+        };
+        assert!(
+            !matches!(button.on_clicked, ButtonEvent::Command(_)),
+            "a command's button shows the command's name, so its label can't be changed"
+        );
+        if let Some(text) = button.label {
+            text.set_text(gui, label);
         }
     }
 }
