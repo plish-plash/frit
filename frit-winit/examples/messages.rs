@@ -3,7 +3,8 @@
 //! - [`App::start`] opens the window and starts the worker thread, which sends the app a message every tenth of a
 //!   second through a [`MessageSender`](frit_app::MessageSender).
 //! - [`App::message`] updates the window's GUI through the [`AppContext`].
-//! - The buttons' handlers reach the app as their state, with [`EventContext::app`].
+//! - The buttons' handlers reach the app as their state, with [`EventContext::app`]. The first one starts or stops the
+//!   stopwatch, and its label says which.
 //! - [`App::unhandled_key`] quits on Escape, which no widget uses.
 //!
 //! Run it with `cargo run -p frit-winit --example messages`.
@@ -32,8 +33,12 @@ impl Stopwatch {
     fn build(&mut self, gui: &mut Gui) -> NodeId {
         let time = Label::builder(&self.text()).font(FontRole::TITLE).build(gui);
         self.time = Some(time);
-        let start = Button::checkbox_builder("Running").build(gui, |mut context, running| {
-            context.app::<Stopwatch>().running = running;
+        let start = Button::builder("Start").build(gui, |mut context| {
+            let stopwatch = context.app::<Stopwatch>();
+            stopwatch.running = !stopwatch.running;
+            let label = if stopwatch.running { "Stop" } else { "Start" };
+            let button = context.widget();
+            button.set_label(context.gui(), label);
         });
         let reset = Button::builder("Reset").build(gui, move |mut context| {
             let stopwatch = context.app::<Stopwatch>();

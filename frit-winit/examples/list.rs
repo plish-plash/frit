@@ -1,5 +1,4 @@
-//! List views: the same items as rows and as a grid, side by side in a splitter, with commands that add an item and
-//! remove the selected ones, and notes below them in another splitter.
+//! A list view: a log of 100,000 messages, with notes below it to collect messages in.
 //!
 //! Run it with:
 //!
@@ -8,151 +7,161 @@
 //! ```
 //!
 //! It shows how to:
-//! - build a list from items of the app's own type, with a function that makes each item's content;
+//! - build a list from items of the app's own type, with a function that makes each item's content, here in rich text;
+//! - show any number of items, whose rows differ in height: only the rows in view are built, so the list opens at once;
 //! - select several items with Ctrl+click (Command+click on macOS), Shift+click and the arrow keys;
-//! - lay out a list as a grid, which fits as many items to a row as the width allows (resize the window);
-//! - change the items through the list's handle, which keeps the selection on the same items;
-//! - put an app-wide command in the app action bar, and commands on the selected items in the list's selection action
-//!   bar, enabled while something is selected, with a split button for a command and its variation, and show a command
-//!   whose icon is clear enough as the icon alone;
-//! - activate an item with a double-click or Enter;
-//! - drag the selected planets into the notes, which inserts their names where they are dropped, with Copy (Ctrl+C) and
-//!   paste as the keyboard's way to do the same;
-//! - share the space between two panes with a splitter, side by side or stacked;
-//! - frame lists that stand among other controls with a panel.
+//! - put commands on the selected items in the list's selection action bar, where they are enabled while something is
+//!   selected, with a split button for a command and its variation;
+//! - drag the selected items into a text field, with Copy and Paste as the keyboard's way to do the same;
+//! - change the items through the list's handle, and scroll to one: a list scrolled to its end stays there as items are
+//!   added;
+//! - stack two panes in a splitter, so that dragging the line between them shares the height.
+//!
+//! The `table` example shows the other ways to lay out a list: a table with columns, and a grid.
 
 use frit::*;
 use frit_app::WindowOptions;
 use frit_winit::run;
 
-/// The names the list starts with.
-const PLANETS: [&str; 8] = [
-    "Mercury", "Venus", "Earth", "Mars", "Jupiter", "Saturn", "Uranus", "Neptune",
+/// What happens in the log, over and over.
+const EVENTS: [&str; 7] = [
+    "Opened notes.md.",
+    "Saved notes.md.",
+    "The server didn't answer, so changes are kept on this computer until it does.",
+    "Connected.",
+    "Sent 3 changes to the server.",
+    "Another computer changed notes.md at the same time. Both versions were kept, the other one in a file beside it, so \
+     that nothing is lost.",
+    "Closed notes.md.",
 ];
 
-/// The app's state: how many items it has added, to name the next one.
-#[derive(Default)]
-struct App {
-    added: usize,
+/// A message in the log.
+#[derive(Clone)]
+struct Message {
+    number: usize,
+    text: &'static str,
 }
 
-/// The text of planets copied or dragged out of the list: their names, one to a line.
-fn names_text(names: &[&String]) -> String {
-    names.iter().map(|name| name.as_str()).collect::<Vec<_>>().join("\n")
+impl Message {
+    fn new(number: usize) -> Self {
+        Message {
+            number,
+            text: EVENTS[number % EVENTS.len()],
+        }
+    }
+    /// The content of the message's row. Rows are built when they come into view, and any number of times, so this only
+    /// shows the message.
+    fn row(gui: &mut Gui, message: &Message) -> NodeId {
+        let label = Label::builder("").build(gui);
+        let number = format!("{}  ", message.number);
+        let dim = SpanStyle::color(ColorRole::FOREGROUND_DIM);
+        label.set_rich_text(gui, [(number.as_str(), dim), (message.text, SpanStyle::default())]);
+        label.into()
+    }
+}
+
+/// The text of messages copied or dragged out of the log: one to a line.
+fn messages_text<'a>(messages: impl IntoIterator<Item = &'a Message>) -> String {
+    (messages.into_iter())
+        .map(|message| format!("{}  {}\n", message.number, message.text))
+        .collect()
+}
+
+/// The app's state: the number of the next message.
+struct App {
+    next: usize,
 }
 
 fn build_gui(gui: &mut Gui) -> NodeId {
-    let status = Label::builder("Select some planets. Ctrl+click and Shift+click select several.").build(gui);
-    // Each item's content is built by the function given to the builder, here a label with the item's name. The list
-    // puts it in a row that draws the selection.
-    let rows = ListView::multiple_builder("Planets", |gui, name: &String| Label::builder(name).build(gui).into())
-        .items(PLANETS.map(String::from))
+    let status = Label::builder("Select messages, and drag them into the notes below.").build(gui);
+    let log = ListView::multiple_builder("Log", Message::row)
+        .items((1..=100_000).map(Message::new))
         .grow()
-        .on_activated(move |mut context, index| {
-            let list = context.widget();
-            let gui = context.gui();
-            let name = list.item(gui, index).unwrap_or_default();
-            status.set_text(gui, &format!("Opened {name}."));
-        })
         .build(gui, move |mut context, selected| {
-            let text = format!("{} selected.", selected.len());
-            status.set_text(context.gui(), &text);
+            status.set_text(context.gui(), &format!("{} selected.", selected.len()));
         });
-    // The same items as a grid of equal cells, centered, at least 24 grid units wide.
-    let grid = ListView::builder("Planet grid", |gui, name: &String| {
-        Label::builder(name).align(TextAlign::Center).build(gui).into()
-    })
-    .items(PLANETS.map(String::from))
-    .layout(ListLayout::Grid { cell_width: 24 })
-    .grow()
-    .build(gui, move |mut context, index| {
-        let list = context.widget();
-        let gui = context.gui();
-        let name = list.item(gui, index).unwrap_or_default();
-        status.set_text(gui, &format!("{name} selected in the grid."));
-    });
+    let selected_messages = move |gui: &Gui| -> Vec<Message> {
+        let selected = log.selected_indices(gui);
+        selected.into_iter().filter_map(|index| log.item(gui, index)).collect()
+    };
 
-    // Adding acts on the app, so it goes in the app action bar, which shows it as its icon in the title bar or along
-    // the top of the window. Its handler changes the lists through their handles. It makes something new, so its
-    // command has the create role, which colors its button.
-    let add = Command::builder("Add Planet")
-        .icon(IconRole::LIST_ADD)
-        .role(CommandRole::CREATE)
-        .shortcut(Shortcut::new(Modifiers::COMMAND, Key::N))
+    // Commands on the selected items go in the list's selection action bar, above the list.
+    //
+    // Copy puts the messages on the clipboard, to paste in the notes. Dragging them there does the same with the
+    // pointer, and Copy is how to do it from the keyboard: a list's items can be dragged only with such a command. Its
+    // icon is clear without its name, so its button shows the icon alone, with the name as its tooltip.
+    let copy = Command::builder("Copy")
+        .icon_only(IconRole::EDIT_COPY)
+        .shortcut(Shortcut::new(Modifiers::COMMAND, Key::C))
         .build(gui, move |mut context| {
-            let app = context.app::<App>();
-            app.added += 1;
-            let name = format!("Planet {}", app.added);
             let gui = context.gui();
-            let len = rows.len(gui);
-            rows.insert(gui, len, name.clone());
-            grid.insert(gui, len, name);
+            let text = messages_text(&selected_messages(gui));
+            gui.clipboard().set_text(&text);
         });
-    gui.set_app_actions([add]);
-    // Removing acts on the selected items, so it goes in the list's selection action bar, above the list, which
-    // enables it only while something is selected. It is destructive, so its command has the delete role, and its
-    // button is red.
+    log.set_drag(gui, copy, |messages| {
+        DragData::new().with_text(messages_text(messages.iter().copied()))
+    });
+    // Removing is destructive, so its command has the delete role, and its button is red.
     let remove = Command::builder("Remove")
         .icon(IconRole::EDIT_DELETE)
         .role(CommandRole::DELETE)
         .shortcut(Shortcut::new(Modifiers::NONE, Key::Delete))
         .build(gui, move |mut context| {
             let gui = context.gui();
-            // From the last, so that the indices still to remove don't move.
-            for index in rows.selected_indices(gui).into_iter().rev() {
-                rows.remove(gui, index);
-                grid.remove(gui, index);
-            }
+            let Some(first) = log.selected_indices(gui).first().copied() else {
+                return;
+            };
+            // Any number of messages can be selected, so the list gets the ones that stay, all at once, rather than
+            // removing each (`remove`). It stays scrolled to about the same place.
+            let kept: Vec<Message> = (0..log.len(gui))
+                .filter(|index| !log.is_index_selected(gui, *index))
+                .filter_map(|index| log.item(gui, index))
+                .collect();
+            log.set_items(gui, kept);
             status.set_text(gui, "Removed.");
+            // The message after them is selected, so that the keyboard goes on from there.
+            if let Some(last) = log.len(gui).checked_sub(1) {
+                log.set_selected_indices(gui, [first.min(last)]);
+            }
         });
-    // Removing the other planets is a variation of Remove, so the two share a split button: Remove runs when the button
-    // is clicked, and the arrow beside it lists Remove Others.
+    // Removing the other messages is a variation of Remove, so the two share a split button: Remove runs when the
+    // button is clicked, and the arrow beside it lists Remove Others.
     let remove_others = Command::builder("Remove Others")
         .role(CommandRole::DELETE)
         .build(gui, move |mut context| {
             let gui = context.gui();
-            for index in (0..rows.len(gui)).rev() {
-                if !rows.is_index_selected(gui, index) {
-                    rows.remove(gui, index);
-                    grid.remove(gui, index);
-                }
-            }
+            let kept = selected_messages(gui);
+            log.set_items(gui, kept);
             status.set_text(gui, "Removed the others.");
         });
-    // Copy puts the selected planets' names on the clipboard, to paste in the notes. Dragging them onto the notes does
-    // the same with the pointer, and Copy is how to do it from the keyboard: a list's items can be dragged only with
-    // such a command. Its icon says what it does as well as its name, so its button shows the icon alone, with the name
-    // as its tooltip and accessible name (menus still show both).
-    let copy = Command::builder("Copy")
-        .icon_only(IconRole::EDIT_COPY)
-        .shortcut(Shortcut::new(Modifiers::COMMAND, Key::C))
-        .build(gui, move |mut context| {
-            let gui = context.gui();
-            let names: Vec<String> = rows
-                .selected_indices(gui)
-                .into_iter()
-                .filter_map(|index| rows.item(gui, index))
-                .collect();
-            let text = names_text(&names.iter().collect::<Vec<_>>());
-            gui.clipboard().set_text(&text);
-        });
-    rows.set_selection_actions(gui, [copy.into(), ActionBarItem::split(remove, [remove_others])]);
-    rows.set_drag(gui, copy, |names| DragData::new().with_text(names_text(names)));
+    log.set_selection_actions(gui, [copy.into(), ActionBarItem::split(remove, [remove_others])]);
 
-    // A splitter between the lists: drag the divider, or just beside it (or focus it and use the arrow keys), to share
-    // the width. The rows keep their width when the window is resized, like a sidebar.
-    let lists = Splitter::builder("Planet list", rows, grid)
-        .pane_width(240)
-        .grow()
-        .build(gui);
-    // Below the lists, a field for notes, in a splitter whose panes are stacked: drag its divider to share the height.
-    // The notes keep their height when the window is resized, and the lists take the change. Text fields take dropped
-    // text, such as planets dragged from the list.
-    let notes = TextField::builder("Notes")
-        .multi_line(3)
-        .text("Notes about the planets")
-        .build(gui, |_, _| {});
-    let panes = Splitter::builder("Notes", lists, notes)
+    // Commands on the whole log act on the app, so they go in the app action bar, along the top of the window (or in
+    // the title bar, where the backend draws it).
+    let add = Command::builder("Add Message")
+        .icon(IconRole::LIST_ADD)
+        .role(CommandRole::CREATE)
+        .shortcut(Shortcut::new(Modifiers::COMMAND, Key::N))
+        .build(gui, move |mut context| {
+            let app = context.app::<App>();
+            let message = Message::new(app.next);
+            app.next += 1;
+            let gui = context.gui();
+            status.set_text(gui, &format!("Added message {}.", message.number));
+            log.insert(gui, log.len(gui), message);
+        });
+    let latest = Command::builder("Show Latest").build(gui, move |mut context| {
+        let gui = context.gui();
+        if let Some(last) = log.len(gui).checked_sub(1) {
+            log.reveal_item(gui, last);
+        }
+    });
+    gui.set_app_actions([add, latest]);
+
+    // Text fields take dropped text, such as messages dragged from the log.
+    let notes = TextField::builder("Notes").multi_line(3).build(gui, |_, _| {});
+    // The notes keep their height when the window is resized, and the log takes the change.
+    let panes = Splitter::builder("Notes", log, notes)
         .direction(SplitDirection::Stacked)
         .sized_pane(SplitPane::Second)
         .pane_height(120)
@@ -167,5 +176,5 @@ fn build_gui(gui: &mut Gui) -> NodeId {
 
 fn main() {
     let options = WindowOptions::new("List Example").size(LogicalSize::new(640, 480));
-    run(options, Themes::built_in(), App::default(), build_gui);
+    run(options, Themes::built_in(), App { next: 100_001 }, build_gui);
 }

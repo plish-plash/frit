@@ -1,4 +1,4 @@
-//! A small retained-mode GUI that enforces good UI practice: widgets, layout, input routing, deferred events,
+//! A retained-mode GUI that enforces good UI practice: widgets, layout, input routing, deferred events,
 //! theming and rendering.
 //!
 //! **This crate doesn't open windows.** A desktop app also needs a backend, which does: `frit-winit`, for simple

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-Frit is a small retained-mode GUI library in Rust (a Cargo workspace) for native desktop apps, built on wgpu, winit and parley. It can also be embedded in a game engine. Its defining goal is to **enforce good UI practice at the cost of generality**. Before changing APIs, read [DESIGN.md](DESIGN.md), which has the principles and the visual design language, and [ARCHITECTURE.md](ARCHITECTURE.md), which has the design of each part and the decision log. [CONTRIBUTING.md](CONTRIBUTING.md) is the guide for contributors: keep its commands in step with CI and this file. DESIGN.md and ARCHITECTURE.md describe the design as it is; work that remains goes in the [GitHub issues](https://github.com/plish-plash/frit/issues) (large or deferred work) or the user's work-item list (individual tasks, with the `workline` skill), not in notes in those two.
+Frit is a retained-mode GUI library in Rust (a Cargo workspace) for native desktop apps, built on wgpu, winit and parley. It can also be embedded in a game engine. Its defining goal is to **enforce good UI practice at the cost of generality**. Before changing APIs, read [DESIGN.md](DESIGN.md), which has the principles and the visual design language, and [ARCHITECTURE.md](ARCHITECTURE.md), which has the design of each part and the decision log. [CONTRIBUTING.md](CONTRIBUTING.md) is the guide for contributors: keep its commands in step with CI and this file. DESIGN.md and ARCHITECTURE.md describe the design as it is; work that remains goes in the [GitHub issues](https://github.com/plish-plash/frit/issues) (large or deferred work) or the user's work-item list (individual tasks, with the `workline` skill), not in notes in those two.
 
 Two goals constrain the design: frit should eventually work as a Linux desktop toolkit that follows the user's system theme, and an embedded app (a game) must stay self-contained. So the crates an embedded host uses (`frit` and everything below it) must never read from the system (theme directories, desktop settings, system fonts) unless the host opts in with a cargo feature, and never require it. The backends aren't bound by this: `frit-wayland` is for apps that belong to the Linux desktop and can read from it freely (the settings portal, for example), and `frit-winit` can use anything winit offers.
 
@@ -26,12 +26,11 @@ cargo check -p frit --all-targets   # one crate on its own, without features uni
 
 cargo run -p frit-winit --example gallery   # widget showcase: pages of controls, of text, and of lists (a tree, breadcrumbs and a table that go together)
 cargo run -p frit-winit --example text      # scroll area with long text; open or drop a text file to show it
-cargo run -p frit-winit --example list      # list views, as rows and as a grid, in splitters side by side and stacked, with planets to drag into the notes
-cargo run -p frit-winit --example long_lists  # a log and a grid of 100,000 items each
+cargo run -p frit-winit --example list      # a list view: a log of 100,000 messages of different heights, to copy or drag into the notes below it
 cargo run -p frit-winit --example table     # a table of files with a sortable header, switched between table, rows and grid, with a details pane beside or below it
 cargo run -p frit-winit --example tree      # trees: folders read as they are expanded (pass a folder), and an outline to rearrange by dragging
 cargo run -p frit-winit --example icons     # the built-in icons on buttons, and pictures, of a bitmap and SVGs
-cargo run -p frit-winit --example settings  # a small preferences window
+cargo run -p frit-winit --example settings  # a preferences window: app state, a form, and a theme extension's role
 cargo run -p frit-winit --example embed     # a host with its own loop and scene, embedding the GUI
 cargo run -p frit-winit --example custom_widget   # the custom widget guide: a toggle switch, as commented code
 cargo run -p frit-winit --example messages  # an app on frit-app's App trait: a stopwatch ticked by a thread

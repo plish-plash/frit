@@ -1,6 +1,6 @@
 # Frit
 
-Frit is a small retained-mode GUI library in Rust for native desktop apps, built on wgpu and parley. It runs on Windows, macOS and Linux, has a native Wayland backend for apps that belong on the Linux desktop, and can be embedded in a host that owns the window and the render loop, such as a game engine.
+Frit is a retained-mode GUI library in Rust for native desktop apps, built on wgpu and parley. It runs on Windows, macOS and Linux, has a native Wayland backend for apps that belong on the Linux desktop, and can be embedded in a host that owns the window and the render loop, such as a game engine.
 
 <img src="https://raw.githubusercontent.com/plish-plash/frit/main/docs/screenshots/gallery-light.png" width="711" alt="The gallery example in the light theme: buttons, some colored by what they do, choices and values in labeled forms, and a line of text that says what the last control did.">
 
@@ -87,13 +87,13 @@ On Wayland, `frit-wayland` can draw a window's title bar, which holds the app's 
 
 ```sh
 cargo run -p frit-winit --example gallery         # a showcase of the built-in widgets
-cargo run -p frit-winit --example settings        # a small preferences window
+cargo run -p frit-winit --example settings        # a preferences window, as an app would build one
 cargo run -p frit-winit --example table           # a table of files, sorted and resized by its headings, or shown as rows or a grid, with a details pane that follows the window's shape
 cargo run -p frit-winit --example tree            # trees: folders read as they are expanded, and an outline to rearrange
-cargo run -p frit-winit --example list            # list views as rows and as a grid, in splitters, with drag and drop
+cargo run -p frit-winit --example list            # a log of 100,000 messages, which can be dragged into notes below it
 cargo run -p frit-winit --example text            # a scroll area with long text; open or drop a text file to show it
 cargo run -p frit-winit --example icons           # the built-in icons on buttons, and pictures
-cargo run -p frit-winit --example messages        # an app with messages from another thread
+cargo run -p frit-winit --example messages        # a stopwatch ticked by messages from another thread
 cargo run -p frit-winit --example embed           # a host with its own loop and scene, embedding the GUI
 cargo run -p frit-winit --example custom_widget   # how to write a widget of your own, step by step
 ```

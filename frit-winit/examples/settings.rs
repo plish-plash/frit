@@ -1,4 +1,4 @@
-//! A realistic small app: a preferences window with two pages of settings.
+//! A realistic app: a preferences window with two pages of settings.
 //!
 //! Run it with:
 //!
@@ -6,22 +6,15 @@
 //! cargo run -p frit-winit --example settings
 //! ```
 //!
-//! It shows how to:
-//! - lay out rows of labels and controls with a form, which labels each control with its name, so the name is written
-//!   once, and lines the controls up in a column;
-//! - push buttons to the end of a row with a node that grows;
-//! - space the layout with the theme's spacing roles, named by what each space separates, rather than numbers;
-//! - keep application state outside the GUI, passed to `run`, and update it from event handlers with `context.app()`;
-//! - give each tab of a tab view a page, which the tab view switches between itself;
-//! - offer a choice of a few options with a segmented control;
-//! - group related settings under a title with group boxes;
-//! - change a label from a handler, and request layout when its size may change;
-//! - make the main action the default button, which Enter triggers, and give a destructive command the delete role,
-//!   which colors its button and makes it ask for confirmation in a modal dialog;
-//! - give the main action a keyboard shortcut (Ctrl+S, or Command+S on macOS);
-//! - give each check box its label, which is part of it, so clicking the label toggles it, and put it in a form row
-//!   without a label of the form's;
-//! - edit text with a text field, which takes typing (and IME input) instead of shortcuts while it has the focus;
+//! The `gallery` shows each control by itself. This shows how an app puts them together:
+//! - keep the app's state outside the GUI, passed to `run`, and update it from event handlers with `context.app()`;
+//! - lay out labels and controls with a form, which takes each label from its control's name, so the name is written
+//!   once, and group related settings under a title with group boxes;
+//! - space the layout with the theme's spacing roles, named by what each space separates, rather than numbers, and push
+//!   buttons to the end of a row with a node that grows;
+//! - make the main action a command with the platform's usual shortcut (Ctrl+S, or Command+S on macOS), whose button is
+//!   the default button, which Enter triggers;
+//! - ask before a destructive action in a modal dialog;
 //! - add a role of the app's own (`status.ok`, the color of the saved message) with a theme extension, and check that
 //!   the themes define every role the app uses before it starts.
 //!
