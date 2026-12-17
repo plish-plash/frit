@@ -14,11 +14,13 @@ rust-version = "1.96"
 [workspace.dependencies]
 frit = { path = "frit", version = "0.1.0" }
 frit-app = { path = "frit-app", version = "0.1.0" }
-frit-asset = { path = "frit-asset", version = "0.1.0" }
 frit-color = { path = "frit-color", version = "0.1.0" }
-frit-layout = { path = "frit-layout", version = "0.1.0" }
 frit-theme = { path = "frit-theme", version = "0.1.0" }
-frit-wgpu = { path = "frit-wgpu", version = "0.1.0" }
+# The internal crates, at exactly the version they are released with: they promise no stability, so a patch release of
+# one can change its API without breaking a `frit` that is already published.
+frit-asset = { path = "frit-asset", version = "=0.1.0" }
+frit-layout = { path = "frit-layout", version = "=0.1.0" }
+frit-wgpu = { path = "frit-wgpu", version = "=0.1.0" }
 
 accesskit = "0.25"
 accesskit_unix = { version = "0.24", default-features = false }
