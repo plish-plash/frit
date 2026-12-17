@@ -529,6 +529,10 @@ impl<'a> GuiRenderer<'a> {
     /// The color to draw text of the color role `role` in here: the theme's color, faded inside a disabled control as
     /// the foreground is. On a highlight, [`ColorRole::FOREGROUND_DIM`] is the foreground instead, since dimmed text
     /// may not be readable there.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `role` isn't declared, as for [`color`](Self::color).
     pub fn text_color(&self, role: ColorRole) -> Rgba {
         if self.highlighted && role == ColorRole::FOREGROUND_DIM {
             self.foreground

@@ -12,9 +12,9 @@
 //! left out of it fails the first time it is used, in every theme.
 //!
 //! This crate has no GPU types, so a theme can be loaded (and a `frit::Gui` built with it) without a wgpu
-//! device, for example in tests. `frit` uploads the atlas when it first renders and draws the roles. It depends
-//! on `frit-asset` (for loading) and `frit-color`, and re-exports the asset sources and image types its API takes,
-//! so that apps don't depend on `frit-asset` themselves.
+//! device, for example in tests. `frit` uploads the atlas when it prepares its first frame, and draws the roles. It
+//! depends on `frit-asset` (for loading) and `frit-color`, and re-exports the asset sources and image types its API
+//! takes, so that apps don't depend on `frit-asset` themselves.
 //!
 //! The theme format is described in the docs of [`Theme`]. The light and dark themes are built in ([`Theme::light`],
 //! [`Theme::dark`]): they are embedded in the program, so apps need no theme files and nothing is read from the system.

@@ -312,8 +312,9 @@ pub type Node = frit_layout::Node<NodeId, Box<dyn Widget>>;
 /// # Each frame
 ///
 /// 1. Pass input to [`handle_input`](Self::handle_input), then run the returned [`EventExecutor`].
-/// 2. If [`needs_redraw`](Self::needs_redraw) is true, call [`render`](Self::render) inside a render pass. It lays out
-///    the tree first if anything changed.
+/// 2. If [`needs_redraw`](Self::needs_redraw) is true, call [`prepare`](Self::prepare), which lays out the tree if
+///    anything changed and records what to draw, and then [`render`](Self::render) inside a render pass, which draws
+///    it.
 ///
 /// # Invalidation
 ///
@@ -400,8 +401,8 @@ pub struct Gui {
 impl Gui {
     /// Creates a GUI with an empty root node, drawn with `theme`.
     ///
-    /// This needs no GPU device: the theme's atlas is uploaded the first time the GUI [renders](Self::render). So a
-    /// `Gui` can be built, laid out and sent input in tests.
+    /// This needs no GPU device: the theme's atlas is uploaded by the first [`prepare`](Self::prepare). So a `Gui` can
+    /// be built, laid out and sent input in tests.
     pub fn new(theme: Rc<Theme>) -> Self {
         let roles = theme.roles().unwrap_or(RoleSet::EMPTY);
         let theme = requiring(theme, roles).expect("a theme defines its own roles, and every theme defines no roles");
@@ -533,7 +534,7 @@ impl Gui {
         self.needs_redraw = true;
         Ok(())
     }
-    /// The theme's font system, for creating labels.
+    /// The theme's font system, for laying out text in a custom widget ([`TextLayout::layout`]).
     pub fn font_system(&self) -> &FontSystem {
         self.theme.font_system()
     }
@@ -644,7 +645,7 @@ impl Gui {
         self.window_frame = None;
         self.needs_layout = true;
     }
-    /// Whether a frame is needed: something's appearance or layout changed since the last [`render`](Self::render).
+    /// Whether a frame is needed: something's appearance or layout changed since the last [`prepare`](Self::prepare).
     pub fn needs_redraw(&self) -> bool {
         self.needs_redraw || self.needs_layout
     }

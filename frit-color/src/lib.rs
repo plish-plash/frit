@@ -1,8 +1,7 @@
 //! Color types for frit, with explicit gamma encoding.
 //!
-//! This is the lowest-level frit crate and has no frit dependencies. `frit-wgpu`, `frit-layout` and
-//! `frit` all use its types, and `frit` re-exports it, so applications normally reach it through
-//! `use frit::*`.
+//! This crate has no frit dependencies. Every other frit crate that handles colors uses its types, and `frit`
+//! re-exports it, so applications normally reach it through `use frit::*`.
 //!
 //! See the wgpu wiki on sRGB: <https://github.com/gfx-rs/wgpu/wiki/Texture-Color-Formats-and-Srgb-conversions>
 //!

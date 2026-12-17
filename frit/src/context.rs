@@ -156,7 +156,11 @@ impl<'r, 'a> DrawContext<'r, 'a> {
     pub fn scale(&self) -> ScaleFactor {
         self.renderer.scale()
     }
-    /// The color the theme gives `role`. A role the theme doesn't define is transparent, and logs a warning.
+    /// The color the theme gives `role`, falling back along its name.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `role` is neither built in nor one of the app's roles ([`Gui::set_roles`]), nor falls back to one.
     pub fn color(&self, role: ColorRole) -> Rgba {
         self.renderer.color(role)
     }
@@ -177,6 +181,10 @@ impl<'r, 'a> DrawContext<'r, 'a> {
     }
     /// Draws `role` in `state` over `rect`, and returns the foreground color for what is drawn on it. See
     /// [`GuiRenderer::draw_visual`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if `role` is neither built in nor one of the app's roles ([`Gui::set_roles`]), nor falls back to one.
     pub fn draw_visual(&mut self, role: VisualRole, state: VisualState, rect: PhysicalRect) -> Rgba {
         self.renderer.draw_visual(role, state, rect)
     }
@@ -187,6 +195,10 @@ impl<'r, 'a> DrawContext<'r, 'a> {
     }
     /// Draws `role` in `state` over `rect`, joined to its neighbors on the `joined` sides, and returns the foreground
     /// color for what is drawn on it. See [`GuiRenderer::draw_visual_joined`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if `role` is neither built in nor one of the app's roles ([`Gui::set_roles`]), nor falls back to one.
     pub fn draw_visual_joined(
         &mut self,
         role: VisualRole,

@@ -6,7 +6,7 @@ Frit is developed on Linux. CI builds it and runs its unit tests on Windows and 
 
 ## Good practice, enforced
 
-Most toolkits make every kind of interface possible and leave good design to the app. Frit covers less than Qt or GTK, and in exchange it **enforces good UI practice at the cost of generality**: where there is a well-established right way to build an interface, the right way is the easy one, and the alternatives are hard or impossible. Mistakes are caught by the compiler where possible, when a theme loads otherwise, and never while the UI is running.
+Most toolkits make every kind of interface possible and leave good design to the app. Frit covers less than Qt or GTK, and in exchange it **enforces good UI practice at the cost of generality**: where there is a well-established right way to build an interface, the right way is the easy one, and the alternatives are hard or impossible. Mistakes are caught by the compiler where possible, and otherwise when a theme loads. The few that only show in a running app, such as using a theme role it didn't declare, panic the first time, in every theme, so they are found in development.
 
 - **Meaning, not appearance.** UI code names what things are (`button.delete`, `panel`, `font.heading`, `spacing.related`), and the theme decides how they look. There are no colors, borders or pixel lengths in layouts, so every app follows the theme, light or dark, and stays on its grid. Apps that need roles of their own add them with a theme extension, checked when the app starts.
 - **Accessible and keyboard-operable by construction.** Every control's accessible name is a required parameter of its builder, and a form shows that name as the control's label, so it is written once. Every widget can be focused and used from the keyboard, and exposed to screen readers through AccessKit. A drag is never the only way to do something: drag sources and drop targets name the command that does the same.
@@ -15,7 +15,17 @@ Most toolkits make every kind of interface possible and leave good design to the
 - **Layout by constraints.** Rows, columns, stacks and grids, with no absolute positioning. Layout runs in whole physical pixels, so edges stay sharp at every display scale, and rows that don't fit shrink in ways the app chooses (squeezing tabs, dropping breadcrumbs into a menu).
 - **Deferred, typed events.** Widgets never call app code while input is dispatched: typed handlers are queued and run afterwards, with access to the whole GUI and the app's state. The app holds typed handles to widgets, never references.
 
-The reasoning behind each rule, and the visual guidelines every theme follows, are in [DESIGN.md](DESIGN.md), and the built-in themes' own visual language is in [frit-theme/themes/DESIGN.md](frit-theme/themes/DESIGN.md).
+The reasoning behind each rule, and the visual guidelines every theme follows, are in [DESIGN.md](https://github.com/plish-plash/frit/blob/main/DESIGN.md), and the built-in themes' own visual language is in [frit-theme/themes/DESIGN.md](https://github.com/plish-plash/frit/blob/main/frit-theme/themes/DESIGN.md).
+
+## Getting started
+
+An app needs `frit`, the GUI itself, `frit-app`, and the backend that opens its windows: `frit-winit`, or `frit-wayland` for apps that should feel native on Linux.
+
+```sh
+cargo add frit frit-app frit-winit
+```
+
+Building `frit-wayland` needs the development files of libxkbcommon: `libxkbcommon-dev` on Debian and Ubuntu, `libxkbcommon-devel` on Fedora, `libxkbcommon` on Arch. `frit-winit` needs nothing installed to build. Frit needs Rust 1.96 or newer.
 
 ## A small example
 
@@ -48,8 +58,6 @@ fn main() {
     });
 }
 ```
-
-This app depends on three crates: `frit`, `frit-app`, and the backend that opens its window, here `frit-winit`. `frit` alone has the GUI but no windows.
 
 The window is sized to fit its content, follows the system's light or dark preference, and the whole form works from the keyboard and with a screen reader.
 
@@ -93,11 +101,11 @@ Set `FRIT_THEME=light` or `FRIT_THEME=dark` to run any example in one theme only
 
 ## Documentation
 
-- [DESIGN.md](DESIGN.md): what frit is for, the principles it enforces, and the visual guidelines.
-- [frit-theme/themes/DESIGN.md](frit-theme/themes/DESIGN.md): the built-in themes' visual language.
-- [ARCHITECTURE.md](ARCHITECTURE.md): how the parts work, the contracts for widgets and hosts, and the decision log.
+- [DESIGN.md](https://github.com/plish-plash/frit/blob/main/DESIGN.md): what frit is for, the principles it enforces, and the visual guidelines.
+- [frit-theme/themes/DESIGN.md](https://github.com/plish-plash/frit/blob/main/frit-theme/themes/DESIGN.md): the built-in themes' visual language.
+- [ARCHITECTURE.md](https://github.com/plish-plash/frit/blob/main/ARCHITECTURE.md): how the parts work, the contracts for widgets and hosts, and the decision log.
 - [GitHub issues](https://github.com/plish-plash/frit/issues): planned work, and what hasn't been tested yet.
-- The API documentation: `cargo doc --workspace --no-deps --open`. The theme file format is in the docs of `frit_theme::Theme` ([source](frit-theme/src/format.md)).
+- The API documentation: [docs.rs/frit](https://docs.rs/frit), or `cargo doc --workspace --no-deps --open` for every crate. The theme file format is in the docs of `frit_theme::Theme` ([source](https://github.com/plish-plash/frit/blob/main/frit-theme/src/format.md)).
 
 ## Development
 
@@ -109,7 +117,7 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 ```
 
-[tools/headless](tools/headless/README.md) runs the examples in a headless sway, to drive them with real input and take screenshots without touching the desktop session.
+[tools/headless](https://github.com/plish-plash/frit/blob/main/tools/headless/README.md) runs the examples in a headless sway, to drive them with real input and take screenshots without touching the desktop session.
 
 ## License
 

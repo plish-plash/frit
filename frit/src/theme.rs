@@ -32,7 +32,12 @@ pub(crate) fn font(theme: &Theme, role: FontRole) -> Font {
 }
 
 impl GuiRenderer<'_> {
-    /// The color the theme gives `role`. A role the theme doesn't define is transparent, and logs a warning.
+    /// The color the theme gives `role`, falling back along its name.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `role` is neither built in nor one of the app's roles ([`Gui::set_roles`](crate::Gui::set_roles)), nor
+    /// falls back to one.
     pub fn color(&self, role: ColorRole) -> Rgba {
         role_color(&self.theme, role)
     }
@@ -40,17 +45,26 @@ impl GuiRenderer<'_> {
     /// center, and a fill covers it. Parts without colors are drawn in the current foreground color.
     ///
     /// Returns the foreground color for what is drawn on it, such as a button's label: the look's foreground, or the
-    /// current one, faded like the look in a derived state. A role the theme doesn't define draws nothing, logs a
-    /// warning, and returns the current foreground.
+    /// current one, faded like the look in a derived state.
     ///
     /// Inside a disabled node (see [`Gui::set_enabled`](crate::Gui::set_enabled)), the visual is drawn in its disabled
     /// state, whatever `state` says.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `role` is neither built in nor one of the app's roles ([`Gui::set_roles`](crate::Gui::set_roles)), nor
+    /// falls back to one.
     pub fn draw_visual(&mut self, role: VisualRole, state: VisualState, rect: PhysicalRect) -> Rgba {
         self.draw_visual_joined(role, state, rect, Sides::NONE)
     }
     /// Draws `role` like [`draw_visual`](Self::draw_visual), joined to its neighbors on the `joined` sides: the cells of
     /// a nine-slice along those sides come from its look's [inner image](Shape::Image::inner), if it has one. This is
     /// how the segments of a segmented control are drawn.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `role` is neither built in nor one of the app's roles ([`Gui::set_roles`](crate::Gui::set_roles)), nor
+    /// falls back to one.
     pub fn draw_visual_joined(
         &mut self,
         role: VisualRole,
