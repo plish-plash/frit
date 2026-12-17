@@ -11,6 +11,6 @@ publish = false
 [dependencies]
 color.workspace = true
 png.workspace = true
-resvg = { workspace = true, default-features = false }
+resvg.workspace = true
 serde = { workspace = true, features = ["derive"] }
 serde-saphyr.workspace = true

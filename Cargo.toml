@@ -55,9 +55,9 @@ pollster = "1.0"
 raw-window-handle = "0.6"
 # frit-winit shows each platform's file dialogs with it.
 rfd = { version = "0.18", default-features = false }
-# Renders SVGs: images in frit-asset, and the atlas in the atlas tool. Crates turn off its default features, which
-# read system fonts.
-resvg = "0.51"
+# Renders SVGs: images in frit-asset, and the atlas in the atlas tool. Without its default features, which read
+# system fonts.
+resvg = { version = "0.51", default-features = false }
 serde = "1.0"
 serde-saphyr = "3.0"
 # Reads glyph outlines, color glyphs and bitmaps for the glyph atlas. Uses the same read-fonts as parley.
