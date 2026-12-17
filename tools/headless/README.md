@@ -18,7 +18,7 @@ tools/headless/start.sh my-task && . "$XDG_RUNTIME_DIR/frit-headless-my-task/env
 
 target/debug/examples/gallery & example=$!
 sleep 2
-echo "move 300 70" > "$POINTER"             # logical pixels from the top left of the 800 × 600 output
+echo "move 165 30" > "$POINTER"             # logical pixels from the top left of the 800 × 600 output: the Text tab
 echo "press" > "$POINTER"
 echo "release" > "$POINTER"
 echo "press middle" > "$POINTER"           # or right, back or forward; release the same button
@@ -33,6 +33,18 @@ echo "extent 533 400" > "$POINTER"          # the output's new logical size, for
 kill $example
 tools/headless/stop.sh my-task
 ```
+
+## The README's screenshots
+
+`screenshots.sh` takes the pictures in the main README again, into `docs/screenshots`, in a session of its own:
+
+```sh
+tools/headless/screenshots.sh
+```
+
+Run it after a change to what they show (the built-in themes, or the `gallery` and `windows` examples), and look at them
+before committing them: it clicks at fixed positions, which a change to the layout can move. Leave them alone otherwise,
+since every version stays in the repository's history.
 
 ## Sharing the machine
 

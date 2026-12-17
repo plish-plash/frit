@@ -2,7 +2,9 @@
 
 Frit is a small retained-mode GUI library in Rust for native desktop apps, built on wgpu and parley. It runs on Windows, macOS and Linux, has a native Wayland backend for apps that belong on the Linux desktop, and can be embedded in a host that owns the window and the render loop, such as a game engine.
 
-Frit is developed on Linux. CI builds it and runs its unit tests on Windows and macOS too, but the examples haven't been tried there yet: [reports are welcome](https://github.com/plish-plash/frit/issues/13).
+<img src="https://raw.githubusercontent.com/plish-plash/frit/main/docs/screenshots/gallery-light.png" width="711" alt="The gallery example in the light theme: buttons, some colored by what they do, choices and values in labeled forms, and a line of text that says what the last control did.">
+
+Frit is developed on Linux, and all the `frit-winit` examples work on Windows. On macOS, CI builds it and runs its unit tests, but the examples haven't been tried there yet: [reports are welcome](https://github.com/plish-plash/frit/issues/13).
 
 ## Good practice, enforced
 
@@ -14,6 +16,8 @@ Most toolkits make every kind of interface possible and leave good design to the
 - **No menu bar.** Actions are commands, defined once with a name, icon, shortcut and enabled state, and offered where their objects are: in a list's selection action bar, in a short app action bar in the title bar, in split buttons for variations of one action, and in context menus that repeat what is offered elsewhere.
 - **Layout by constraints.** Rows, columns, stacks and grids, with no absolute positioning. Layout runs in whole physical pixels, so edges stay sharp at every display scale, and rows that don't fit shrink in ways the app chooses (squeezing tabs, dropping breadcrumbs into a menu).
 - **Deferred, typed events.** Widgets never call app code while input is dispatched: typed handlers are queued and run afterwards, with access to the whole GUI and the app's state. The app holds typed handles to widgets, never references.
+
+<img src="https://raw.githubusercontent.com/plish-plash/frit/main/docs/screenshots/gallery-dark.png" width="711" alt="The gallery's Lists page in the dark theme: a tree of the planets, breadcrumbs, and a table of Jupiter's moons with one selected, which enables the Copy button above it.">
 
 The reasoning behind each rule, and the visual guidelines every theme follows, are in [DESIGN.md](https://github.com/plish-plash/frit/blob/main/DESIGN.md), and the built-in themes' own visual language is in [frit-theme/themes/DESIGN.md](https://github.com/plish-plash/frit/blob/main/frit-theme/themes/DESIGN.md).
 
@@ -75,10 +79,14 @@ The window is sized to fit its content, follows the system's light or dark prefe
 
 The crates `frit` depends on never read from the system (theme directories, desktop settings, system fonts) unless the host opts in with a cargo feature, so an embedded app stays self-contained. The core crates also build for the web, although no web host is provided.
 
+On Wayland, `frit-wayland` can draw a window's title bar, which holds the app's main actions, and its menus can extend past the window:
+
+<img src="https://raw.githubusercontent.com/plish-plash/frit/main/docs/screenshots/windows.png" width="540" alt="The windows example on Wayland: a window with a title bar that frit draws, holding the app's action buttons, and a list of files whose context menu extends past the window's edge.">
+
 ## Running the examples
 
 ```sh
-cargo run -p frit-winit --example gallery         # widget showcase
+cargo run -p frit-winit --example gallery         # a showcase of the built-in widgets
 cargo run -p frit-winit --example settings        # a small preferences window
 cargo run -p frit-winit --example table           # a table of files, sorted and resized by its headings, or shown as rows or a grid, with a details pane that follows the window's shape
 cargo run -p frit-winit --example tree            # trees: folders read as they are expanded, and an outline to rearrange
