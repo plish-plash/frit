@@ -150,6 +150,7 @@ impl Demo {
         .items(starting_files())
         .min_height(50)
         .align_self(Align::Stretch)
+        .grow()
         .build(gui, |_, _| {});
         // Deleting acts on the selected files, so it is a selection action, shown above the list and enabled while
         // something is selected. It is destructive, so its command has the delete role, and its button is red.

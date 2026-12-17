@@ -24,7 +24,7 @@ cargo check --target wasm32-unknown-unknown -p frit-color -p frit-layout -p frit
 cargo test -p frit-layout <test_name>   # a single test in one crate
 cargo check -p frit --all-targets   # one crate on its own, without features unified from the others
 
-cargo run -p frit-winit --example gallery   # widget showcase
+cargo run -p frit-winit --example gallery   # widget showcase: pages of controls, of text, and of lists (a tree, breadcrumbs and a table that go together)
 cargo run -p frit-winit --example text      # scroll area with long text; open or drop a text file to show it
 cargo run -p frit-winit --example list      # list views, as rows and as a grid, in splitters side by side and stacked, with planets to drag into the notes
 cargo run -p frit-winit --example long_lists  # a log and a grid of 100,000 items each
