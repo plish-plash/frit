@@ -110,3 +110,7 @@ cargo test --workspace
 ```
 
 [tools/headless](tools/headless/README.md) runs the examples in a headless sway, to drive them with real input and take screenshots without touching the desktop session.
+
+## License
+
+Frit is under the [MIT license](https://github.com/plish-plash/frit/blob/main/LICENSE). The built-in themes embed the [Inter](https://rsms.me/inter/) font, which is under the [SIL Open Font License](https://github.com/plish-plash/frit/blob/main/frit-theme/themes/Inter-OFL.txt): an app that uses them must come with that license's text and copyright notice, for example among its own third-party licenses.

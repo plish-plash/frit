@@ -17,4 +17,5 @@ canvas with 1.5-unit strokes and round ends, in one color, which frit replaces w
 
 `Inter-Regular.ttf` and `Inter-SemiBold.ttf` are the 18pt optical size of [Inter](https://rsms.me/inter/)'s static
 fonts (`Inter_18pt-Regular.ttf` and `Inter_18pt-SemiBold.ttf` in its release), the cut drawn for text sizes. Inter is
-under the SIL Open Font License, in `Inter-OFL.txt`.
+under the SIL Open Font License, in `Inter-OFL.txt`, so the crate's license is `MIT AND OFL-1.1`, and apps that embed the
+fonts must come with that text.

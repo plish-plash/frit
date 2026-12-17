@@ -20,6 +20,10 @@
 //! [`Theme::dark`]): they are embedded in the program, so apps need no theme files and nothing is read from the system.
 //! Their files are in this crate's `themes` directory.
 //!
+//! A program that uses the built-in themes also embeds their font, [Inter](https://rsms.me/inter/), which is under the SIL
+//! Open Font License. That license's text and copyright notice must come with the program: they are in this crate's
+//! `themes/Inter-OFL.txt`.
+//!
 //! With the `system` cargo feature, a host can create [`SystemFonts`] and load themes with it, so that they can name
 //! system font families and fall back to system fonts for characters their own fonts lack. Without it, nothing in this
 //! crate touches the system's fonts.

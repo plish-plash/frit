@@ -2,7 +2,8 @@
 name = "frit-theme"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+# The crate is MIT, and the Inter fonts in `themes`, which it embeds, are under the SIL Open Font License.
+license = "MIT AND OFL-1.1"
 repository.workspace = true
 rust-version.workspace = true
 description = "Themes for the frit GUI library: typed roles, the theme file format, extensions, and built-in light and dark themes"
