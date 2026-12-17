@@ -686,3 +686,33 @@ fn a_scale_change_keeps_the_place() {
     gui.layout();
     assert_eq!(items_in_view(&gui, list).start, first);
 }
+
+#[test]
+fn a_grid_as_wide_as_its_content_is_a_cell_wide() {
+    // The content of the second is wider than the cells asked for, and doesn't wrap.
+    for cell_width in [60, 45] {
+        let mut gui = test_gui();
+        let list = ListView::builder("Items", label_row)
+            .items(names(30))
+            .layout(ListLayout::Grid { cell_width })
+            .build(&mut gui, |_, _| {});
+        column_gui(&mut gui, &[list.into()]);
+        let width = |gui: &Gui| {
+            gui.get_area(gui.get_widget(list).unwrap().content())
+                .unwrap()
+                .content_rect
+                .width()
+        };
+        for _ in 0..3 {
+            gui.request_layout(list);
+            gui.layout();
+            assert_eq!(width(&gui), cell_width);
+        }
+        // Given more width, it has more columns.
+        gui.modify_style(list, |style| style.min_size.width = 400);
+        gui.layout();
+        assert!(width(&gui) > 300);
+        let top = |index| shown_at(&gui, list, index).unwrap().min_y();
+        assert_eq!(top(0), top(3));
+    }
+}

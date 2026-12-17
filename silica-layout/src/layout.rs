@@ -564,7 +564,8 @@ impl GridLayout {
                         .collect(),
                     Limit::Unbounded => vec![Limit::Unbounded; columns],
                 };
-                let (mut size, measured, widest) = Self::measure_in(
+                // Its width is none: it depends on the columns, and whoever counts them may go by the width.
+                let (size, measured, _) = Self::measure_in(
                     nodes,
                     children,
                     &child_ids,
@@ -576,7 +577,6 @@ impl GridLayout {
                     units,
                     context,
                 );
-                set_length(&mut size, horizontal, widest * columns as i32 + gaps(gap, columns));
                 return (size, measured);
             }
             Columns::Custom => {

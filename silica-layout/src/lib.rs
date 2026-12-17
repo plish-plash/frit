@@ -485,8 +485,9 @@ pub enum Columns {
     /// This many columns, each as wide as its widest child. The number must not be zero.
     Fixed(usize),
     /// This many columns that share the grid's width equally, whatever is in them, even if there are fewer children.
-    /// Each child is measured in its column's width. When the space is unbounded, every column is as wide as the
-    /// widest child. The number must not be zero.
+    /// Each child is measured in its column's width. The grid asks for no width itself, so what it is in gives it one,
+    /// by stretching it, for example: the number of columns can then be chosen by that width, without the number
+    /// changing it in turn. The number must not be zero.
     Equal(usize),
     /// As many columns as fit, all as wide as the widest child, as in a file manager's icon view: the count is
     /// worked out from the space the grid is given, so it changes when the grid is resized. Always at least one

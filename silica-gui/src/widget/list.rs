@@ -19,6 +19,9 @@ pub enum ListLayout {
         /// The least width of a cell in grid units, which should suit the content `build_row` makes. The cells of a
         /// line share the width left over, and a line is as tall as its tallest cell. Content that can be wider than
         /// this should wrap or [end in an ellipsis](LabelBuilder::ellipsize).
+        ///
+        /// The list is at least one cell wide, and has more to a line only if it is given more width, by stretching or
+        /// growing it or with a [minimum width](Builder::min_width).
         cell_width: i32,
     },
     /// One item per row, with a cell for each of the list's [columns](ListViewBuilder::columns), below a header of

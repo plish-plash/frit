@@ -1280,6 +1280,10 @@ fn equal_grid_shares_the_width() {
     let root = grid(&[alone], &mut tree);
     tree.layout(root, 100, 50);
     assert_eq!(tree.rect(alone), rect(0, 0, 32, 10));
+    // Its width comes from what it is in, not from its columns.
+    let root = tree.container(style(|s| s.cross_align = Align::Start), &[root]);
+    tree.layout(root, 100, 50);
+    assert_eq!(tree.area(root).children_size, PhysicalSize::new(0, 10));
 }
 
 #[test]
