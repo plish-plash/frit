@@ -68,3 +68,18 @@ fn a_delete_button_cant_be_the_default() {
     let delete = Button::command_builder(command).build(&mut gui);
     gui.set_default_button(Some(delete));
 }
+
+#[test]
+fn the_default_button_is_named_by_its_label() {
+    use crate::accessibility::{access_id, accesskit::Role};
+    let mut gui = test_gui();
+    let (ok, _) = counting_button(&mut gui, "OK");
+    column_gui(&mut gui, &[ok.into()]);
+    gui.set_default_button(Some(ok));
+    gui.layout();
+    let tree = gui.accessibility_tree();
+    let id = access_id(ok.into());
+    let (_, node) = tree.nodes.iter().find(|(node, _)| *node == id).unwrap();
+    assert_eq!(node.role(), Role::DefaultButton);
+    assert_eq!(node.label(), Some("OK"));
+}

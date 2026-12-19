@@ -1,4 +1,4 @@
-//! Changing a push button's label.
+//! A push button's label: knowing it and changing it.
 
 use super::*;
 use crate::accessibility::access_id;
@@ -39,11 +39,44 @@ fn a_push_buttons_label_is_replaced_and_renames_it() {
 }
 
 #[test]
+fn a_buttons_label_is_known_and_setting_it_again_lays_nothing_out() {
+    let mut gui = test_gui();
+    let button = Button::builder("Connect").build(&mut gui, |_| {});
+    let save = Command::builder("Save").build(&mut gui, |_| {});
+    let command_button = Button::command_builder(save).build(&mut gui);
+    column_gui(&mut gui, &[button.into(), command_button.into()]);
+    gui.layout();
+    assert_eq!(button.label(&gui), "Connect");
+    assert_eq!(command_button.label(&gui), "Save");
+    button.set_label(&mut gui, "Connect");
+    assert!(!gui.needs_layout());
+    button.set_label(&mut gui, "Disconnect");
+    assert_eq!(button.label(&gui), "Disconnect");
+    assert!(gui.needs_layout());
+}
+
+#[test]
+fn setting_a_labels_text_again_lays_nothing_out() {
+    let mut gui = test_gui();
+    let label = Label::builder("Saved").build(&mut gui);
+    column_gui(&mut gui, &[label.into()]);
+    gui.layout();
+    label.set_text(&mut gui, "Saved");
+    assert!(!gui.needs_layout());
+    // Rich text with the same characters is replaced by plain text.
+    label.set_rich_text(&mut gui, [("Saved", SpanStyle::default())]);
+    gui.layout();
+    label.set_text(&mut gui, "Saved");
+    assert!(gui.needs_layout());
+}
+
+#[test]
 fn a_deleted_buttons_label_cant_be_changed() {
     let mut gui = test_gui();
     let button = Button::builder("Connect").build(&mut gui, |_| {});
     gui.delete(button);
     button.set_label(&mut gui, "Disconnect");
+    assert_eq!(button.label(&gui), "");
 }
 
 #[test]

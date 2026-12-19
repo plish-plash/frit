@@ -93,6 +93,7 @@ fn named_by_content(role: Role) -> bool {
     matches!(
         role,
         Role::Button
+            | Role::DefaultButton
             | Role::CheckBox
             | Role::RadioButton
             | Role::Tab

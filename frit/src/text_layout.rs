@@ -138,6 +138,10 @@ impl TextLayout {
     pub fn text(&self) -> &str {
         &self.text
     }
+    /// Whether the text is `text`, as plain text with no spans.
+    pub(crate) fn is_plain_text(&self, text: &str) -> bool {
+        self.spans.is_empty() && self.text == text
+    }
     /// Replaces the text with plain text.
     pub fn set_text(&mut self, text: &str) {
         self.text = text.to_string();

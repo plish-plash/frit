@@ -123,6 +123,10 @@ impl Label {
     pub fn is_shortened(&self) -> bool {
         self.text.is_shortened()
     }
+    /// Whether the text is `text`, as plain text: [`set_text`](Self::set_text) would change nothing.
+    pub(crate) fn has_plain_text(&self, text: &str) -> bool {
+        self.text.is_plain_text(text)
+    }
     /// Replaces the text with plain text. The caller requests layout, because the label can't reach its [`Gui`].
     pub(crate) fn set_text(&mut self, text: &str) {
         self.text.set_text(text);
@@ -197,9 +201,13 @@ impl WidgetId<Label> {
     pub fn text(&self, gui: &Gui) -> String {
         gui.get_widget(*self).map(|label| label.text()).unwrap_or_default()
     }
-    /// Replaces the text, and requests layout, since the text's size may change. Does nothing if the label has been
-    /// deleted.
+    /// Replaces the text, and requests layout, since the text's size may change. Does nothing if the label already
+    /// shows `text` as plain text, so an app can set it from its state in every frame without laying out again, or if
+    /// the label has been deleted.
     pub fn set_text(&self, gui: &mut Gui, text: &str) {
+        if gui.get_widget(*self).is_none_or(|label| label.has_plain_text(text)) {
+            return;
+        }
         if let Some(label) = gui.get_widget_mut(*self) {
             label.set_text(text);
             gui.request_layout(*self);

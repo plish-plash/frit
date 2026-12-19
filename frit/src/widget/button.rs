@@ -1166,10 +1166,20 @@ impl<K: 'static> WidgetId<Button<K>> {
     }
 }
 impl WidgetId<Button> {
+    /// The label the button shows: the label it was built with, the last one [set](Self::set_label), or its command's
+    /// name. This is the whole label, even where the button shortens it. Empty if the button shows only an icon (a
+    /// command's button, with [`CommandBuilder::icon_only`]) or has been deleted.
+    pub fn label(&self, gui: &Gui) -> String {
+        gui.get_widget(*self)
+            .and_then(|button| button.label)
+            .map(|text| text.text(gui))
+            .unwrap_or_default()
+    }
     /// Replaces the button's label, and requests layout, since the text's size may change. It is the button's
-    /// accessible name too. This is for a button whose action follows the app's state, such as Connect and then
-    /// Disconnect, or whose label says what it acts on, such as "Install 3 updates"; something that is on or off is a
-    /// check box ([`Button::checkbox_builder`]). Does nothing if the button has been deleted.
+    /// accessible name too. Does nothing if the button already shows `label`, so an app can set it from its state in
+    /// every frame without laying out again. This is for a button whose action follows the app's state, such as Connect
+    /// and then Disconnect, or whose label says what it acts on, such as "Install 3 updates"; something that is on or
+    /// off is a check box ([`Button::checkbox_builder`]). Does nothing if the button has been deleted.
     ///
     /// # Panics
     ///
