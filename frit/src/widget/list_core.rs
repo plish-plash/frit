@@ -4,13 +4,12 @@
 
 use std::{
     cell::{Cell, RefCell},
-    ops::Range,
     rc::Rc,
 };
 
 use super::{
     outline::{Outline, TreeItemId},
-    rows::{Rows, SharedRows},
+    rows::{Removal, Rows, SharedRows},
     table::SharedTable,
 };
 use crate::*;
@@ -85,17 +84,16 @@ impl ListState {
             *position = position.map(|position| if position >= index { position + count } else { position });
         }
     }
-    /// Forgets the `count` items from `index` on, which were removed. The selection stays on the others, and the
-    /// keyboard goes to the item after them if it was at one of them, or to the last.
-    pub fn removed(&mut self, index: usize, count: usize) {
-        self.selected.drain(index..index + count);
+    /// Forgets the items of `removal`, which were removed. The selection stays on the others, and the keyboard goes to
+    /// the item after the one it was at if that was removed, or to the last.
+    pub fn removed(&mut self, removal: &Removal) {
+        removal.take(&mut self.selected);
         let last = self.len().checked_sub(1);
         for position in [&mut self.current, &mut self.anchor] {
-            *position = match *position {
-                Some(position) if position >= index + count => Some(position - count),
-                Some(position) if position >= index => last.map(|last| index.min(last)),
-                other => other,
-            };
+            *position = position.and_then(|position| match removal.shift(position) {
+                Ok(position) => Some(position),
+                Err(next) => last.map(|last| next.min(last)),
+            });
         }
     }
     /// Forgets every item, for `len` others, none of them selected.
@@ -723,10 +721,10 @@ impl ListCore {
         self.state.borrow_mut().inserted(index, count);
         self.rows.borrow_mut().inserted(index, count, &self.scroll);
     }
-    /// Deletes the rows of `range`, whose items were removed.
-    pub fn removed(&self, gui: &mut Gui, range: Range<usize>) {
-        self.state.borrow_mut().removed(range.start, range.len());
-        let rows = (self.rows.borrow_mut()).removed(range.start, range.len(), &self.scroll);
+    /// Deletes the rows of the items of `removal`, which were removed.
+    pub fn removed(&self, gui: &mut Gui, removal: &Removal) {
+        self.state.borrow_mut().removed(removal);
+        let rows = (self.rows.borrow_mut()).removed(removal, &self.scroll);
         for row in rows {
             gui.delete(row);
         }

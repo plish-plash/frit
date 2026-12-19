@@ -326,9 +326,7 @@ impl Demo {
     }
     /// Adds `paths` to the end of `files`.
     fn add_files(gui: &mut Gui, files: FileList, paths: Vec<PathBuf>) {
-        for path in paths {
-            files.insert(gui, files.len(gui), path);
-        }
+        files.insert_items(gui, files.len(gui), paths);
     }
     /// Asks whether to remove the files selected in `files`, and removes them from the list if the user confirms.
     fn confirm_delete(gui: &mut Gui, files: FileList) {
@@ -352,9 +350,8 @@ impl Demo {
             // The dialog is modal, so the selection is still the one it asked about.
             if response == DialogResponse::Confirmed {
                 let gui = context.gui();
-                for index in files.selected_indices(gui).into_iter().rev() {
-                    files.remove(gui, index);
-                }
+                let selected = files.selected_indices(gui);
+                files.remove_items(gui, selected);
             }
         });
     }

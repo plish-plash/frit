@@ -2,7 +2,7 @@ use std::{cell::Cell, cmp::Ordering, marker::PhantomData, rc::Rc};
 
 use super::{
     list_core::{ListCore, ListCoreOptions, ListState, Notify},
-    rows,
+    rows::{self, Removal},
     table::{self, Compare, HeaderEvent, SharedTable, TableState},
 };
 use crate::*;
@@ -414,17 +414,30 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
     ///
     /// Panics if `index` is greater than the number of items.
     pub fn insert(&self, gui: &mut Gui, index: usize, item: T) {
+        self.insert_items(gui, index, [item]);
+    }
+    /// Inserts `items` at `index`, in order, as [`insert`](Self::insert) does, which is faster than one at a time.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `index` is greater than the number of items.
+    pub fn insert_items(&self, gui: &mut Gui, index: usize, items: impl IntoIterator<Item = T>) {
         let len = self.len(gui);
+        // The app's iterator runs before the items are borrowed.
+        let new_items: Vec<T> = items.into_iter().collect();
+        let count = new_items.len();
         let Some(items) = self.items_mut(gui) else {
             return;
         };
         assert!(index <= len, "list index {index} is out of range for {len} items");
-        items.insert(index, item);
+        items.splice(index..index, new_items);
         let Some(parts) = self.parts(gui) else {
             return;
         };
-        parts.core.inserted(index, 1);
-        parts.arrange(gui);
+        if count > 0 {
+            parts.core.inserted(index, count);
+            parts.arrange(gui);
+        }
     }
     /// Removes and returns the item at `index`, moving the items after it back, without calling the handler. The
     /// selection stays on the other items. `None` if the list has been deleted.
@@ -433,15 +446,34 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
     ///
     /// Panics if `index` is out of range.
     pub fn remove(&self, gui: &mut Gui, index: usize) -> Option<T> {
+        self.items_mut(gui)?;
+        self.remove_items(gui, [index]).pop()
+    }
+    /// Removes the items at `indices`, which can be in any order, as [`remove`](Self::remove) does, which is faster
+    /// than one at a time, and returns them in the order they were in. An index given twice is removed once. Empty if
+    /// the list has been deleted.
+    ///
+    /// The selected items are the usual ones to remove: `remove_items(gui, list.selected_indices(gui))`.
+    ///
+    /// # Panics
+    ///
+    /// Panics if an index is out of range.
+    pub fn remove_items(&self, gui: &mut Gui, indices: impl IntoIterator<Item = usize>) -> Vec<T> {
+        let removal = Removal::new(indices);
         let len = self.len(gui);
-        let items = self.items_mut(gui)?;
-        assert!(index < len, "list index {index} is out of range for {len} items");
-        let item = items.remove(index);
-        let parts = self.parts(gui)?;
-        parts.core.removed(gui, index..index + 1);
-        parts.arrange(gui);
-        parts.core.enable_selection_actions(gui);
-        Some(item)
+        let Some(items) = self.items_mut(gui) else {
+            return Vec::new();
+        };
+        if let Some(last) = removal.last() {
+            assert!(last < len, "list index {last} is out of range for {len} items");
+        }
+        let removed = removal.take(items);
+        if let Some(parts) = self.parts(gui).filter(|_| !removal.is_empty()) {
+            parts.core.removed(gui, &removal);
+            parts.arrange(gui);
+            parts.core.enable_selection_actions(gui);
+        }
+        removed
     }
     /// Replaces the item at `index`, building its row's content again. Its selection stays. Does nothing if the list
     /// has been deleted.

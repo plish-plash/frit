@@ -281,6 +281,43 @@ fn changing_items_keeps_the_selection_on_them() {
 }
 
 #[test]
+fn many_items_are_inserted_and_removed_at_once() {
+    let mut gui = test_gui();
+    let list = ListView::multiple_builder("Items", label_row)
+        .items(names(8))
+        .selected_indices([1, 4, 6])
+        .build(&mut gui, |_, _| {});
+    show(&mut gui, list, 200, 300);
+    list.insert_items(&mut gui, 2, ["New 0".to_string(), "New 1".to_string()]);
+    assert_eq!(list.len(&gui), 10);
+    assert_eq!(list.item(&gui, 3).as_deref(), Some("New 1"));
+    assert_eq!(list.selected_indices(&gui), [1, 6, 8]);
+    // In any order, an index given twice removed once, and returned in the order they were in.
+    let removed = list.remove_items(&mut gui, [9, 2, 6, 3, 2]);
+    assert_eq!(removed, ["New 0", "New 1", "Item 4", "Item 7"]);
+    assert_eq!(
+        (0..list.len(&gui))
+            .filter_map(|index| list.item(&gui, index))
+            .collect::<Vec<_>>(),
+        ["Item 0", "Item 1", "Item 2", "Item 3", "Item 5", "Item 6"]
+    );
+    assert_eq!(list.selected_indices(&gui), [1, 5]);
+    // The usual case: removing the selected items. The keyboard goes to the item after the last one.
+    let selected = list.selected_indices(&gui);
+    assert_eq!(list.remove_items(&mut gui, selected), ["Item 1", "Item 6"]);
+    assert_eq!(list.selected_indices(&gui), Vec::<usize>::new());
+    assert!(list.remove_items(&mut gui, []).is_empty());
+    list.insert_items(&mut gui, 0, []);
+    assert_eq!(list.len(&gui), 4);
+    // Clicks after the change find the right item.
+    gui.layout();
+    let target = row(&gui, list, 3);
+    click(&mut gui, target);
+    assert_eq!(list.selected_indices(&gui), [3]);
+    assert_eq!(list.item(&gui, 3).as_deref(), Some("Item 5"));
+}
+
+#[test]
 fn moving_to_an_item_scrolls_it_into_view() {
     let mut gui = test_gui();
     let list = ListView::builder("Items", label_row)
@@ -414,6 +451,16 @@ fn removing_past_the_end_panics() {
     list.remove(&mut gui, 3);
 }
 
+#[test]
+#[should_panic(expected = "list index 3 is out of range for 3 items")]
+fn removing_items_past_the_end_panics() {
+    let mut gui = test_gui();
+    let list = ListView::builder("Items", label_row)
+        .items(names(3))
+        .build(&mut gui, |_, _| {});
+    list.remove_items(&mut gui, [0, 3]);
+}
+
 /// The part of a long list that is in view.
 fn view<T: 'static, M: 'static>(gui: &Gui, list: WidgetId<ListView<T, M>>) -> PhysicalRect {
     let viewport = gui.parent(gui.get_widget(list).unwrap().content()).unwrap();
@@ -545,6 +592,32 @@ fn changes_out_of_view_leave_what_is_in_view_in_place() {
     gui.layout();
     assert_eq!(items_in_view(&gui, list).end, list.len(&gui));
     assert!(built(&gui, list) < 150);
+}
+
+#[test]
+fn removing_many_items_leaves_what_is_in_view_in_place() {
+    let mut gui = test_gui();
+    let list = ListView::multiple_builder("Items", uneven_row)
+        .items(names(100_000))
+        .build(&mut gui, |_, _| {});
+    show(&mut gui, list, 200, 300);
+    list.reveal_item(&mut gui, 50_000);
+    gui.layout();
+    let before = shown_at(&gui, list, 50_000);
+    // Every other item out of view, before and after it, all at once rather than in time that grows with the square.
+    let removed: Vec<usize> = (0..100_000)
+        .filter(|index| index % 2 == 1 && !(49_900..50_100).contains(index))
+        .collect();
+    let count = removed.len();
+    list.set_selected_indices(&mut gui, removed.iter().copied());
+    let selected = list.selected_indices(&gui);
+    assert_eq!(list.remove_items(&mut gui, selected).len(), count);
+    gui.layout();
+    let moved = 50_000 - 24_950;
+    assert_eq!(list.item(&gui, moved).as_deref(), Some("Item 50000"));
+    assert_eq!(shown_at(&gui, list, moved), before);
+    assert_eq!(list.len(&gui), 100_000 - count);
+    items_in_view(&gui, list);
 }
 
 #[test]

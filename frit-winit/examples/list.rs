@@ -108,16 +108,13 @@ fn build_gui(gui: &mut Gui) -> NodeId {
         .shortcut(Shortcut::new(Modifiers::NONE, Key::Delete))
         .build(gui, move |mut context| {
             let gui = context.gui();
-            let Some(first) = log.selected_indices(gui).first().copied() else {
+            let selected = log.selected_indices(gui);
+            let Some(first) = selected.first().copied() else {
                 return;
             };
-            // Any number of messages can be selected, so the list gets the ones that stay, all at once, rather than
-            // removing each (`remove`). It stays scrolled to about the same place.
-            let kept: Vec<Message> = (0..log.len(gui))
-                .filter(|index| !log.is_index_selected(gui, *index))
-                .filter_map(|index| log.item(gui, index))
-                .collect();
-            log.set_items(gui, kept);
+            // Any number of messages can be selected, so they are removed all at once, rather than each with `remove`.
+            // What is in view stays in place.
+            log.remove_items(gui, selected);
             status.set_text(gui, "Removed.");
             // The message after them is selected, so that the keyboard goes on from there.
             if let Some(last) = log.len(gui).checked_sub(1) {
@@ -130,8 +127,10 @@ fn build_gui(gui: &mut Gui) -> NodeId {
         .role(CommandRole::DELETE)
         .build(gui, move |mut context| {
             let gui = context.gui();
-            let kept = selected_messages(gui);
-            log.set_items(gui, kept);
+            let others: Vec<usize> = (0..log.len(gui))
+                .filter(|index| !log.is_index_selected(gui, *index))
+                .collect();
+            log.remove_items(gui, others);
             status.set_text(gui, "Removed the others.");
         });
     log.set_selection_actions(gui, [copy.into(), ActionBarItem::split(remove, [remove_others])]);

@@ -6,7 +6,7 @@ pub use super::outline::TreeItemId;
 use super::{
     list_core::{ListCore, ListCoreOptions, Notify},
     outline::Outline,
-    rows,
+    rows::{self, Removal},
 };
 use crate::*;
 
@@ -192,7 +192,7 @@ impl<T> TreeParts<T> {
     /// Deletes the rows of the items that were at `range` among those shown, if any were.
     fn hidden(&self, gui: &mut Gui, range: Option<Range<usize>>) {
         if let Some(range) = range {
-            self.core.removed(gui, range);
+            self.core.removed(gui, &Removal::from(range));
         }
     }
     /// The items selected, from the top.

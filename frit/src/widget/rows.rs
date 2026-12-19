@@ -16,6 +16,102 @@ pub(super) type BuildRowAt<'a> = &'a dyn Fn(&mut Gui, usize, Rc<Cell<usize>>) ->
 /// The fewest items whose rows are built, where there are as many, so that a short list has all of its rows.
 const MIN_BUILT: usize = 64;
 
+/// Items removed from a list at once, by index: sorted ranges, none touching another.
+pub(super) struct Removal {
+    ranges: Vec<Range<usize>>,
+    /// How many items the ranges before each one hold.
+    before: Vec<usize>,
+}
+
+impl Removal {
+    /// The items at `indices`, in any order. An index given twice is removed once.
+    pub fn new(indices: impl IntoIterator<Item = usize>) -> Self {
+        let mut indices: Vec<usize> = indices.into_iter().collect();
+        indices.sort_unstable();
+        let mut ranges: Vec<Range<usize>> = Vec::new();
+        for index in indices {
+            match ranges.last_mut() {
+                Some(last) if index <= last.end => last.end = last.end.max(index + 1),
+                _ => ranges.push(index..index + 1),
+            }
+        }
+        let before = (ranges.iter())
+            .scan(0, |count, range| {
+                let before = *count;
+                *count += range.len();
+                Some(before)
+            })
+            .collect();
+        Removal { ranges, before }
+    }
+    /// How many items are removed.
+    pub fn len(&self) -> usize {
+        self.ranges
+            .last()
+            .map_or(0, |last| self.before[self.ranges.len() - 1] + last.len())
+    }
+    pub fn is_empty(&self) -> bool {
+        self.ranges.is_empty()
+    }
+    /// The first item removed.
+    pub fn first(&self) -> Option<usize> {
+        self.ranges.first().map(|range| range.start)
+    }
+    /// The last item removed.
+    pub fn last(&self) -> Option<usize> {
+        self.ranges.last().map(|range| range.end - 1)
+    }
+    /// Whether the item at `index` is removed.
+    pub fn contains(&self, index: usize) -> bool {
+        let next = self.ranges.partition_point(|range| range.end <= index);
+        self.ranges.get(next).is_some_and(|range| range.start <= index)
+    }
+    /// How many of the items removed were before `position`.
+    pub fn before(&self, position: usize) -> usize {
+        match self.ranges.partition_point(|range| range.start < position) {
+            0 => 0,
+            after => {
+                let range = &self.ranges[after - 1];
+                self.before[after - 1] + position.min(range.end) - range.start
+            }
+        }
+    }
+    /// The index of the item at `index` once the others are removed, or if it is removed itself, `Err` with the index
+    /// of the item after it that stays (the length, if none does).
+    pub fn shift(&self, index: usize) -> Result<usize, usize> {
+        let shifted = index - self.before(index);
+        if self.contains(index) {
+            Err(shifted)
+        } else {
+            Ok(shifted)
+        }
+    }
+    /// Removes the elements at the indices removed from `items`, and returns them, in order.
+    pub fn take<T>(&self, items: &mut Vec<T>) -> Vec<T> {
+        let mut kept = Vec::with_capacity(items.len().saturating_sub(self.len()));
+        let mut removed = Vec::with_capacity(self.len());
+        for (index, item) in std::mem::take(items).into_iter().enumerate() {
+            if self.contains(index) {
+                removed.push(item)
+            } else {
+                kept.push(item)
+            }
+        }
+        *items = kept;
+        removed
+    }
+}
+
+impl From<Range<usize>> for Removal {
+    fn from(range: Range<usize>) -> Self {
+        let ranges = if range.is_empty() { Vec::new() } else { vec![range] };
+        Removal {
+            before: vec![0; ranges.len()],
+            ranges,
+        }
+    }
+}
+
 /// What stays where it is in the view while the content around it changes, or heights that were estimated get known.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Anchor {
@@ -358,33 +454,34 @@ impl Rows {
         }
         self.changed = true;
     }
-    /// Notes that `count` items from `index` on were removed, from a list scrolled as in `scroll`, and returns the
-    /// rows to delete, of those that were built.
-    pub fn removed(&mut self, index: usize, count: usize, scroll: &ScrollState) -> Vec<NodeId> {
-        self.keep_place(scroll);
-        let end = index + count;
-        self.len -= count;
-        if self.columns == 1 {
-            self.heights.drain(index..end);
-        } else {
-            self.forget_lines_from(index);
-        }
-        let removed = self.rows.range(index..end).map(|(_, row)| row.node).collect();
-        let shift = |other: usize| match other {
-            other if other < index => Some(other),
-            other if other < end => None,
-            other => Some(other - count),
+    /// Notes that the items of `removal` were removed, from a list scrolled as in `scroll`, and returns the rows to
+    /// delete, of those that were built.
+    pub fn removed(&mut self, removal: &Removal, scroll: &ScrollState) -> Vec<NodeId> {
+        let Some(first) = removal.first() else {
+            return Vec::new();
         };
+        self.keep_place(scroll);
+        self.len -= removal.len();
+        if self.columns == 1 {
+            removal.take(&mut self.heights);
+        } else {
+            self.forget_lines_from(first);
+        }
+        let removed = (self.rows.iter())
+            .filter(|(index, _)| removal.contains(**index))
+            .map(|(_, row)| row.node)
+            .collect();
+        let shift = |other: usize| removal.shift(other).ok();
         self.renumber(shift);
         if let Some(Anchor::Item(item, _)) = &mut self.anchor {
-            *item = shift(*item).unwrap_or(index).min(self.len.saturating_sub(1));
+            let (Ok(next) | Err(next)) = removal.shift(*item);
+            *item = next.min(self.len.saturating_sub(1));
         }
         self.reveal = self.reveal.and_then(shift);
         self.revealed = self.revealed.and_then(shift);
         self.current = self.current.and_then(shift);
-        // How many of those removed were before `position`.
-        let before = |position: usize| position.clamp(index, end) - index;
-        self.window = self.window.start - before(self.window.start)..self.window.end - before(self.window.end);
+        let (start, end) = (self.window.start, self.window.end);
+        self.window = start - removal.before(start)..end - removal.before(end);
         self.window = self.at_least_min(self.window.clone());
         self.changed = true;
         removed
