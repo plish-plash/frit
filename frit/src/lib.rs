@@ -46,16 +46,25 @@
 //!
 //! # Example
 //!
-//! A function that builds a small UI. Pass it to `frit_winit::run` to show it in a window.
+//! A function that builds a small UI for an app whose state is a `Document`. Pass both to `frit_winit::run` to show it
+//! in a window.
 //!
 //! ```no_run
 //! use frit::*;
 //!
+//! struct Document {
+//!     saved: bool,
+//! }
+//!
 //! fn build_gui(gui: &mut Gui) -> NodeId {
-//!     let status = Label::builder("Not saved yet").build(gui);
-//!     let save = Button::builder("Save").build(gui, move |mut context| {
-//!         // Runs after input dispatch, with mutable access to the whole GUI.
-//!         status.set_text(context.gui(), "Saved");
+//!     let status = Label::builder("").build(gui);
+//!     // The label shows this from now on, whatever changes the document.
+//!     status.follow(gui, |document: &Document| {
+//!         if document.saved { "Saved" } else { "Not saved yet" }
+//!     });
+//!     let save = Button::builder("Save").build(gui, |mut context| {
+//!         // Runs after input dispatch, with mutable access to the app's state (and to the whole GUI).
+//!         context.app::<Document>().saved = true;
 //!     });
 //!     // Enter presses it, and the theme draws it as the default button.
 //!     gui.set_default_button(Some(save));

@@ -15,6 +15,7 @@ Most toolkits make every kind of interface possible and leave good design to the
 - **Desktop conventions built in.** Buttons activate on release, Escape closes popups and dialogs, Enter triggers the default button, and a destructive action can't be the default. A check box's label is part of it, a choice of a few options is a segmented control, and toggled is never shown by looking pressed.
 - **No menu bar.** Actions are commands, defined once with a name, icon, shortcut and enabled state, and offered where their objects are: in a list's selection action bar, in a short app action bar in the title bar, in split buttons for variations of one action, and in context menus that repeat what is offered elsewhere.
 - **Layout by constraints.** Rows, columns, stacks and grids, with no absolute positioning. Layout runs in whole physical pixels, so edges stay sharp at every display scale, and rows that don't fit shrink in ways the app chooses (squeezing tabs, dropping breadcrumbs into a menu).
+- **State flows one way.** Handlers change the app's state, and widgets follow it with functions that say what to show, so nothing on screen is forgotten when a value changes. The state is the app's own plain types: there are no observable values to wrap it in, and no view to rebuild.
 - **Deferred, typed events.** Widgets never call app code while input is dispatched: typed handlers are queued and run afterwards, with access to the whole GUI and the app's state. The app holds typed handles to widgets, never references.
 
 <img src="https://raw.githubusercontent.com/plish-plash/frit/main/docs/screenshots/gallery-dark.png" width="711" alt="The gallery's Lists page in the dark theme: a tree of the planets, breadcrumbs, and a table of Jupiter's moons with one selected, which enables the Copy button above it.">
@@ -51,9 +52,11 @@ fn main() {
         // A check box's label is part of it: clicking the label toggles it.
         let public = Button::checkbox_builder("Show my profile to everyone")
             .build(gui, |mut context, on| context.app::<Profile>().public = on);
-        // An action is a command, defined once; its buttons, menu items and shortcut follow it.
+        // An action is a command, defined once; its buttons, menu items and shortcut follow it. This one follows the
+        // app's state in turn: it is enabled while there is a name to save.
         let save = Command::builder("Save")
             .shortcut(Shortcut::new(Modifiers::COMMAND, Key::S))
+            .enabled_if(|_, profile: &Profile| !profile.name.is_empty())
             .build(gui, |mut context| println!("Saved {}", context.app::<Profile>().name));
         let save = Button::command_builder(save).build(gui);
         gui.set_default_button(Some(save));
