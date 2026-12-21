@@ -392,6 +392,136 @@ fn tab_view_with_shared_content_calls_its_handler() {
     assert_eq!(gui.style(content).unwrap().visibility, Visibility::Visible);
 }
 
+/// The tabs of `view`, in the order they are shown.
+fn tabs_of<M: 'static>(gui: &Gui, view: WidgetId<TabView<M>>) -> Vec<NodeId> {
+    gui.children(gui.children(view)[1]).to_vec()
+}
+
+#[test]
+fn a_tab_views_tabs_change() {
+    let mut gui = test_gui();
+    let pages: Vec<NodeId> = (0..4).map(|_| gui.create_node(Style::default())).collect();
+    let view = TabView::builder()
+        .page("A", pages[0])
+        .page("B", pages[1])
+        .build(&mut gui);
+    column_gui(&mut gui, &[view.into()]);
+    let labels = |gui: &Gui| -> Vec<String> { (0..view.tab_count(gui)).map(|i| view.tab_label(gui, i)).collect() };
+    let shown = |gui: &Gui| -> Vec<usize> {
+        let is_shown = |page: NodeId| gui.visibility(page) == Some(Visibility::Visible);
+        (0..4).filter(|index| is_shown(pages[*index])).collect()
+    };
+
+    // The active tab stays active, wherever tabs are added, and a new page is hidden until its tab is.
+    view.insert_page(&mut gui, 0, "C", pages[2]);
+    view.insert_page(&mut gui, 3, "D", pages[3]);
+    assert_eq!(labels(&gui), ["C", "A", "B", "D"]);
+    assert_eq!((view.selected_index(&gui), shown(&gui)), (Some(1), vec![0]));
+    view.set_tab_label(&mut gui, 3, "Renamed");
+    assert_eq!(view.tab_label(&gui, 3), "Renamed");
+
+    // Clicks and arrow keys go by where the tabs are now.
+    gui.layout();
+    let tabs = tabs_of(&gui, view);
+    click(&mut gui, tabs[2]);
+    assert_eq!((view.selected_index(&gui), shown(&gui)), (Some(2), vec![1]));
+    view.remove_tab(&mut gui, 0);
+    assert_eq!((view.selected_index(&gui), shown(&gui)), (Some(1), vec![1]));
+    gui.set_focus(tabs[2]);
+    send(&mut gui, tap(Key::ArrowRight));
+    assert_eq!((view.selected_index(&gui), shown(&gui)), (Some(2), vec![3]));
+    assert_eq!(gui.focused(), Some(tabs[3]));
+    assert!(gui.style(pages[2]).is_none(), "the page was deleted with its tab");
+
+    // Removing the active tab makes the one after it active, or the one before it if it was the last.
+    view.remove_tab(&mut gui, 2);
+    EventExecutor::new().execute(&mut gui, &mut ());
+    assert_eq!((view.selected_index(&gui), shown(&gui)), (Some(1), vec![1]));
+    assert_eq!(gui.focused(), Some(tabs[2]), "the focus was on the tab");
+    view.set_selected_index(&mut gui, 0);
+    // A page detached first is kept.
+    let panel = gui.parent(pages[0]).unwrap();
+    gui.remove_child(panel, pages[0]);
+    view.remove_tab(&mut gui, 0);
+    assert_eq!(
+        (view.selected_index(&gui), labels(&gui)),
+        (Some(0), vec!["B".to_string()])
+    );
+    EventExecutor::new().execute(&mut gui, &mut ());
+    assert!(gui.style(pages[0]).is_some());
+    // Only the active tab is a Tab stop still.
+    assert_eq!(gui.focus_order(), [tabs[2]]);
+}
+
+#[test]
+fn removing_a_tab_takes_the_focus_out_of_its_page() {
+    // What was typed in a field of the page is committed before the page is deleted.
+    let mut gui = test_gui();
+    let committed = Rc::new(Cell::new(None));
+    let spin = {
+        let committed = committed.clone();
+        SpinBox::builder("Count", 0.0..=50.0).build(&mut gui, move |_, value| committed.set(Some(value)))
+    };
+    let other = gui.create_node(Style::default());
+    let view = TabView::builder()
+        .page("Count", spin)
+        .page("Other", other)
+        .build(&mut gui);
+    column_gui(&mut gui, &[view.into()]);
+    let tabs = tabs_of(&gui, view);
+    gui.set_focus_within(spin);
+    send(&mut gui, InputEvent::Text("7".to_string()));
+    view.remove_tab(&mut gui, 0);
+    assert_eq!(gui.focused(), Some(tabs[1]));
+    EventExecutor::new().execute(&mut gui, &mut ());
+    assert!(committed.get().is_some());
+    assert!(gui.get_widget(spin).is_none());
+}
+
+#[test]
+fn tabs_with_shared_content_change() {
+    let mut gui = test_gui();
+    let selected = Rc::new(RefCell::new(Vec::new()));
+    let content = Label::builder("Content").build(&mut gui);
+    let view = {
+        let selected = selected.clone();
+        TabView::event_builder(content)
+            .tabs(["One", "Two"])
+            .build(&mut gui, move |_, index| selected.borrow_mut().push(index))
+    };
+    column_gui(&mut gui, &[view.into()]);
+    view.insert_tab(&mut gui, 0, "Zero");
+    assert_eq!(view.selected_index(&gui), Some(1));
+    gui.layout();
+    let tabs = tabs_of(&gui, view);
+    click(&mut gui, tabs[2]);
+    assert_eq!(selected.take(), [2]);
+
+    // Changing the tabs isn't the user's choice, so the handler isn't called.
+    view.remove_tab(&mut gui, 2);
+    assert_eq!(view.selected_index(&gui), Some(1));
+    assert_eq!(gui.visibility(content), Some(Visibility::Visible));
+    assert!(selected.borrow().is_empty());
+
+    // A handler that ran after a click on a tab and before the tab's own removes that tab: nothing is selected.
+    let mut executor = EventExecutor::new();
+    let remove = EventFn::<()>::new(move |mut context, ()| view.remove_tab(context.gui(), 0));
+    executor.queue(&remove, ());
+    executor.take_events(&mut gui.handle_accessibility_action(&crate::accessibility::click(tabs[0])));
+    executor.execute(&mut gui, &mut ());
+    assert!(selected.borrow().is_empty());
+    assert_eq!((view.tab_count(&gui), view.selected_index(&gui)), (1, Some(0)));
+}
+
+#[test]
+#[should_panic(expected = "at least one tab")]
+fn a_tab_views_only_tab_cannot_be_removed() {
+    let mut gui = test_gui();
+    let page = gui.create_node(Style::default());
+    let view = TabView::builder().page("Only", page).build(&mut gui);
+    view.remove_tab(&mut gui, 0);
+}
+
 #[test]
 fn handlers_request_redraw() {
     let mut gui = test_gui();

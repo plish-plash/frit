@@ -164,7 +164,7 @@ impl ButtonState {
 enum ButtonEvent<K> {
     Normal(EventFn<(), Button<K>>),
     Toggle(EventFn<bool, Button<K>>),
-    Exclusive(Rc<ExclusiveGroup<K>>, usize),
+    Exclusive(Rc<ExclusiveGroup<K>>),
     Command(CommandId),
 }
 
@@ -368,14 +368,19 @@ impl<K> ButtonBuilder<K> {
         let toggled = self.toggled;
         self.finish(gui, Button::new(ButtonEvent::Toggle(EventFn::new(on_toggled)), toggled))
     }
-    fn build_exclusive<W: 'static>(self, gui: &mut Gui, group: &Rc<ExclusiveGroup<W>>) -> WidgetId<Button<W>> {
-        let index = group.buttons.borrow().len();
+    /// Creates a button of kind `W` in `group`, as its button at `index`.
+    fn build_exclusive<W: 'static>(
+        self,
+        gui: &mut Gui,
+        group: &Rc<ExclusiveGroup<W>>,
+        index: usize,
+    ) -> WidgetId<Button<W>> {
         if self.toggled {
             group.on_count.set(group.on_count.get() + 1);
         }
         let toggled = self.toggled;
-        let widget = self.finish(gui, Button::new(ButtonEvent::Exclusive(group.clone(), index), toggled));
-        group.buttons.borrow_mut().push(widget);
+        let widget = self.finish(gui, Button::new(ButtonEvent::Exclusive(group.clone()), toggled));
+        group.buttons.borrow_mut().insert(index, widget);
         widget
     }
 }
@@ -618,13 +623,9 @@ impl ButtonBuilder<ContentButton> {
     }
 }
 impl ButtonBuilder<Tab> {
-    /// Sets whether the tab starts active. The default is `false`.
-    pub(crate) fn toggled(self, toggled: bool) -> Self {
-        self.set_toggled(toggled)
-    }
-    /// Creates the tab in `group`.
-    pub(crate) fn build(self, gui: &mut Gui, group: &Rc<ExclusiveGroup<Tab>>) -> WidgetId<Button<Tab>> {
-        self.build_exclusive(gui, group)
+    /// Creates the tab in `group`, as its tab at `index`, which isn't active.
+    pub(crate) fn build(self, gui: &mut Gui, group: &Rc<ExclusiveGroup<Tab>>, index: usize) -> WidgetId<Button<Tab>> {
+        self.build_exclusive(gui, group, index)
     }
 }
 impl ButtonBuilder<Segment> {
@@ -638,7 +639,8 @@ impl ButtonBuilder<Segment> {
         gui: &mut Gui,
         group: &Rc<ExclusiveGroup<Segment>>,
     ) -> WidgetId<Button<Segment>> {
-        self.build_exclusive(gui, group)
+        let index = group.buttons.borrow().len();
+        self.build_exclusive(gui, group, index)
     }
     /// Creates the segment on its own, for a segmented control where each segment is selected or not.
     pub(crate) fn build_toggle<F>(self, gui: &mut Gui, on_toggled: F) -> WidgetId<Button<Segment>>
@@ -906,12 +908,11 @@ impl<K: 'static> Button<K> {
                 self.toggled = !self.toggled;
                 context.queue(event, self.toggled);
             }
-            ButtonEvent::Exclusive(group, index) => {
+            ButtonEvent::Exclusive(group) => {
                 if !self.toggled {
-                    let (group, index) = (group.clone(), *index);
+                    let group = group.clone();
                     self.set_toggled(true);
-                    context.queue(&group.deselect_others, (group.clone(), index));
-                    context.queue(&group.on_selected, index);
+                    context.queue(&group.activated, group.clone());
                 }
             }
         }
@@ -945,7 +946,7 @@ impl<K: 'static> Button<K> {
     }
     /// Turns the button on or off, without calling its handler.
     pub(crate) fn set_toggled(&mut self, toggled: bool) {
-        if let ButtonEvent::Exclusive(group, _) = &self.on_clicked
+        if let ButtonEvent::Exclusive(group) = &self.on_clicked
             && toggled != self.toggled
         {
             let count = group.on_count.get();
@@ -1000,7 +1001,7 @@ impl<K: 'static> Widget for Button<K> {
         }
         // In an exclusive group, such as tabs or the segments of a segmented control, the arrow keys select the
         // previous or next button.
-        if let ButtonEvent::Exclusive(group, index) = &self.on_clicked
+        if let ButtonEvent::Exclusive(group) = &self.on_clicked
             && input.focused
             && let Some(key) = input.event.key()
         {
@@ -1012,7 +1013,7 @@ impl<K: 'static> Widget for Button<K> {
                 None
             };
             if let Some(step) = step {
-                context.queue(&group.select_neighbor, (group.clone(), *index, step));
+                context.queue(&group.select_neighbor, (group.clone(), step));
                 return InputAction::Block;
             }
         }
@@ -1137,7 +1138,7 @@ impl<K: 'static> Widget for Button<K> {
         // Nor are a title bar's: the desktop's own keys close and maximize windows.
         !matches!(self.kind, ButtonKind::Stepper | ButtonKind::WindowControl)
             && match &self.on_clicked {
-                ButtonEvent::Exclusive(group, _) => self.toggled || group.on_count.get() == 0,
+                ButtonEvent::Exclusive(group) => self.toggled || group.on_count.get() == 0,
                 _ => true,
             }
     }
@@ -1163,6 +1164,12 @@ impl<K: 'static> WidgetId<Button<K>> {
         if let Some(button) = gui.get_widget_mut(*self) {
             button.set_toggled(on);
         }
+    }
+}
+impl WidgetId<Button<Tab>> {
+    /// The label that shows the tab's text, or `None` if the tab has been deleted.
+    pub(crate) fn text_label(&self, gui: &Gui) -> Option<WidgetId<Label>> {
+        gui.get_widget(*self)?.label
     }
 }
 impl WidgetId<Button> {

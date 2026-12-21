@@ -1,4 +1,4 @@
-use std::marker::PhantomData;
+use std::{marker::PhantomData, rc::Rc};
 
 use crate::*;
 
@@ -12,18 +12,36 @@ use crate::*;
 /// The tabs sit directly on the panel, and are drawn after it, so the active tab's look covers the panel's top border
 /// beneath it (see [`VisualRole::BUTTON_TAB`]). When the tab view is too narrow for them, the longest tabs are
 /// [squeezed](Shrink::Squeeze), their labels ending in an ellipsis.
-pub struct TabView {
-    tabs: Vec<WidgetId<Button<Tab>>>,
+///
+/// Tabs can be added, removed and renamed while the tab view is shown, through its [`WidgetId`]. It always has at least
+/// one, so an app whose last tab is closed puts something else in the tab view's place, which says what to do next.
+///
+/// `M` is what the tabs show, [`PageTabs`] or [`EventTabs`], so each kind has the right methods on its [`WidgetId`].
+pub struct TabView<M = PageTabs> {
+    /// The node the tabs are in.
+    bar: NodeId,
+    /// The node the pages or the shared content are in.
+    panel: NodeId,
+    /// The tabs. Set when the tab view is built, since the group's handler needs the tab view's id.
+    group: Option<Rc<ExclusiveGroup<Tab>>>,
     /// The page of each tab, if the tab view switches pages itself. Empty if the tabs share one content.
     pages: Vec<NodeId>,
+    mode: PhantomData<M>,
 }
 
-impl TabView {
+/// A [`TabView`] that gives each tab a page of its own and switches between them itself.
+pub struct PageTabs;
+/// A [`TabView`] whose tabs share one content, and call a handler when selected.
+pub struct EventTabs;
+
+impl TabView<PageTabs> {
     /// A builder for a tab view with no tabs yet, which gives each tab a page of its own and shows the active tab's
     /// page. Add tabs with [`page`](TabViewBuilder::<PageTabs>::page).
     pub fn builder() -> TabViewBuilder<PageTabs> {
         TabViewBuilder::new(None)
     }
+}
+impl TabView<EventTabs> {
     /// A builder for a tab view with no tabs yet, whose tabs share `content`. Selecting a tab calls the handler given
     /// to its `build`, which updates the content. Add tabs with
     /// [`tab`](TabViewBuilder::<EventTabs>::tab).
@@ -32,11 +50,8 @@ impl TabView {
     }
 }
 
-/// Turns the tab at `index` on and the other `tabs` off, and shows its page of `pages` (if any) and hides the others.
-fn show(gui: &mut Gui, tabs: &[WidgetId<Button<Tab>>], pages: &[NodeId], index: usize) {
-    for (tab_index, tab) in tabs.iter().enumerate() {
-        tab.set_on(gui, tab_index == index);
-    }
+/// Shows the page at `index` of `pages`, if there are any, and hides the others.
+fn show_page(gui: &mut Gui, pages: &[NodeId], index: usize) {
     for (page_index, page) in pages.iter().enumerate() {
         // Hidden pages keep their space, so the panel is as large as the largest page, and doesn't change size when the
         // tab changes.
@@ -49,17 +64,60 @@ fn show(gui: &mut Gui, tabs: &[WidgetId<Button<Tab>>], pages: &[NodeId], index: 
     }
 }
 
-impl Widget for TabView {
+impl<M: 'static> Widget for TabView<M> {
     fn draw(&mut self, _context: &mut DrawContext) {}
     fn framing(&self) -> Framing {
         Framing::Attached
     }
 }
-impl WidgetId<TabView> {
+impl<M: 'static> WidgetId<TabView<M>> {
+    /// The tabs, or `None` if the tab view has been deleted.
+    fn group(&self, gui: &Gui) -> Option<Rc<ExclusiveGroup<Tab>>> {
+        gui.get_widget(*self)?.group.clone()
+    }
+    /// The tab at `index`, or `None` if the tab view has been deleted.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `index` is out of range.
+    fn tab(&self, gui: &Gui, index: usize) -> Option<WidgetId<Button<Tab>>> {
+        let tabs = self.group(gui)?.buttons();
+        assert!(
+            index < tabs.len(),
+            "tab index {index} is out of range for {} tabs",
+            tabs.len()
+        );
+        Some(tabs[index])
+    }
+    /// Makes the tab at `index`, which is in range, active and shows its page.
+    fn show(&self, gui: &mut Gui, index: usize) {
+        let Some(view) = gui.get_widget(*self) else {
+            return;
+        };
+        let (group, pages) = (view.group.clone(), view.pages.clone());
+        if let Some(group) = group {
+            group.select(gui, index);
+        }
+        show_page(gui, &pages, index);
+    }
+    /// Adds a tab at `index`, which is off.
+    fn add_tab(&self, gui: &mut Gui, index: usize, label: &str) {
+        let Some(view) = gui.get_widget(*self) else {
+            return;
+        };
+        let bar = view.bar;
+        if let Some(group) = view.group.clone() {
+            let tab = Button::tab_builder(label).build(gui, &group, index);
+            gui.insert_child(bar, index, tab);
+        }
+    }
+    /// How many tabs there are. `0` if the tab view has been deleted.
+    pub fn tab_count(&self, gui: &Gui) -> usize {
+        self.group(gui).map_or(0, |group| group.buttons().len())
+    }
     /// The index of the active tab. `None` if the tab view has been deleted.
     pub fn selected_index(&self, gui: &Gui) -> Option<usize> {
-        let view = gui.get_widget(*self)?;
-        view.tabs.iter().position(|tab| tab.is_on(gui))
+        self.group(gui)?.selected(gui)
     }
     /// Makes the tab at `index` active and shows its page, without calling the handler. Does nothing if the tab view
     /// has been deleted.
@@ -68,16 +126,120 @@ impl WidgetId<TabView> {
     ///
     /// Panics if `index` is out of range.
     pub fn set_selected_index(&self, gui: &mut Gui, index: usize) {
-        let Some(view) = gui.get_widget(*self) else {
+        if self.tab(gui, index).is_some() {
+            self.show(gui, index);
+        }
+    }
+    /// The label of the tab at `index`. This is the whole label, even where the tab shortens it. Empty if the tab view
+    /// has been deleted.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `index` is out of range.
+    pub fn tab_label(&self, gui: &Gui, index: usize) -> String {
+        self.tab(gui, index)
+            .and_then(|tab| tab.text_label(gui))
+            .map(|label| label.text(gui))
+            .unwrap_or_default()
+    }
+    /// Replaces the label of the tab at `index`, such as when the document it shows is renamed. Does nothing if the tab
+    /// already shows `label`, so an app can set it from its state in every frame without laying out again, or if the
+    /// tab view has been deleted.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `index` is out of range.
+    pub fn set_tab_label(&self, gui: &mut Gui, index: usize, label: &str) {
+        if let Some(text) = self.tab(gui, index).and_then(|tab| tab.text_label(gui)) {
+            text.set_text(gui, label);
+        }
+    }
+    /// Removes the tab at `index`, moving the tabs after it back, and deletes its page if it has one of its own. To
+    /// keep the page's node, detach it first ([`Gui::remove_child`]).
+    ///
+    /// The active tab stays active. If it is the one removed, the tab after it becomes active, or the one before it if
+    /// it was the last. The handler isn't called, since it is for the user's choices, so an app whose tabs share one
+    /// content updates it for the [`selected_index`](Self::selected_index) afterwards. If the keyboard focus was on the
+    /// tab or in its page, it moves to the active tab. Events that are queued, such as a field in the page committing
+    /// what was typed in it, run before the page is deleted.
+    ///
+    /// Does nothing if the tab view has been deleted.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `index` is out of range, or if it is the only tab: delete the tab view, or put something else in its
+    /// place, instead.
+    pub fn remove_tab(&self, gui: &mut Gui, index: usize) {
+        let (Some(tab), Some(group)) = (self.tab(gui, index), self.group(gui)) else {
             return;
         };
-        assert!(
-            index < view.tabs.len(),
-            "tab index {index} is out of range for {} tabs",
-            view.tabs.len()
-        );
-        let (tabs, pages) = (view.tabs.clone(), view.pages.clone());
-        show(gui, &tabs, &pages, index);
+        assert!(self.tab_count(gui) > 1, "a tab view needs at least one tab");
+        let page = gui.get_widget_mut(*self).and_then(|view| {
+            let has_page = index < view.pages.len();
+            has_page.then(|| view.pages.remove(index))
+        });
+        // An app that detached the page keeps it.
+        let page = page.filter(|page| gui.get_widget(*self).map(|view| view.panel) == gui.parent(*page));
+        let focused = std::iter::successors(gui.focused(), |node| gui.parent(*node))
+            .any(|node| node == tab.into() || Some(node) == page);
+        group.remove(gui, index);
+        let active = group.selected(gui).unwrap_or(index.min(group.buttons().len() - 1));
+        self.show(gui, active);
+        if focused {
+            gui.set_focus(group.buttons()[active]);
+        }
+        gui.delete(tab);
+        if let Some(page) = page
+            && let Some(panel) = gui.parent(page)
+        {
+            gui.remove_child(panel, page);
+            gui.delete_after_events(page);
+        }
+    }
+}
+impl WidgetId<TabView<PageTabs>> {
+    /// Adds a tab with a text label at `index`, moving the tabs after it along, which shows `page` when it is active.
+    /// The active tab stays active: to show the new one, [select](Self::set_selected_index) it.
+    ///
+    /// The page must be detached; it is deleted with the tab view or its tab. Does nothing if the tab view has been
+    /// deleted.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `index` is greater than the number of tabs, or if the page already has a parent.
+    pub fn insert_page(&self, gui: &mut Gui, index: usize, label: &str, page: impl Into<NodeId>) {
+        let page = page.into();
+        if let Some(parent) = gui.parent(page) {
+            panic!("{page:?} already has a parent ({parent:?}); a tab view's pages must be detached");
+        }
+        let (count, selected) = (self.tab_count(gui), self.selected_index(gui));
+        let Some(view) = gui.get_widget_mut(*self) else {
+            return;
+        };
+        assert!(index <= count, "tab index {index} is out of range for {count} tabs");
+        view.pages.insert(index, page);
+        let panel = view.panel;
+        gui.insert_child(panel, index, page);
+        self.add_tab(gui, index, label);
+        if let Some(selected) = selected {
+            self.show(gui, if selected < index { selected } else { selected + 1 });
+        }
+    }
+}
+impl WidgetId<TabView<EventTabs>> {
+    /// Adds a tab with a text label at `index`, moving the tabs after it along. The active tab stays active: to make
+    /// the new one active, [select](Self::set_selected_index) it. Does nothing if the tab view has been deleted.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `index` is greater than the number of tabs.
+    pub fn insert_tab(&self, gui: &mut Gui, index: usize, label: &str) {
+        if gui.get_widget(*self).is_none() {
+            return;
+        }
+        let count = self.tab_count(gui);
+        assert!(index <= count, "tab index {index} is out of range for {count} tabs");
+        self.add_tab(gui, index, label);
     }
 }
 
@@ -106,12 +268,7 @@ pub struct TabViewBuilder<M> {
     mode: PhantomData<M>,
 }
 
-/// A [`TabViewBuilder`] for a tab view that gives each tab a page of its own and switches between them itself.
-pub struct PageTabs;
-/// A [`TabViewBuilder`] for a tab view whose tabs share one content, and call a handler when selected.
-pub struct EventTabs;
-
-impl<M> TabViewBuilder<M> {
+impl<M: 'static> TabViewBuilder<M> {
     fn new(content: Option<NodeId>) -> Self {
         TabViewBuilder {
             node: NodeBuilder::new(),
@@ -127,7 +284,12 @@ impl<M> TabViewBuilder<M> {
         self.selected = index;
         self
     }
-    fn finish(self, gui: &mut Gui, on_selected: Option<EventFn<usize, TabView>>) -> WidgetId<TabView> {
+    /// Creates the tab view, which calls `on_selected`, if there is one, with the tab the user selects.
+    fn finish(
+        self,
+        gui: &mut Gui,
+        on_selected: Option<EventFn<WidgetId<Button<Tab>>, TabView<M>>>,
+    ) -> WidgetId<TabView<M>> {
         let TabViewBuilder {
             node,
             labels,
@@ -142,15 +304,6 @@ impl<M> TabViewBuilder<M> {
             "tab index {selected} is out of range for {} tabs",
             labels.len()
         );
-        let view = node
-            .modify_style(|style| style.direction = Direction::ColumnReverse)
-            .build_widget(
-                gui,
-                TabView {
-                    tabs: Vec::new(),
-                    pages: pages.clone(),
-                },
-            );
         // The pages overlap in the panel, and only the active tab's is visible.
         let panel = NodeBuilder::new()
             .surface(SurfaceRole::PANEL)
@@ -168,30 +321,34 @@ impl<M> TabViewBuilder<M> {
                 ..Default::default()
             })
             .build_widget(gui, TabBar);
-        gui.add_child(view, panel);
-        gui.add_child(view, bar);
-        // The group has already turned the other tabs off.
-        let group_pages = pages.clone();
+        let view = node
+            .modify_style(|style| style.direction = Direction::ColumnReverse)
+            .child(panel)
+            .child(bar)
+            .build_widget(
+                gui,
+                TabView {
+                    bar: bar.into(),
+                    panel: panel.into(),
+                    group: None,
+                    pages,
+                    mode: PhantomData,
+                },
+            );
         let group = ExclusiveGroup::new(move |mut context, index| {
-            show(context.gui(), &[], &group_pages, index);
+            let tab = context.widget();
+            view.show(context.gui(), index);
             if let Some(on_selected) = &on_selected {
-                context.executor().queue_from(view, on_selected, index);
+                context.executor().queue_from(view, on_selected, tab);
             }
         });
-        let tabs: Vec<WidgetId<Button<Tab>>> = labels
-            .iter()
-            .enumerate()
-            .map(|(index, label)| {
-                Button::tab_builder(label)
-                    .parent(bar)
-                    .toggled(index == selected)
-                    .build(gui, &group)
-            })
-            .collect();
-        show(gui, &tabs, &pages, selected);
         if let Some(view) = gui.get_widget_mut(view) {
-            view.tabs = tabs;
+            view.group = Some(group);
         }
+        for (index, label) in labels.iter().enumerate() {
+            view.add_tab(gui, index, label);
+        }
+        view.show(gui, selected);
         view
     }
 }
@@ -228,11 +385,19 @@ impl TabViewBuilder<EventTabs> {
     /// # Panics
     ///
     /// Panics if it has no tabs, if the selected index is out of range, or if the content already has a parent.
-    pub fn build<F>(self, gui: &mut Gui, on_selected: F) -> WidgetId<TabView>
+    pub fn build<F>(self, gui: &mut Gui, on_selected: F) -> WidgetId<TabView<EventTabs>>
     where
-        F: Fn(EventContext<TabView>, usize) + 'static,
+        F: Fn(EventContext<TabView<EventTabs>>, usize) + 'static,
     {
-        self.finish(gui, Some(EventFn::new(on_selected)))
+        let on_selected = EventFn::new(move |mut context: EventContext<TabView<EventTabs>>, tab| {
+            let view = context.widget();
+            // An earlier handler may have added or removed tabs, this one included.
+            let index = view.group(context.gui()).and_then(|group| group.index_of(tab));
+            if let Some(index) = index {
+                on_selected(context, index);
+            }
+        });
+        self.finish(gui, Some(on_selected))
     }
 }
 impl<M> Builder for TabViewBuilder<M> {
