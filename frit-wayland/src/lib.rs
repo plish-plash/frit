@@ -29,7 +29,8 @@
 //! technology the accessibility tree (AccessKit's Unix adapter), and follows the desktop's light or dark preference
 //! (from the XDG desktop portal). It also follows the desktop's icon theme (the portal's `org.gnome.desktop.interface`
 //! `icon-theme` setting): its symbolic icons are drawn in place of the theme's, which remain for any icon it lacks
-//! (see [`IconProvider`](frit::IconProvider)).
+//! (see [`IconProvider`](frit::IconProvider)). An app that shows the icons of apps installed while it runs, such as a
+//! panel, has them looked up again with [`Wayland::reload_icons`].
 //!
 //! Windows have server-side decorations when the compositor offers them, and draw their own otherwise (GNOME): a frame
 //! and a [`TitleBar`](frit::TitleBar) from the theme, which move, maximize and resize the window. Set

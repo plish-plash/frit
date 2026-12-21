@@ -151,6 +151,8 @@ pub struct Wayland<A: App> {
     /// The icons of the desktop's icon theme, which every GUI draws before its theme's: `None` if the desktop has no
     /// icon theme, or it isn't installed.
     icons: Option<Rc<dyn IconProvider>>,
+    /// The name of the desktop's icon theme, whether or not it is installed, to load it again.
+    icon_theme: Option<String>,
     /// The open windows, in the order they opened.
     pub(crate) windows: Vec<AppWindow>,
     next_id: u64,
@@ -261,6 +263,7 @@ pub(crate) fn run<A: App>(themes: Themes, app: A, hooks: Hooks<A>) {
         themes,
         variant: settings.variant,
         icons: system_icons(settings.icon_theme.as_deref()),
+        icon_theme: settings.icon_theme,
         windows: Vec::new(),
         next_id: 1,
         sender: MessageSender::new(move |message| {
@@ -551,10 +554,8 @@ impl<A: App> Runtime<A> {
                 }
             }
             Internal::IconTheme(name) => {
-                self.state.icons = system_icons(name.as_deref());
-                for window in &mut self.state.windows {
-                    window.gui.set_icon_provider(self.state.icons.clone());
-                }
+                self.state.icon_theme = name;
+                self.state.reload_icons();
             }
         }
     }
@@ -1368,6 +1369,21 @@ impl<A: App> Wayland<A> {
                 true
             }
             _ => false,
+        }
+    }
+    /// Looks the icons of the desktop's icon theme up again, in every window, after some were installed, updated or
+    /// removed: icons, and the pictures named with [`PictureBuilder::named`](frit::PictureBuilder::named), those shown
+    /// already included. Otherwise what was found, or wasn't, is kept until the user chooses another icon theme.
+    ///
+    /// For apps that run for a long time and show the icons of other apps, such as a desktop's panel, which know when
+    /// apps are installed, for example by watching the directories of desktop entries. An app's files are installed one
+    /// after another, so wait until a second or so after the last change. Call it only when something may have changed:
+    /// it reads what is drawn from the file system again, and looking for a name that isn't there takes several
+    /// milliseconds.
+    pub fn reload_icons(&mut self) {
+        self.icons = system_icons(self.icon_theme.as_deref());
+        for window in &mut self.windows {
+            window.gui.set_icon_provider(self.icons.clone());
         }
     }
     /// Sets the icon the window manager shows for `window` (`xdg-toplevel-icon`): the icon theme's icon `name`, or

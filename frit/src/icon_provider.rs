@@ -25,7 +25,8 @@ pub trait IconProvider {
     /// it.
     ///
     /// The GUI keeps what this returns, found or not, until the provider or the theme is replaced, so it is called
-    /// once for each name, size and scale.
+    /// once for each name, size and scale. A host whose icons changed sets its provider again
+    /// ([`Gui::set_icon_provider`](crate::Gui::set_icon_provider)), so that the GUI asks again.
     fn icon(&self, name: &str, size: u32, scale: ScaleFactor) -> Option<Image>;
     /// The full-color image named exactly `name`, such as a file browser's mime type icon (`text-x-generic`), to be
     /// drawn in its own colors `size` logical pixels square at `scale`. `None` if the provider doesn't have it, which
