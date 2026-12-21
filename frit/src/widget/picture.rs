@@ -36,7 +36,9 @@ impl Widget for Icon {
 impl WidgetId<Icon> {
     /// Shows another icon. Does nothing if the icon has been deleted.
     pub fn set_icon(&self, gui: &mut Gui, role: IconRole) {
-        if let Some(icon) = gui.get_widget_mut(*self) {
+        if gui.get_widget(*self).is_some_and(|icon| icon.role != role)
+            && let Some(icon) = gui.get_widget_mut(*self)
+        {
             icon.role = role;
         }
     }
@@ -162,22 +164,29 @@ impl WidgetId<Picture> {
     /// Shows another image, which may have another size; for a named picture, the fallback. Does nothing if the
     /// picture has been deleted.
     pub fn set_image(&self, gui: &mut Gui, image: impl Into<Image>) {
-        if let Some(picture) = gui.get_widget_mut(*self) {
-            picture.image = image.into();
+        let image = image.into();
+        if gui.get_widget(*self).is_some_and(|picture| picture.image != image)
+            && let Some(picture) = gui.get_widget_mut(*self)
+        {
+            picture.image = image;
             gui.request_layout(*self);
         }
     }
     /// Sets the names to look up in the GUI's [`IconProvider`] (see [`PictureBuilder::named`]); none shows the image.
     /// Does nothing if the picture has been deleted.
     pub fn set_names(&self, gui: &mut Gui, names: &[&str]) {
-        if let Some(picture) = gui.get_widget_mut(*self) {
+        if gui.get_widget(*self).is_some_and(|picture| picture.names != names)
+            && let Some(picture) = gui.get_widget_mut(*self)
+        {
             picture.names = names.iter().map(|name| name.to_string()).collect();
         }
     }
     /// Sets the picture's natural size in grid units, or with `None`, makes it the image's. Does nothing if the
     /// picture has been deleted.
     pub fn set_size(&self, gui: &mut Gui, size: Option<Size>) {
-        if let Some(picture) = gui.get_widget_mut(*self) {
+        if gui.get_widget(*self).is_some_and(|picture| picture.size != size)
+            && let Some(picture) = gui.get_widget_mut(*self)
+        {
             picture.size = size;
             gui.request_layout(*self);
         }

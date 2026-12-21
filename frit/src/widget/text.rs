@@ -1566,8 +1566,12 @@ impl<K: TextKind> WidgetId<TextField<K>> {
             .map_or_else(|| K::app_text(Zeroizing::default()), |field| field.text())
     }
     /// Replaces the text, puts the caret at its end, and forgets the undo history, without calling the handler. A
-    /// single-line field turns line breaks into spaces. Does nothing if the field has been deleted.
+    /// single-line field turns line breaks into spaces. Does nothing if that is the field's text already, so the caret
+    /// and the undo history stay, or if the field has been deleted.
     pub fn set_text(&self, gui: &mut Gui, text: &str) {
+        if (gui.get_widget(*self)).is_none_or(|field| *field.current_text() == *field.clean(text)) {
+            return;
+        }
         if let Some(field) = gui.get_widget_mut(*self) {
             field.set_text(text);
             gui.request_layout(*self);

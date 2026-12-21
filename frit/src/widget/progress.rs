@@ -113,8 +113,11 @@ impl WidgetId<ProgressBar> {
     /// Sets the progress, clamped to 0 to 1, which an indeterminate bar then shows instead of moving. Does nothing if
     /// the progress bar has been deleted.
     pub fn set_value(&self, gui: &mut Gui, value: f64) {
-        if let Some(bar) = gui.get_widget_mut(*self) {
-            bar.value = Some(value.clamp(0.0, 1.0));
+        let value = Some(value.clamp(0.0, 1.0));
+        if self.value(gui) != value
+            && let Some(bar) = gui.get_widget_mut(*self)
+        {
+            bar.value = value;
             bar.moving_since = None;
         }
     }

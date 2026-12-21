@@ -51,7 +51,7 @@ impl Gui {
     /// name and shortcut as their tooltip.
     pub fn set_tooltip(&mut self, node: impl Into<NodeId>, text: Option<&str>) {
         let node = node.into();
-        if !self.nodes.contains_key(node) {
+        if !self.nodes.contains_key(node) || self.tables.tooltips.get(node).map(String::as_str) == text {
             return;
         }
         match text {

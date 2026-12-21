@@ -240,10 +240,10 @@ impl WidgetId<Splitter> {
     /// A list in the other pane keeps what is in view in place, so that a pane can open for the row that was just
     /// clicked. Scroll to the row ([`reveal_item`](Self::reveal_item)) if the pane may cover it.
     pub fn set_pane_shown(&self, gui: &mut Gui, shown: bool) {
-        let Some(splitter) = gui
-            .get_widget_mut(*self)
-            .filter(|splitter| splitter.pane_shown != shown)
-        else {
+        if self.is_pane_shown(gui) == shown {
+            return;
+        }
+        let Some(splitter) = gui.get_widget_mut(*self) else {
             return;
         };
         splitter.pane_shown = shown;
@@ -269,12 +269,18 @@ impl WidgetId<Splitter> {
         }
     }
     fn set_pane_size(&self, gui: &mut Gui, size: PaneSize) {
-        let Some(splitter) = gui.get_widget_mut(*self) else {
+        let Some(splitter) = gui.get_widget(*self) else {
             return;
         };
-        match size {
-            PaneSize::Width(width) => splitter.width = Some(width.max(0)),
-            PaneSize::Height(height) => splitter.height = Some(height.max(0)),
+        let (width, height) = match size {
+            PaneSize::Width(width) => (Some(width.max(0)), splitter.height),
+            PaneSize::Height(height) => (splitter.width, Some(height.max(0))),
+        };
+        if (width, height) == (splitter.width, splitter.height) {
+            return;
+        }
+        if let Some(splitter) = gui.get_widget_mut(*self) {
+            (splitter.width, splitter.height) = (width, height);
         }
         self.apply_pane_size(gui);
     }

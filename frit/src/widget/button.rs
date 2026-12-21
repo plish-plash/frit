@@ -1161,6 +1161,9 @@ impl<K: 'static> WidgetId<Button<K>> {
     /// Turns the check box, segment, content button or tab on or off, without calling its handler. Does nothing if the
     /// button has been deleted.
     pub(crate) fn set_on(&self, gui: &mut Gui, on: bool) {
+        if self.is_on(gui) == on {
+            return;
+        }
         if let Some(button) = gui.get_widget_mut(*self) {
             button.set_toggled(on);
         }

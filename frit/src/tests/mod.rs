@@ -26,6 +26,7 @@ mod popup;
 mod progress;
 mod scroll;
 mod segmented;
+mod setters;
 mod shrink;
 mod spin;
 mod split;

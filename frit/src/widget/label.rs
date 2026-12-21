@@ -219,8 +219,11 @@ impl WidgetId<Label> {
         gui.get_widget(*self).and_then(|label| label.color())
     }
     /// Draws the text in the color the theme gives `role`, or with `None`, in the foreground color where it is drawn,
-    /// as [`LabelBuilder::color`] does. Does nothing if the label has been deleted.
+    /// as [`LabelBuilder::color`] does. Does nothing if it is already, or if the label has been deleted.
     pub fn set_color(&self, gui: &mut Gui, role: Option<ColorRole>) {
+        if gui.get_widget(*self).is_none_or(|label| label.color() == role) {
+            return;
+        }
         if let Some(label) = gui.get_widget_mut(*self) {
             label.set_color(role);
         }

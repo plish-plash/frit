@@ -358,7 +358,10 @@ impl Gui {
     /// Shows or hides `node` and everything inside it, and requests layout. Hiding a node takes the keyboard focus from
     /// anything inside it, since the user couldn't see what the keys do. Does nothing if the node has been deleted.
     pub fn set_visibility(&mut self, node: impl Into<NodeId>, visibility: Visibility) {
-        self.modify_style(node, |style| style.visibility = visibility);
+        let node = node.into();
+        if (self.nodes.get(node)).is_some_and(|node| node.style.visibility != visibility) {
+            self.modify_style(node, |style| style.visibility = visibility);
+        }
     }
     /// Changes the style of `node` in place, and requests layout. Does nothing if the node has been deleted.
     ///

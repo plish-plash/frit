@@ -123,7 +123,7 @@ impl Gui {
     /// group box whose title changes.
     pub fn set_name(&mut self, node: impl Into<NodeId>, name: &str) {
         let node = node.into();
-        if self.nodes.contains_key(node) {
+        if self.nodes.contains_key(node) && self.name(node) != Some(name) {
             self.tables.names.insert(node, name.to_string());
             self.needs_redraw = true;
         }

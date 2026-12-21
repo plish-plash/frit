@@ -403,8 +403,11 @@ impl WidgetId<Slider> {
         gui.get_widget(*self).map(|slider| slider.value()).unwrap_or(0.0)
     }
     /// Moves the handle to `value`, clamped to the range and snapped to the step, without calling the handler. Does
-    /// nothing if the slider has been deleted.
+    /// nothing if the handle is there already, or if the slider has been deleted.
     pub fn set_value(&self, gui: &mut Gui, value: f64) {
+        if (gui.get_widget(*self)).is_none_or(|slider| slider.value() == slider.constrain(value)) {
+            return;
+        }
         if let Some(slider) = gui.get_widget_mut(*self) {
             slider.set_value(value);
         }

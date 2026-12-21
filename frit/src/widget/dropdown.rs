@@ -340,7 +340,7 @@ impl<T: Clone + 'static> WidgetId<DropdownButton<T>> {
             .get_widget(*self)
             .and_then(|dropdown| dropdown.options.iter().position(|option| option == value));
         if let Some(index) = index {
-            self.select(gui, index);
+            self.set_selected_index(gui, index);
         }
     }
     /// The index of the selected option, or `None` if the dropdown has been deleted.
@@ -354,6 +354,8 @@ impl<T: Clone + 'static> WidgetId<DropdownButton<T>> {
     ///
     /// Panics if `index` is out of range.
     pub fn set_selected_index(&self, gui: &mut Gui, index: usize) {
-        self.select(gui, index);
+        if self.selected_index(gui) != Some(index) {
+            self.select(gui, index);
+        }
     }
 }

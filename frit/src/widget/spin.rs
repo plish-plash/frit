@@ -181,11 +181,13 @@ impl WidgetId<SpinBox> {
     /// Sets the value to `value`, normalized, and shows it in the field. Returns the new value and the handler if the
     /// value changed.
     fn update(&self, gui: &mut Gui, value: f64) -> Option<(f64, EventFn<f64, SpinBox>)> {
-        let spin = gui.get_widget_mut(*self)?;
+        let spin = gui.get_widget(*self)?;
         let value = spin.normalize(value);
         let changed = value != spin.value;
-        spin.value = value;
         let (text, field, on_changed) = (spin.format(value), spin.field, spin.on_changed.clone());
+        if changed && let Some(spin) = gui.get_widget_mut(*self) {
+            spin.value = value;
+        }
         if let Some(field) = field {
             field.set_text(gui, &text);
         }
