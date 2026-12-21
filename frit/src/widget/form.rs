@@ -28,8 +28,13 @@ impl Named for ProgressBar {}
 /// label from its control.
 ///
 /// A check box has its own label, after its box, so it goes in a row without one, under the controls
-/// ([`unlabeled`](FormBuilder::unlabeled)), as does a button, whose label says what it does. Create a form with
-/// [`Form::builder`].
+/// ([`unlabeled`](FormBuilder::unlabeled)), as does a button, whose label says what it does.
+///
+/// A row of settings can have a button that puts its control back to the default ([`FormRow::reset`]). They are in a
+/// column of their own, at the form's end; a [`max_width`](Builder::max_width) keeps them near the controls in a wide
+/// window.
+///
+/// Create a form with [`Form::builder`].
 pub struct Form;
 
 impl Form {
@@ -69,12 +74,96 @@ impl Widget for FormLabel {
     }
 }
 
-/// A row of a [`Form`], as the builder collects it.
-struct Row {
+/// A row of a [`Form`]: a control, and what goes with it. A control alone can be passed to [`FormBuilder::row`] as it
+/// is.
+///
+/// ```no_run
+/// # use frit::*;
+/// # struct App { volume: f64 }
+/// # const DEFAULT_VOLUME: f64 = 0.5;
+/// # fn example(gui: &mut Gui) -> WidgetId<Form> {
+/// let volume = Slider::builder("Volume", 0.0..=1.0).build(gui, |mut context, volume| {
+///     context.app::<App>().volume = volume
+/// });
+/// volume.follow(gui, |app: &App| app.volume);
+/// let percent = Label::builder("").build(gui);
+/// percent.follow(gui, |app: &App| format!("{:.0}%", app.volume * 100.0));
+/// Form::builder()
+///     .row(FormRow::new(volume).after(percent).reset(
+///         |app: &App| app.volume != DEFAULT_VOLUME,
+///         |mut context| context.app::<App>().volume = DEFAULT_VOLUME,
+///     ))
+///     .build(gui)
+/// # }
+/// ```
+#[must_use]
+pub struct FormRow {
     control: NodeId,
-    /// What follows the control in its cell, such as a slider's value.
     after: Option<NodeId>,
     labeled: bool,
+    reset: Option<BuildReset>,
+}
+/// Builds the button that resets a control.
+type BuildReset = Box<dyn FnOnce(&mut Gui, NodeId) -> NodeId>;
+
+impl FormRow {
+    /// A row for `control`, labeled with its name. The control must be detached.
+    pub fn new<W: Named>(control: WidgetId<W>) -> Self {
+        FormRow {
+            control: control.into(),
+            after: None,
+            labeled: true,
+            reset: None,
+        }
+    }
+    /// A row with nothing in the labels' column, and `control` in the controls' column: a control with a label of its
+    /// own, such as a check box, or a button. It must be detached.
+    pub fn unlabeled(control: impl Into<NodeId>) -> Self {
+        FormRow {
+            control: control.into(),
+            after: None,
+            labeled: false,
+            reset: None,
+        }
+    }
+    /// Has `after` follow the control in its column, such as a label showing a slider's value. It must be detached.
+    pub fn after(mut self, after: impl Into<NodeId>) -> Self {
+        self.after = Some(after.into());
+        self
+    }
+    /// Gives the row a button that puts the control back to its default, for settings. The buttons of a form are in a
+    /// column at its end, so they line up whatever the rows hold.
+    ///
+    /// `can_reset` says whether there is anything to reset, given the app's state, and the button is enabled while
+    /// there is (see [`Gui::follow_state`]). Often that is whether the value isn't the default, but not always: a
+    /// setting written to a file with the default's value can be reset by removing it. `on_reset` changes the state
+    /// back, and the control should [follow](Gui::follow_state) it to show that. The focus then goes to the control,
+    /// since the button has nothing left to do.
+    ///
+    /// The button is named after the control, such as "Reset Volume".
+    pub fn reset<A: 'static>(
+        mut self,
+        can_reset: impl Fn(&A) -> bool + 'static,
+        on_reset: impl Fn(EventContext<Button<ContentButton>>) + 'static,
+    ) -> Self {
+        self.reset = Some(Box::new(move |gui, control| {
+            let name = format!("Reset {}", gui.name_or_text(control));
+            let button = Button::icon_builder(&name, IconRole::EDIT_UNDO)
+                .tooltip("Reset to default")
+                .build(gui, move |mut context| {
+                    on_reset(context.reborrow());
+                    context.gui().set_focus_within(control);
+                });
+            gui.follow_state(button, move |gui, state| gui.set_enabled(button, can_reset(state)));
+            button.into()
+        }));
+        self
+    }
+}
+impl<W: Named> From<WidgetId<W>> for FormRow {
+    fn from(control: WidgetId<W>) -> Self {
+        FormRow::new(control)
+    }
 }
 
 /// Builds a [`Form`]. Create one with [`Form::builder`].
@@ -97,38 +186,25 @@ struct Row {
 #[must_use]
 pub struct FormBuilder {
     node: NodeBuilder,
-    rows: Vec<Row>,
+    rows: Vec<FormRow>,
 }
 
 impl FormBuilder {
-    /// Adds a row for `control`, labeled with its name, after any added before. The control must be detached.
-    pub fn row<W: Named>(mut self, control: WidgetId<W>) -> Self {
-        self.rows.push(Row {
-            control: control.into(),
-            after: None,
-            labeled: true,
-        });
+    /// Adds a row, after any added before: a control, which is labeled with its name, or a [`FormRow`] for one that
+    /// has something after it, or a button to reset it. The control must be detached.
+    pub fn row(mut self, row: impl Into<FormRow>) -> Self {
+        self.rows.push(row.into());
         self
     }
     /// Adds a row for `control`, labeled with its name, with `after` following it in the controls' column, such as a
     /// label showing a slider's value. Both must be detached.
-    pub fn row_with<W: Named>(mut self, control: WidgetId<W>, after: impl Into<NodeId>) -> Self {
-        self.rows.push(Row {
-            control: control.into(),
-            after: Some(after.into()),
-            labeled: true,
-        });
-        self
+    pub fn row_with<W: Named>(self, control: WidgetId<W>, after: impl Into<NodeId>) -> Self {
+        self.row(FormRow::new(control).after(after))
     }
     /// Adds a row with nothing in the labels' column, and `control` in the controls' column: a control with a label of
     /// its own, such as a check box, or a button. It must be detached.
-    pub fn unlabeled(mut self, control: impl Into<NodeId>) -> Self {
-        self.rows.push(Row {
-            control: control.into(),
-            after: None,
-            labeled: false,
-        });
-        self
+    pub fn unlabeled(self, control: impl Into<NodeId>) -> Self {
+        self.row(FormRow::unlabeled(control))
     }
     /// Creates the form.
     ///
@@ -139,35 +215,36 @@ impl FormBuilder {
         let focus = EventFn::new(|mut context: EventContext<FormLabel>, control: NodeId| {
             context.gui().set_focus_within(control);
         });
-        let mut cells = Vec::with_capacity(self.rows.len() * 2);
+        // At the top of its row, in a band as tall as a single-line control.
+        let first_line = || {
+            NodeBuilder::new()
+                .modify_style(|style| {
+                    style.cross_align = Align::Center;
+                    style.main_align = Align::Start;
+                    style.align_self = Some(Align::Start);
+                })
+                .metric_style(MetricStyle {
+                    min_height: Some(MetricRole::CONTROL_HEIGHT),
+                    ..Default::default()
+                })
+        };
+        let has_resets = self.rows.iter().any(|row| row.reset.is_some());
+        let columns = if has_resets { 3 } else { 2 };
+        let mut cells = Vec::with_capacity(self.rows.len() * columns);
         for row in self.rows {
-            let label = if row.labeled {
+            // A row without a label has an empty cell, so the control is in the controls' column.
+            cells.push(if row.labeled {
                 let text = gui.name(row.control).unwrap_or_default().to_string();
                 let label = Label::builder(&text).build(gui);
                 gui.set_labelled_by(row.control, label);
-                NodeBuilder::new()
-                    .modify_style(|style| {
-                        style.cross_align = Align::Center;
-                        style.main_align = Align::Start;
-                        style.align_self = Some(Align::Start);
-                    })
-                    .metric_style(MetricStyle {
-                        min_height: Some(MetricRole::CONTROL_HEIGHT),
-                        ..Default::default()
-                    })
-                    .child(label)
-                    .build_widget(
-                        gui,
-                        FormLabel {
-                            control: row.control,
-                            focus: focus.clone(),
-                        },
-                    )
-                    .into()
+                let label_widget = FormLabel {
+                    control: row.control,
+                    focus: focus.clone(),
+                };
+                first_line().child(label).build_widget(gui, label_widget).into()
             } else {
-                // An empty cell, so the control is in the controls' column.
                 NodeBuilder::new().build(gui)
-            };
+            });
             let control = NodeBuilder::new()
                 .modify_style(|style| {
                     style.grow = true;
@@ -178,12 +255,15 @@ impl FormBuilder {
                 .child(row.control)
                 .children(row.after)
                 .build(gui);
-            cells.push(label);
             cells.push(control);
+            if has_resets {
+                let reset = row.reset.map(|build| build(gui, row.control));
+                cells.push(first_line().children(reset).build(gui));
+            }
         }
         self.node
             .modify_style(|style| {
-                style.layout = Layout::Grid(Columns::Fixed(2));
+                style.layout = Layout::Grid(Columns::Fixed(columns));
                 style.cross_align = Align::Center;
             })
             .metric_style(MetricStyle::new().gap(MetricRole::SPACING_UNRELATED))

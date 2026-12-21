@@ -90,3 +90,55 @@ fn names_can_be_replaced_but_not_removed() {
     gui.delete(field);
     assert_eq!(gui.name(field), None);
 }
+
+#[test]
+fn reset_buttons_line_up_and_reset_their_controls() {
+    let mut gui = test_gui();
+    let mut state = (5.0, false);
+    let slider = Slider::builder("Volume", 0.0..=10.0)
+        .build(&mut gui, |mut context, volume| context.app::<(f64, bool)>().0 = volume);
+    slider.follow(&mut gui, |state: &(f64, bool)| state.0);
+    let long = Label::builder("Louder than it has to be").build(&mut gui);
+    let check = Button::checkbox_builder("Mute").build(&mut gui, |mut context, on| {
+        context.app::<(f64, bool)>().1 = on;
+    });
+    check.follow(&mut gui, |state: &(f64, bool)| state.1);
+    let password = TextField::password_builder("Password").build(&mut gui, |_, _| {});
+    let form = Form::builder()
+        .row(FormRow::new(slider).after(long).reset(
+            |state: &(f64, bool)| state.0 != 1.0,
+            |mut context| context.app::<(f64, bool)>().0 = 1.0,
+        ))
+        .row(FormRow::unlabeled(check).reset(
+            |state: &(f64, bool)| state.1,
+            |mut context| context.app::<(f64, bool)>().1 = false,
+        ))
+        .row(password)
+        .build(&mut gui);
+    column_gui(&mut gui, &[form.into()]);
+    EventExecutor::new().execute(&mut gui, &mut state);
+    gui.layout();
+
+    let cells = gui.children(form).to_vec();
+    assert_eq!(cells.len(), 9);
+    assert!(gui.children(cells[8]).is_empty());
+    let (volume, mute) = (gui.children(cells[2])[0], gui.children(cells[5])[0]);
+    assert_eq!(gui.name(volume), Some("Reset Volume"));
+    assert_eq!(gui.name(mute), Some("Reset Mute"));
+    // At the form's end, whatever the rows hold.
+    let right = |node: NodeId| gui.area(node).unwrap().border_rect().max_x();
+    assert_eq!(right(volume), right(form.into()));
+    assert_eq!(right(mute), right(form.into()));
+    // Only what isn't the default can be reset.
+    assert!(gui.is_enabled(volume) && !gui.is_enabled(mute));
+
+    // Reset, the button has nothing left to do, so the focus goes to the control.
+    gui.set_focus_from_keyboard(volume);
+    for event in [tap(Key::Space), key_up(Key::Space)] {
+        let (executor, _) = gui.handle_input(event);
+        executor.execute(&mut gui, &mut state);
+    }
+    assert_eq!((state.0, slider.value(&gui)), (1.0, 1.0));
+    assert!(!gui.is_enabled(volume));
+    assert_eq!(gui.focused(), Some(slider.into()));
+}

@@ -83,7 +83,7 @@ Frit follows established desktop behavior rather than inventing its own:
 - Destructive actions use a distinct role (`button.delete`) and are never the default action of a dialog.
 - Interactive widgets have a theme-defined minimum size, so they are easy to hit.
 - A check box's label is part of it: clicking the label toggles it, as clicking the box does.
-- Forms line up their controls in a column, with the labels in the column before them. Clicking a form's label focuses its control.
+- Forms line up their controls in a column, with the labels in the column before them. Clicking a form's label focuses its control. Buttons that reset a setting to its default are in a column of their own at the form's end, not after each control, where rows of different lengths would scatter them.
 
 ### 10. Resolution independence
 All sizes that apps and themes write are in units independent of the display: styles in the theme's grid units, and metrics and font sizes in logical pixels. Frit applies the display scale factor, and lays out and draws in whole physical pixels, so edges stay sharp at every scale. See [ARCHITECTURE.md, Units and scaling](ARCHITECTURE.md#units-and-scaling).

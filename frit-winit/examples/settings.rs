@@ -85,7 +85,7 @@ struct App {
     settings: Settings,
     /// The settings as they were last saved.
     saved: Settings,
-    /// What was done last, until a setting changes.
+    /// What was done last, said while no setting has changed.
     message: Option<&'static str>,
 }
 
@@ -174,11 +174,23 @@ fn build_gui(gui: &mut Gui) -> NodeId {
     display_name.follow(gui, |app: &App| app.settings.display_name.clone());
     // Clicking a label focuses its control. A check box has its own label, after the box, which toggles it when
     // clicked, so it has a row without one, under the controls, as a button does.
+    //
+    // A setting with a sensible default can go back to it with a button at the end of its row. The buttons are in a
+    // column of their own, so they line up.
     let general_form = Form::builder()
         .row(display_name)
-        .row(language)
-        .row_with(autosave_slider, autosave_value)
-        .unlabeled(check_for_updates)
+        .row(FormRow::new(language).reset(
+            |app: &App| app.settings.language != Settings::default().language,
+            |mut context| context.app::<App>().settings.language = Settings::default().language,
+        ))
+        .row(FormRow::new(autosave_slider).after(autosave_value).reset(
+            |app: &App| app.settings.autosave_minutes != Settings::default().autosave_minutes,
+            |mut context| context.app::<App>().settings.autosave_minutes = Settings::default().autosave_minutes,
+        ))
+        .row(FormRow::unlabeled(check_for_updates).reset(
+            |app: &App| app.settings.check_for_updates != Settings::default().check_for_updates,
+            |mut context| context.app::<App>().settings.check_for_updates = Settings::default().check_for_updates,
+        ))
         .unlabeled(clear_history)
         .build(gui);
     let general = page([general_form.into()]).build(gui);
