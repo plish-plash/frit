@@ -1,4 +1,11 @@
-use std::{cell::Cell, cmp::Ordering, marker::PhantomData, rc::Rc};
+use std::{
+    cell::Cell,
+    cmp::Ordering,
+    collections::{HashMap, VecDeque},
+    hash::Hash,
+    marker::PhantomData,
+    rc::Rc,
+};
 
 use super::{
     list_core::{ListCore, ListCoreOptions, ListState, Notify},
@@ -72,8 +79,9 @@ type ItemDropTarget<T> = Rc<dyn Fn(&T) -> Option<DropTarget>>;
 /// frame of its own.
 ///
 /// The list owns its items, of the app's own type `T`, and builds each item's content with the function given to its
-/// builder, inside a row that draws the selection. Change the items through its [`WidgetId`] (`set_items`, `insert`,
-/// `remove`, `set_item`).
+/// builder, inside a row that draws the selection. Change the items through its [`WidgetId`]: one at a time (`insert`,
+/// `remove`, `set_item`), all of them at once, keeping the selection on those that are still there
+/// ([`update_items`](WidgetId::update_items)), or for a list of something else, `set_items`.
 ///
 /// - **Single selection** ([`ListView::builder`]): clicking a row, or moving to it with the arrow keys, selects it.
 /// - **Multiple selection** ([`ListView::multiple_builder`]): clicking selects only the row clicked, Ctrl+click
@@ -298,6 +306,14 @@ impl<T> ListParts<T> {
         self.set_row_drop_target(gui, row, shared);
         row
     }
+    /// Builds what `row` holds again, after its item, at `index`, changed.
+    fn rebuild_row(&self, gui: &mut Gui, row: NodeId, index: Rc<Cell<usize>>) {
+        gui.delete_children(row);
+        for content in self.build_content(gui, index.get()) {
+            gui.add_child(row, content);
+        }
+        self.set_row_drop_target(gui, row, index);
+    }
     /// Has `row` take what its item, at `index`, accepts. The items being dragged don't take themselves.
     fn set_row_drop_target(&self, gui: &mut Gui, row: NodeId, index: Rc<Cell<usize>>) {
         let target = (self.item_drop_target.as_ref()).and_then(|target| target(&self.items[index.get()]));
@@ -336,6 +352,9 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
     }
     /// Replaces every item, and clears the selection, without calling the handler. If the list is
     /// [sorted](Self::set_sort), the new items are too. Does nothing if the list has been deleted.
+    ///
+    /// For items that may include some that are shown already, such as those of a folder that changed, use
+    /// [`update_items`](Self::update_items), which keeps the selection on them.
     pub fn set_items(&self, gui: &mut Gui, items: impl IntoIterator<Item = T>) {
         let Some(list) = gui.get_widget_mut(*self) else {
             return;
@@ -346,6 +365,73 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
         }
         list.items = Rc::new(items);
         self.reset_rows(gui);
+    }
+    /// Makes the items those of `items`, in their order, or if the list is [sorted](Self::set_sort), in that, without
+    /// calling the handler. Does nothing if they are equal to the list's, so an app can set them from its state
+    /// whenever it may have changed, or if the list has been deleted.
+    ///
+    /// `key` says which item is which: a new item with the same key as an old one is the same item, which may have
+    /// changed or moved. The selection stays on the items that are still there, the list stays scrolled to them, and
+    /// only the rows of items that changed are built again. A selected item that is gone isn't selected any more, and
+    /// neither is another in its place, so an app that shows the selected item reads the selection again afterwards.
+    ///
+    /// A key should be unique, such as an ID or a path. Of items with the same one, the first is taken to be the first
+    /// that was there before.
+    ///
+    /// ```no_run
+    /// # use frit::*;
+    /// # #[derive(PartialEq)]
+    /// # struct Entry { path: std::path::PathBuf, size: u64 }
+    /// # fn example(gui: &mut Gui, list: WidgetId<ListView<Entry>>, entries: Vec<Entry>) {
+    /// list.update_items(gui, entries, |entry| &entry.path);
+    /// # }
+    /// ```
+    pub fn update_items<K>(&self, gui: &mut Gui, items: impl IntoIterator<Item = T>, key: impl Fn(&T) -> &K)
+    where
+        T: PartialEq,
+        K: Eq + Hash + ?Sized,
+    {
+        // The app's iterator runs before the items are borrowed.
+        let mut new_items: Vec<T> = items.into_iter().collect();
+        let Some(list) = gui.get_widget(*self) else {
+            return;
+        };
+        if let Some(order) = list.table.as_ref().and_then(Table::order) {
+            new_items.sort_by(order);
+        }
+        if *list.items == new_items {
+            return;
+        }
+        let mut places: HashMap<&K, VecDeque<usize>> = HashMap::with_capacity(new_items.len());
+        for (index, item) in new_items.iter().enumerate() {
+            places.entry(key(item)).or_default().push_back(index);
+        }
+        // Where the item at each index goes, and whether the one at each new index has a row to build again.
+        let mut changed = vec![false; new_items.len()];
+        let moved: Vec<Option<usize>> = (list.items.iter())
+            .map(|old| {
+                let index = places.get_mut(key(old))?.pop_front()?;
+                changed[index] = *old != new_items[index];
+                Some(index)
+            })
+            .collect();
+        drop(places);
+        let len = new_items.len();
+        let Some(items) = self.items_mut(gui) else {
+            return;
+        };
+        *items = new_items;
+        let Some(parts) = self.parts(gui) else {
+            return;
+        };
+        parts.core.updated(gui, &moved, len);
+        let rows = parts.core.rows.borrow().built_with_index();
+        for (row, index) in rows.into_iter().filter(|(_, index)| changed[index.get()]) {
+            parts.rebuild_row(gui, row, index);
+        }
+        parts.arrange(gui);
+        parts.core.enable_selection_actions(gui);
+        gui.request_layout(parts.core.content);
     }
     /// Forgets the selection and builds the rows again, after the items were replaced.
     fn reset_rows(&self, gui: &mut Gui) {
@@ -493,11 +579,7 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
         };
         let rows = parts.core.rows.borrow().built_with_index();
         if let Some((row, shared)) = rows.into_iter().find(|(_, shared)| shared.get() == index) {
-            gui.delete_children(row);
-            for content in parts.build_content(gui, index) {
-                gui.add_child(row, content);
-            }
-            parts.set_row_drop_target(gui, row, shared);
+            parts.rebuild_row(gui, row, shared);
         }
     }
     /// How the items are sorted, by the user or with [`set_sort`](Self::set_sort). `None` if they aren't, or the list

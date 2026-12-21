@@ -321,3 +321,36 @@ fn a_table_needs_columns() {
         .build(&mut gui, |_, _| {});
     list.set_layout(&mut gui, ListLayout::Table);
 }
+
+#[test]
+fn updated_items_are_sorted() {
+    let mut gui = test_gui();
+    let list = ListView::table_builder("Items", columns())
+        .items(ITEMS)
+        .sort(Sort::ascending(0))
+        .build(&mut gui, |_, _| {});
+    show(&mut gui, list, 500, 300);
+    list.set_selected_index(&mut gui, Some(3));
+    assert_eq!(names(&gui, list), ["apple", "bar", "fig", "pear", "zoo"]);
+    list.update_items(
+        &mut gui,
+        [("pear", 5, false), ("fig", 20, false), ("ant", 1, false)],
+        |item| item.0,
+    );
+    gui.layout();
+    assert_eq!(names(&gui, list), ["ant", "fig", "pear"]);
+    assert_eq!(list.selected_index(&gui), Some(2));
+    let numbers: Vec<String> = (0..3)
+        .map(|index| gui.children(gui.get_widget(list).unwrap().row(index))[1])
+        .map(|cell| gui.name_or_text(gui.children(cell)[0]))
+        .collect();
+    assert_eq!(numbers, ["1", "20", "5"]);
+    // In the same order as they are sorted in, they are the same items.
+    draw(&mut gui);
+    list.update_items(
+        &mut gui,
+        [("fig", 20, false), ("pear", 5, false), ("ant", 1, false)],
+        |item| item.0,
+    );
+    assert!(!gui.needs_redraw() && !gui.needs_layout());
+}

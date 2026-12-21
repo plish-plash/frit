@@ -789,3 +789,150 @@ fn a_grid_as_wide_as_its_content_is_a_cell_wide() {
         assert_eq!(top(0), top(3));
     }
 }
+
+/// An item with an ID, by which an updated list knows it.
+#[derive(Clone, Debug, PartialEq)]
+struct Entry {
+    id: u32,
+    name: String,
+}
+impl Entry {
+    fn new(id: u32, name: &str) -> Self {
+        Entry {
+            id,
+            name: name.to_string(),
+        }
+    }
+}
+fn entry_list(gui: &mut Gui, ids: impl IntoIterator<Item = u32>) -> WidgetId<ListView<Entry, MultipleSelection>> {
+    let items = ids.into_iter().map(|id| Entry::new(id, &format!("Entry {id}")));
+    let list = ListView::multiple_builder("Entries", |gui, entry: &Entry| {
+        Label::builder(&entry.name).build(gui).into()
+    })
+    .items(items)
+    .build(gui, |_, _| panic!("updating doesn't call the handler"));
+    show(gui, list, 200, 300);
+    list
+}
+fn ids(gui: &Gui, list: WidgetId<ListView<Entry, MultipleSelection>>) -> Vec<u32> {
+    (0..list.len(gui))
+        .map(|index| list.item(gui, index).unwrap().id)
+        .collect()
+}
+
+#[test]
+fn updating_the_items_keeps_the_selection_and_the_rows() {
+    let mut gui = test_gui();
+    let list = entry_list(&mut gui, 0..6);
+    list.set_selected_indices(&mut gui, [1, 3, 4]);
+    draw(&mut gui);
+    let rows: Vec<NodeId> = (0..6).map(|index| row(&gui, list, index)).collect();
+
+    // The same items change nothing.
+    let same: Vec<Entry> = (0..6).map(|index| list.item(&gui, index).unwrap()).collect();
+    list.update_items(&mut gui, same, |entry| &entry.id);
+    assert!(!gui.needs_redraw() && !gui.needs_layout());
+
+    // 1 is gone, 3 has another name, 5 moved to the start, and 6 is new.
+    let mut items: Vec<Entry> = [5, 0, 6, 2, 3, 4]
+        .into_iter()
+        .map(|id| Entry::new(id, &format!("Entry {id}")))
+        .collect();
+    items[4].name = "Renamed".to_string();
+    list.update_items(&mut gui, items, |entry| &entry.id);
+    gui.layout();
+    assert_eq!(ids(&gui, list), [5, 0, 6, 2, 3, 4]);
+    assert_eq!(list.selected_indices(&gui), [4, 5]);
+    // Items that are still there keep their rows, the one that changed with new content, in the new order.
+    for (index, old) in [(0, 5), (1, 0), (3, 2), (4, 3), (5, 4)] {
+        assert_eq!(row(&gui, list, index), rows[old]);
+    }
+    let label = gui.children(row(&gui, list, 4))[0];
+    assert_eq!(gui.name_or_text(label), "Renamed");
+    let tops: Vec<i32> = (0..6)
+        .map(|index| shown_at(&gui, list, index).unwrap().min_y())
+        .collect();
+    assert!(tops.is_sorted(), "{tops:?}");
+
+    // Everything can go, and come back.
+    list.update_items(&mut gui, [], |entry| &entry.id);
+    gui.layout();
+    assert!(list.is_empty(&gui) && list.selected_indices(&gui).is_empty());
+    list.update_items(&mut gui, [Entry::new(1, "Entry 1")], |entry| &entry.id);
+    gui.layout();
+    assert_eq!(ids(&gui, list), [1]);
+    assert!(list.selected_indices(&gui).is_empty());
+}
+
+#[test]
+fn items_with_the_same_key_are_told_apart_by_their_order() {
+    let mut gui = test_gui();
+    let list = entry_list(&mut gui, [1, 1, 2]);
+    list.set_selected_indices(&mut gui, [1]);
+    let items = [2, 1, 1, 1].map(|id| Entry::new(id, &format!("Entry {id}")));
+    list.update_items(&mut gui, items, |entry| &entry.id);
+    gui.layout();
+    assert_eq!(list.selected_indices(&gui), [2]);
+}
+
+#[test]
+fn updating_a_long_list_keeps_what_is_in_view_in_place() {
+    let mut gui = test_gui();
+    let list = entry_list(&mut gui, 0..2_000);
+    // Coming from below, it is at the top of the view.
+    list.reveal_item(&mut gui, 1_999);
+    gui.layout();
+    list.reveal_item(&mut gui, 1_000);
+    list.set_selected_indices(&mut gui, [1_000]);
+    gui.layout();
+    let before = shown_at(&gui, list, 1_000);
+    // Filtered, with the item in view among those left.
+    let entry = |id: u32| Entry::new(id, &format!("Entry {id}"));
+    list.update_items(&mut gui, (0..2_000).filter(|id| id % 4 == 0).map(entry), |entry| {
+        &entry.id
+    });
+    gui.layout();
+    assert_eq!(list.selected_indices(&gui), [250]);
+    assert_eq!(shown_at(&gui, list, 250), before);
+    let all_in_view = |gui: &Gui| {
+        let rows = (0..list.len(gui)).filter_map(|index| shown_at(gui, list, index));
+        let shown: Vec<PhysicalRect> = rows
+            .filter(|rect| rect.max_y() > view(gui, list).min_y() && rect.min_y() < view(gui, list).max_y())
+            .collect();
+        assert!(shown.first().unwrap().min_y() <= view(gui, list).min_y());
+        assert!(shown.last().unwrap().max_y() >= view(gui, list).max_y());
+        assert!(shown.windows(2).all(|pair| pair[0].max_y() == pair[1].min_y()));
+    };
+    all_in_view(&gui);
+    // And back, in another order.
+    list.update_items(&mut gui, (0..2_000).rev().map(entry), |entry| &entry.id);
+    gui.layout();
+    assert_eq!(list.selected_indices(&gui), [999]);
+    assert_eq!(shown_at(&gui, list, 999), before);
+    all_in_view(&gui);
+    // The item in view is gone: those after it take its place.
+    list.update_items(&mut gui, (0..500).map(entry), |entry| &entry.id);
+    gui.layout();
+    all_in_view(&gui);
+    assert!(list.selected_indices(&gui).is_empty());
+}
+
+#[test]
+fn updating_a_grid_moves_its_cells() {
+    let mut gui = test_gui();
+    let list = entry_list(&mut gui, 0..200);
+    list.set_layout(&mut gui, ListLayout::Grid { cell_width: 60 });
+    list.set_selected_indices(&mut gui, [7]);
+    gui.layout();
+    let entry = |id: u32| Entry::new(id, &format!("Entry {id}"));
+    list.update_items(&mut gui, (5..150).rev().map(entry), |entry| &entry.id);
+    gui.layout();
+    assert_eq!(list.selected_indices(&gui), [142]);
+    list.update_items(&mut gui, (6..150).map(entry), |entry| &entry.id);
+    gui.layout();
+    assert_eq!(list.selected_indices(&gui), [1]);
+    let first = shown_at(&gui, list, 0).unwrap();
+    let second = shown_at(&gui, list, 1).unwrap();
+    assert_eq!(first.min_y(), second.min_y());
+    assert!(first.max_x() <= second.min_x());
+}

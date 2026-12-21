@@ -9,7 +9,7 @@ use std::{
 
 use super::{
     outline::{Outline, TreeItemId},
-    rows::{Removal, Rows, SharedRows},
+    rows::{Removal, Rows, SharedRows, nearest},
     table::SharedTable,
 };
 use crate::*;
@@ -94,6 +94,19 @@ impl ListState {
                 Ok(position) => Some(position),
                 Err(next) => last.map(|last| next.min(last)),
             });
+        }
+    }
+    /// Makes the items those of an updated list of `len`: the item at each index is now at the one `moved` has there,
+    /// or gone. The selection stays on those that are still there, and the keyboard goes as in [`removed`](Self::removed).
+    pub fn updated(&mut self, moved: &[Option<usize>], len: usize) {
+        let selected = std::mem::replace(&mut self.selected, vec![false; len]);
+        for (selected, moved) in selected.into_iter().zip(moved) {
+            if let Some(index) = moved {
+                self.selected[*index] = selected;
+            }
+        }
+        for position in [&mut self.current, &mut self.anchor] {
+            *position = position.and_then(|position| nearest(moved, position));
         }
     }
     /// Forgets every item, for `len` others, none of them selected.
@@ -725,6 +738,15 @@ impl ListCore {
     pub fn removed(&self, gui: &mut Gui, removal: &Removal) {
         self.state.borrow_mut().removed(removal);
         let rows = (self.rows.borrow_mut()).removed(removal, &self.scroll);
+        for row in rows {
+            gui.delete(row);
+        }
+    }
+    /// Moves the rows and the selection with the items, which were updated: see [`ListState::updated`]. Deletes the
+    /// rows of those that are gone.
+    pub fn updated(&self, gui: &mut Gui, moved: &[Option<usize>], len: usize) {
+        self.state.borrow_mut().updated(moved, len);
+        let rows = (self.rows.borrow_mut()).updated(moved, len, &self.scroll);
         for row in rows {
             gui.delete(row);
         }

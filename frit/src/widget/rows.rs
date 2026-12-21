@@ -112,6 +112,14 @@ impl From<Range<usize>> for Removal {
     }
 }
 
+/// Where the item at `index` is now, by `moved`, which has the new index of each item, or `None` for those that are
+/// gone. If it is gone itself, where the one after it is that isn't, or else the last one before it.
+pub(super) fn nearest(moved: &[Option<usize>], index: usize) -> Option<usize> {
+    let (before, after) = moved.split_at(index.min(moved.len()));
+    let after = after.iter().flatten().next();
+    after.or_else(|| before.iter().rev().flatten().next()).copied()
+}
+
 /// What stays where it is in the view while the content around it changes, or heights that were estimated get known.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Anchor {
@@ -503,6 +511,52 @@ impl Rows {
         };
         self.window = self.at_least_min(start..start);
         self.changed = true;
+    }
+    /// Notes that the items were replaced with `len` others, some of them the same as before, in a list scrolled as in
+    /// `scroll`: the item at each index is now at the one `moved` has there, or gone. What is in view stays in place,
+    /// or if it is gone, what was after it. Returns the rows to delete, of the items that are gone.
+    pub fn updated(&mut self, moved: &[Option<usize>], len: usize, scroll: &ScrollState) -> Vec<NodeId> {
+        self.keep_place(scroll);
+        self.len = len;
+        if self.columns == 1 {
+            let heights = std::mem::replace(&mut self.heights, vec![None; len]);
+            for (height, moved) in heights.into_iter().zip(moved) {
+                if let Some(index) = moved {
+                    self.heights[*index] = height;
+                }
+            }
+        } else {
+            self.forget_lines_from(0);
+        }
+        let removed = (self.rows.iter())
+            .filter(|(index, _)| moved[**index].is_none())
+            .map(|(_, row)| row.node)
+            .collect();
+        self.renumber(|index| moved[index]);
+        self.reveal = self.reveal.and_then(|index| moved[index]);
+        self.revealed = self.revealed.and_then(|index| moved[index]);
+        self.current = self.current.and_then(|index| moved[index]);
+        let built = self.window.len();
+        let start = match &mut self.anchor {
+            Some(Anchor::Item(item, _)) => match nearest(moved, *item) {
+                Some(index) => {
+                    // As much is built above the view as was.
+                    let above = item.saturating_sub(self.window.start);
+                    *item = index;
+                    index.saturating_sub(above)
+                }
+                None => {
+                    self.anchor = Some(Anchor::Start);
+                    0
+                }
+            },
+            Some(Anchor::End) => len.saturating_sub(built),
+            Some(Anchor::Start) | None => 0,
+        };
+        self.window = self.at_least_min(start..(start + built).min(len));
+        self.kept = None;
+        self.changed = true;
+        removed
     }
     /// Notes that the items were put in another order, in a list scrolled as in `scroll`: the item at each index is now
     /// at the one `moved` has there. What is in view stays in place, or with `from_start`, for an order the user chose,
