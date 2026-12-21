@@ -23,14 +23,15 @@ use frit::{
     render::{Gpu, GuiResources, TargetSize, wgpu},
     *,
 };
-use frit_winit::{input_events, winit_cursor};
-use winit::{
+// The winit that frit-winit's conversions take the types of, so a host needs no dependency of its own on it.
+use frit_winit::winit::{
     application::ApplicationHandler,
     event::WindowEvent,
     event_loop::{ActiveEventLoop, ControlFlow, EventLoop},
     keyboard::ModifiersState,
     window::{Window, WindowId},
 };
+use frit_winit::{input_events, winit_cursor};
 
 /// The host's own state, which the GUI's event handlers change through [`EventContext::app`].
 struct Scene {
