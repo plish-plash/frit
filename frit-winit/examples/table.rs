@@ -14,16 +14,17 @@
 //! - add an item to a sorted list, and put it in its place;
 //! - hear how the user sorted the list and resized the columns, to remember it;
 //! - show the selected file's details in a pane beside the list, or below it in a tall window, only while one file is
-//!   selected.
+//!   selected. The pane follows the list's selection, so it is right however the selection changed: by the user, or by
+//!   the app, which adds a file and selects it.
 
-use std::{cell::Cell, cmp::Ordering, rc::Rc};
+use std::cmp::Ordering;
 
 use frit::*;
 use frit_app::WindowOptions;
 use frit_winit::run;
 
 /// A file or a folder, with made-up details.
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 struct File {
     name: String,
     folder: bool,
@@ -148,15 +149,13 @@ fn build_gui(gui: &mut Gui) -> NodeId {
             .sort_by(|a: &File, b| b.age.cmp(&a.age)),
         Column::text("Kind", |file: &File| file.kind().to_string()).width(32),
     ];
-    // The details of the selected file, in a pane that shows only while there is one.
+    // The details of the selected file.
     let details =
         [FontRole::HEADING, FontRole::BODY, FontRole::BODY].map(|font| Label::builder("").font(font).build(gui));
     let pane = Gui::column()
         .gap(MetricRole::SPACING_RELATED)
         .children(details.map(NodeId::from))
         .build(gui);
-    let panes = Rc::new(Cell::new(None::<WidgetId<Splitter>>));
-    let details_pane = panes.clone();
     let list = ListView::multiple_builder("Files", name_cell)
         .columns(columns)
         .layout(ListLayout::Table)
@@ -177,25 +176,7 @@ fn build_gui(gui: &mut Gui) -> NodeId {
         .min_width(50)
         .min_height(40)
         .build(gui, move |mut context, selected| {
-            let list = context.widget();
-            let gui = context.gui();
-            status.set_text(gui, &format!("{} selected.", selected.len()));
-            let Some(splitter) = details_pane.get() else {
-                return;
-            };
-            let file = match selected.as_slice() {
-                [index] => list.item(gui, *index),
-                _ => None,
-            };
-            splitter.set_pane_shown(gui, file.is_some());
-            if let Some(file) = file {
-                let texts = [&file.name, file.kind(), &file.age_text()];
-                for (label, text) in details.into_iter().zip(texts) {
-                    label.set_text(gui, text);
-                }
-                // The pane may have opened over the file.
-                list.reveal_item(gui, selected[0]);
-            }
+            status.set_text(context.gui(), &format!("{} selected.", selected.len()));
         });
     // At the right of a wide window, and at the bottom of a tall one, with a size for each.
     let splitter = Splitter::builder("Details", list, pane)
@@ -209,7 +190,28 @@ fn build_gui(gui: &mut Gui) -> NodeId {
         })
         .grow()
         .build(gui);
-    panes.set(Some(splitter));
+    // The pane is shown only while one file is selected, and changes only when another one is.
+    let selected = move |gui: &Gui| match list.selected_indices(gui).as_slice() {
+        [index] => Some(*index),
+        _ => None,
+    };
+    gui.follow_changes(
+        pane,
+        move |gui, _: &App| list.item(gui, selected(gui)?),
+        move |gui, _, file: &Option<File>| {
+            splitter.set_pane_shown(gui, file.is_some());
+            if let Some(file) = file {
+                let texts = [&file.name, file.kind(), &file.age_text()];
+                for (label, text) in details.into_iter().zip(texts) {
+                    label.set_text(gui, text);
+                }
+            }
+            // The pane may have opened over the file.
+            if let Some(index) = selected(gui) {
+                list.reveal_item(gui, index);
+            }
+        },
+    );
 
     let add = Command::builder("Add File")
         .icon(IconRole::LIST_ADD)
