@@ -88,6 +88,19 @@ impl Gui {
             }
         }
     }
+    /// Whether `id` or a node around it is hidden by its [`Visibility`], whether or not it was laid out since. (It may
+    /// also be hidden for lack of space, which passes.)
+    fn is_hidden(&self, id: NodeId) -> bool {
+        std::iter::successors(Some(id), |node| self.parents.get(*node).copied()).any(|node| {
+            let node = self.nodes.get(node);
+            node.is_some_and(|node| node.style.visibility != Visibility::Visible)
+        })
+    }
+    /// Whether `id` can have the keyboard focus: it is [focusable](Widget::focusable) and in the tree, and nothing
+    /// hides it.
+    pub(crate) fn can_focus(&self, id: NodeId) -> bool {
+        self.is_focusable(id) && self.is_shown(id) && !self.is_hidden(id)
+    }
     /// Whether `id` was shown by the last layout: it and everything around it are in the tree, and none is hidden.
     fn is_laid_out(&self, id: NodeId) -> bool {
         let around = std::iter::successors(Some(id), |node| self.parents.get(*node).copied());
@@ -136,14 +149,18 @@ impl Gui {
         }
     }
     /// Drops the references `Gui` keeps to nodes that were deleted or are no longer shown: popups, the pointer
-    /// capture and the focus, and deletes the commands of deleted owners.
+    /// capture and the focus (also that of a node hidden by its [`Visibility`]), and deletes the commands of deleted
+    /// owners.
     pub(crate) fn forget_hidden_nodes(&mut self) {
         self.forget_deleted_popups();
         self.forget_owned_commands();
         if self.captured.is_some_and(|node| !self.is_shown(node)) {
             self.captured = None;
         }
-        if self.focused.is_some_and(|node| !self.is_shown(node)) {
+        if self
+            .focused
+            .is_some_and(|node| !self.is_shown(node) || self.is_hidden(node))
+        {
             self.set_focus_state(None, self.focus_visible);
         }
     }
@@ -338,7 +355,8 @@ impl Gui {
     pub fn visibility(&self, node: impl Into<NodeId>) -> Option<Visibility> {
         self.nodes.get(node.into()).map(|node| node.style.visibility)
     }
-    /// Shows or hides `node` and everything inside it, and requests layout. Does nothing if the node has been deleted.
+    /// Shows or hides `node` and everything inside it, and requests layout. Hiding a node takes the keyboard focus from
+    /// anything inside it, since the user couldn't see what the keys do. Does nothing if the node has been deleted.
     pub fn set_visibility(&mut self, node: impl Into<NodeId>, visibility: Visibility) {
         self.modify_style(node, |style| style.visibility = visibility);
     }
@@ -353,7 +371,11 @@ impl Gui {
         let node = node.into();
         if let Some(entry) = self.nodes.get_mut(node) {
             f(&mut entry.style);
+            let hidden = entry.style.visibility != Visibility::Visible;
             self.request_layout(node);
+            if hidden {
+                self.forget_hidden_nodes();
+            }
         }
     }
     /// The area computed for `node` by the last layout, or `None` if it has been deleted.

@@ -371,3 +371,94 @@ fn the_focus_shows_only_while_the_window_has_the_keyboard() {
     gui.set_window_active(true);
     assert_eq!(gui.focus_indicator(), Some(button.into()));
 }
+
+#[test]
+fn hiding_a_node_takes_the_focus_from_inside_it() {
+    for visibility in [Visibility::Collapsed, Visibility::Hidden] {
+        let mut gui = test_gui();
+        let panel = Gui::column().build(&mut gui);
+        let clicks = Rc::new(Cell::new(0));
+        let start = {
+            let clicks = clicks.clone();
+            Button::builder("Start").build(&mut gui, move |mut context| {
+                clicks.set(clicks.get() + 1);
+                context.gui().set_visibility(panel, visibility);
+            })
+        };
+        gui.add_child(panel, start);
+        let (other, _) = counting_button(&mut gui, "Other");
+        column(&mut gui, &[panel, other.into()]);
+        click(&mut gui, start);
+        assert_eq!((clicks.get(), focused(&gui)), (1, None));
+
+        // Before the next layout and after it, Space is left to the host.
+        for _ in 0..2 {
+            let (_, unhandled) = send(&mut gui, tap(Key::Space));
+            assert!(unhandled.is_some());
+            send(&mut gui, key_up(Key::Space));
+            gui.layout();
+        }
+        assert_eq!(clicks.get(), 1);
+
+        // Nothing hidden takes the focus, until it is shown again.
+        gui.set_focus(start);
+        assert_eq!(focused(&gui), None);
+        gui.set_visibility(panel, Visibility::Visible);
+        gui.set_focus(start);
+        assert_eq!(focused(&gui), Some(start.into()));
+        // Moving a focused widget into something hidden hides it too.
+        let hidden = Gui::column().visibility(visibility).build(&mut gui);
+        gui.add_child(gui.root(), hidden);
+        gui.add_child(hidden, start);
+        assert_eq!(focused(&gui), None);
+    }
+}
+
+#[test]
+fn hiding_a_field_commits_what_was_typed() {
+    let mut gui = test_gui();
+    let committed = Rc::new(Cell::new(None));
+    let value = committed.clone();
+    let spin = SpinBox::builder("Count", 0.0..=50.0).build(&mut gui, move |_, number| value.set(Some(number)));
+    column(&mut gui, &[spin.into()]);
+    gui.set_focus_within(spin);
+    send(&mut gui, InputEvent::Text("7".to_string()));
+    gui.set_visibility(spin, Visibility::Collapsed);
+    EventExecutor::new().execute(&mut gui, &mut ());
+    assert!(committed.get().is_some());
+    assert_eq!(focused(&gui), None);
+}
+
+#[test]
+fn a_closing_popup_doesnt_give_the_focus_back_to_something_hidden() {
+    let mut gui = test_gui();
+    let (opener, _) = counting_button(&mut gui, "Open");
+    let (inside, _) = counting_button(&mut gui, "Inside");
+    column(&mut gui, &[opener.into()]);
+    gui.set_focus(opener);
+    gui.add_popup(inside, PopupAnchor::Below(opener.into()), true);
+    assert_eq!(focused(&gui), Some(inside.into()));
+    gui.set_visibility(opener, Visibility::Hidden);
+    gui.remove_popup(inside);
+    assert_eq!(focused(&gui), None);
+}
+
+#[test]
+fn a_tab_views_hidden_page_gives_the_focus_to_its_tab() {
+    let mut gui = test_gui();
+    let (first, _) = counting_button(&mut gui, "First");
+    let (second, _) = counting_button(&mut gui, "Second");
+    let view = TabView::builder()
+        .page("One", first)
+        .page("Two", second)
+        .build(&mut gui);
+    column(&mut gui, &[view.into()]);
+    let tabs = gui.children(gui.children(view)[1]).to_vec();
+    gui.set_focus(first);
+    view.set_selected_index(&mut gui, 1);
+    assert_eq!(focused(&gui), Some(tabs[1]));
+    // The focus elsewhere stays there.
+    gui.set_focus(second);
+    view.set_selected_index(&mut gui, 1);
+    assert_eq!(focused(&gui), Some(second.into()));
+}

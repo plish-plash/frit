@@ -542,9 +542,7 @@ impl Gui {
             .focused
             .is_none_or(|id| !self.nodes.contains_key(id) || self.is_inside(id, popup.node));
         if focus_in_popup {
-            let prev = popup
-                .prev_focus
-                .filter(|id| self.is_shown(*id) && self.is_focusable(*id));
+            let prev = popup.prev_focus.filter(|id| self.can_focus(*id));
             self.set_focus_state(prev, self.focus_visible);
         }
     }

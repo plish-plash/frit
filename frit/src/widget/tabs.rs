@@ -97,6 +97,16 @@ impl<M: 'static> WidgetId<TabView<M>> {
         let (group, pages) = (view.group.clone(), view.pages.clone());
         if let Some(group) = group {
             group.select(gui, index);
+            // Hiding a page takes the focus from it, so it moves to the tab: the keyboard stays where the user was.
+            let leaves_page = std::iter::successors(gui.focused(), |node| gui.parent(*node)).any(|node| {
+                pages
+                    .iter()
+                    .enumerate()
+                    .any(|(other, page)| other != index && *page == node)
+            });
+            if leaves_page && let Some(tab) = group.buttons().get(index) {
+                gui.set_focus(*tab);
+            }
         }
         show_page(gui, &pages, index);
     }
@@ -119,8 +129,8 @@ impl<M: 'static> WidgetId<TabView<M>> {
     pub fn selected_index(&self, gui: &Gui) -> Option<usize> {
         self.group(gui)?.selected(gui)
     }
-    /// Makes the tab at `index` active and shows its page, without calling the handler. Does nothing if the tab view
-    /// has been deleted.
+    /// Makes the tab at `index` active and shows its page, without calling the handler. If the keyboard focus was in
+    /// the page that is hidden, it moves to the tab. Does nothing if the tab view has been deleted.
     ///
     /// # Panics
     ///

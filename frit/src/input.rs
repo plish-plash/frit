@@ -1044,11 +1044,12 @@ impl Gui {
         let timers = std::mem::take(&mut self.deferred.timers);
         self.add_timers(timers);
     }
-    /// Gives `node` keyboard focus. Does nothing if the node isn't [focusable](Widget::focusable) or isn't shown.
+    /// Gives `node` keyboard focus. Does nothing if the node isn't [focusable](Widget::focusable) or isn't
+    /// shown: show a hidden one ([`set_visibility`](Self::set_visibility)) first.
     /// Whether the focus indicator shows doesn't change.
     pub fn set_focus(&mut self, node: impl Into<NodeId>) {
         let node = node.into();
-        if self.is_focusable(node) && self.is_shown(node) {
+        if self.can_focus(node) {
             self.set_focus_state(Some(node), self.focus_visible);
         }
     }
@@ -1057,7 +1058,7 @@ impl Gui {
     /// Does nothing if the node isn't focusable or isn't shown.
     pub fn set_focus_from_keyboard(&mut self, node: impl Into<NodeId>) {
         let node = node.into();
-        if self.is_focusable(node) && self.is_shown(node) {
+        if self.can_focus(node) {
             self.set_focus_state(Some(node), true);
         }
     }
