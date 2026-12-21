@@ -9,6 +9,9 @@ use crate::*;
 ///
 /// In a row too narrow for it, a dropdown is [squeezed](Shrink::Squeeze) before the controls around it, and its
 /// label ends in an ellipsis: the whole option is in the menu.
+///
+/// The options can change while the dropdown is shown, such as a list of devices:
+/// [`set_options`](WidgetId::<DropdownButton<T>>::set_options).
 pub struct DropdownButton<T> {
     state: ButtonState,
     /// Opens the menu below the dropdown.
@@ -23,6 +26,11 @@ pub struct DropdownButton<T> {
 }
 
 impl<T: Clone + 'static> DropdownButton<T> {
+    /// The label that shows the selected option.
+    #[cfg(test)]
+    pub(crate) fn label(&self) -> WidgetId<Label> {
+        self.label
+    }
     fn create_label(gui: &mut Gui, text: &str) -> WidgetId<Label> {
         let label = Button::label_builder(text).build(gui);
         // The dropdown reports the selected option as its value, so the label would only repeat it.
@@ -38,7 +46,12 @@ impl<T: Clone + 'static> DropdownButton<T> {
         let labels = gui.get_widget(dropdown)?.option_labels.clone();
         for (index, label) in labels.iter().enumerate() {
             builder = builder.child(Button::menu_item_builder(label).build(gui, move |mut context| {
+                let item = context.widget();
                 let gui = context.gui();
+                // An earlier handler may have changed the options, which closed the menu: the index is an old one.
+                if gui.get_widget(item).is_none() {
+                    return;
+                }
                 dropdown.hide_menu(gui);
                 if let Some(value) = dropdown.select(gui, index) {
                     let event = gui.get_widget(dropdown).map(|dropdown| dropdown.on_selected.clone());
@@ -275,6 +288,43 @@ impl<T: Clone + 'static> WidgetId<DropdownButton<T>> {
         let option_labels = dropdown.option_labels.clone();
         label.set_text(gui, &option_labels[index]);
         Some(value)
+    }
+    /// Replaces the options, each given with the label it is shown with, as to
+    /// [`builder`](DropdownButton::builder). The first option equal to the selected one stays selected, wherever it is
+    /// now, and if there is none, the first option is selected. The handler isn't called, since it is for the user's
+    /// choices: if the selected option may be gone, ask for the [`value`](Self::value) afterwards.
+    ///
+    /// The menu closes if it is open. Does nothing if the options and labels are equal to the dropdown's, so an app can
+    /// set them from its state in every frame, or if the dropdown has been deleted.
+    ///
+    /// # Panics
+    ///
+    /// Panics if there are no options. When there is nothing to choose from, give an option that says so, or
+    /// [hide](Gui::set_visibility) the dropdown.
+    pub fn set_options<S>(&self, gui: &mut Gui, options: impl IntoIterator<Item = (T, S)>)
+    where
+        T: PartialEq,
+        S: Into<String>,
+    {
+        let (options, labels): (Vec<T>, Vec<String>) = options
+            .into_iter()
+            .map(|(option, label)| (option, label.into()))
+            .unzip();
+        assert!(!options.is_empty(), "a dropdown needs at least one option");
+        let Some(dropdown) = gui.get_widget(*self) else {
+            return;
+        };
+        if dropdown.options == options && *dropdown.option_labels == labels {
+            return;
+        }
+        let selected = options.iter().position(|option| *option == dropdown.value).unwrap_or(0);
+        // Its items are the old options.
+        self.hide_menu(gui);
+        if let Some(dropdown) = gui.get_widget_mut(*self) {
+            dropdown.options = options;
+            dropdown.option_labels = Rc::new(labels);
+        }
+        self.select(gui, selected);
     }
     /// The selected option, or `None` if the dropdown has been deleted.
     pub fn value(&self, gui: &Gui) -> Option<T> {

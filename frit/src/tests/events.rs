@@ -553,3 +553,70 @@ fn dropdown_selection_set_from_code() {
     assert_eq!(gui.focused(), Some(gui.children[menu][1]));
     assert_eq!(calls.get(), 0);
 }
+
+#[test]
+fn dropdown_options_change() {
+    let mut gui = test_gui();
+    let calls = Rc::new(Cell::new(0));
+    let dropdown = {
+        let calls = calls.clone();
+        DropdownButton::builder("Output", [(1, "Speakers"), (2, "Headphones")])
+            .value(2)
+            .build(&mut gui, move |_, _| calls.set(calls.get() + 1))
+    };
+    column_gui(&mut gui, &[dropdown.into()]);
+    let selected = |gui: &Gui| (dropdown.value(gui), dropdown.selected_index(gui));
+    let shown = |gui: &Gui| {
+        let label = gui.get_widget(dropdown).unwrap().label();
+        label.text(gui)
+    };
+
+    // The same option stays selected at its new place, with its new label.
+    dropdown.set_options(&mut gui, [(3, "HDMI"), (1, "Speakers"), (2, "Headset")]);
+    assert_eq!(selected(&gui), (Some(2), Some(2)));
+    assert_eq!(shown(&gui), "Headset");
+
+    // An open menu closes, and the dropdown gets the focus back. The same options again change nothing.
+    gui.set_focus(dropdown);
+    click(&mut gui, dropdown);
+    let same = [(3, "HDMI"), (1, "Speakers"), (2, "Headset")];
+    draw(&mut gui);
+    dropdown.set_options(&mut gui, same);
+    assert_eq!(gui.popups.len(), 1);
+    assert!(!gui.needs_redraw() && !gui.needs_layout());
+    dropdown.set_options(&mut gui, [(3, "HDMI"), (1, "Speakers")]);
+    assert!(gui.popups.is_empty());
+    assert_eq!(gui.focused(), Some(dropdown.into()));
+
+    // The selected option was gone, so the first one is selected.
+    assert_eq!(selected(&gui), (Some(3), Some(0)));
+    assert_eq!(shown(&gui), "HDMI");
+    gui.layout();
+    click(&mut gui, dropdown);
+    assert_eq!(gui.children(gui.popups[0].node).len(), 2);
+    assert_eq!(calls.get(), 0);
+}
+
+#[test]
+fn a_menu_item_of_replaced_options_selects_nothing() {
+    // A handler that runs between the click on the item and the item's own changes the options.
+    let mut gui = test_gui();
+    let dropdown = DropdownButton::builder("Choice", [(1, "One"), (2, "Two")]).build(&mut gui, |_, _| {});
+    column_gui(&mut gui, &[dropdown.into()]);
+    click(&mut gui, dropdown);
+    let second = gui.children(gui.popups[0].node)[1];
+    let mut executor = EventExecutor::new();
+    let change = EventFn::<()>::new(move |mut context, ()| dropdown.set_options(context.gui(), [(3, "Three")]));
+    executor.queue(&change, ());
+    executor.take_events(&mut gui.handle_accessibility_action(&crate::accessibility::click(second)));
+    executor.execute(&mut gui, &mut ());
+    assert_eq!(dropdown.value(&gui), Some(3));
+}
+
+#[test]
+#[should_panic(expected = "at least one option")]
+fn dropdown_options_cannot_be_emptied() {
+    let mut gui = test_gui();
+    let dropdown = DropdownButton::builder("Choice", [(1, "One")]).build(&mut gui, |_, _| {});
+    dropdown.set_options(&mut gui, Vec::<(i32, String)>::new());
+}

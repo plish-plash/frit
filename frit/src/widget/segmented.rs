@@ -20,7 +20,8 @@ use crate::*;
 ///
 /// For a single on/off setting, use a check box ([`Button::checkbox_builder`]), and for a choice from many options, a
 /// [`DropdownButton`]. A single-selection control is built and used like a dropdown, so switching between the two
-/// changes only the type and the builder's name.
+/// changes only the type and the builder's name. The options are fixed, though: for ones that change while the control
+/// is shown, use a dropdown ([`set_options`](WidgetId::<DropdownButton<T>>::set_options)).
 ///
 /// `T` is the app's own option type, as in a [`DropdownButton`]. `M` is the kind of selection, [`SingleSelection`] or
 /// [`MultipleSelection`], so each kind has the right methods on its [`WidgetId`].
