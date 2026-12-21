@@ -30,8 +30,8 @@ impl Named for ProgressBar {}
 /// A check box has its own label, after its box, so it goes in a row without one, under the controls
 /// ([`unlabeled`](FormBuilder::unlabeled)), as does a button, whose label says what it does.
 ///
-/// A row of settings can have a button that puts its control back to the default ([`FormRow::reset`]). They are in a
-/// column of their own, at the form's end; a [`max_width`](Builder::max_width) keeps them near the controls in a wide
+/// A row of settings can have a button that puts its control back to the default ([`FormRow::reset`]), and a
+/// [status](FormRow::status) before it. They are in a column of their own, at the form's end; a [`max_width`](Builder::max_width) keeps them near the controls in a wide
 /// window.
 ///
 /// Create a form with [`Form::builder`].
@@ -101,6 +101,7 @@ pub struct FormRow {
     control: NodeId,
     after: Option<NodeId>,
     labeled: bool,
+    status: Option<NodeId>,
     reset: Option<BuildReset>,
 }
 /// Builds the button that resets a control.
@@ -113,6 +114,7 @@ impl FormRow {
             control: control.into(),
             after: None,
             labeled: true,
+            status: None,
             reset: None,
         }
     }
@@ -123,12 +125,21 @@ impl FormRow {
             control: control.into(),
             after: None,
             labeled: false,
+            status: None,
             reset: None,
         }
     }
     /// Has `after` follow the control in its column, such as a label showing a slider's value. It must be detached.
     pub fn after(mut self, after: impl Into<NodeId>) -> Self {
         self.after = Some(after.into());
+        self
+    }
+    /// Shows `status` at the end of the row, before the button that [resets](Self::reset) the control if there is one:
+    /// what there is to say about the setting rather than its value, such as a label saying that it is the default, or
+    /// why it can't be used. It must be detached. Give a label whose text can be long a
+    /// [`max_width`](Builder::max_width), and have it [end in an ellipsis](LabelBuilder::ellipsize).
+    pub fn status(mut self, status: impl Into<NodeId>) -> Self {
+        self.status = Some(status.into());
         self
     }
     /// Gives the row a button that puts the control back to its default, for settings. The buttons of a form are in a
@@ -191,7 +202,7 @@ pub struct FormBuilder {
 
 impl FormBuilder {
     /// Adds a row, after any added before: a control, which is labeled with its name, or a [`FormRow`] for one that
-    /// has something after it, or a button to reset it. The control must be detached.
+    /// has something after it, a status, or a button to reset it. The control must be detached.
     pub fn row(mut self, row: impl Into<FormRow>) -> Self {
         self.rows.push(row.into());
         self
@@ -216,20 +227,20 @@ impl FormBuilder {
             context.gui().set_focus_within(control);
         });
         // At the top of its row, in a band as tall as a single-line control.
-        let first_line = || {
+        let first_line = |align| {
             NodeBuilder::new()
-                .modify_style(|style| {
+                .modify_style(move |style| {
                     style.cross_align = Align::Center;
-                    style.main_align = Align::Start;
+                    style.main_align = align;
                     style.align_self = Some(Align::Start);
                 })
                 .metric_style(MetricStyle {
                     min_height: Some(MetricRole::CONTROL_HEIGHT),
-                    ..Default::default()
+                    ..MetricStyle::new().gap(MetricRole::SPACING_RELATED)
                 })
         };
-        let has_resets = self.rows.iter().any(|row| row.reset.is_some());
-        let columns = if has_resets { 3 } else { 2 };
+        let has_ends = (self.rows.iter()).any(|row| row.reset.is_some() || row.status.is_some());
+        let columns = if has_ends { 3 } else { 2 };
         let mut cells = Vec::with_capacity(self.rows.len() * columns);
         for row in self.rows {
             // A row without a label has an empty cell, so the control is in the controls' column.
@@ -241,7 +252,10 @@ impl FormBuilder {
                     control: row.control,
                     focus: focus.clone(),
                 };
-                first_line().child(label).build_widget(gui, label_widget).into()
+                first_line(Align::Start)
+                    .child(label)
+                    .build_widget(gui, label_widget)
+                    .into()
             } else {
                 NodeBuilder::new().build(gui)
             });
@@ -256,9 +270,10 @@ impl FormBuilder {
                 .children(row.after)
                 .build(gui);
             cells.push(control);
-            if has_resets {
+            if has_ends {
                 let reset = row.reset.map(|build| build(gui, row.control));
-                cells.push(first_line().children(reset).build(gui));
+                let end = first_line(Align::End).children(row.status).children(reset).build(gui);
+                cells.push(end);
             }
         }
         self.node

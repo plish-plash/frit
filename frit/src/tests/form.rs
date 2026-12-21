@@ -104,16 +104,17 @@ fn reset_buttons_line_up_and_reset_their_controls() {
     });
     check.follow(&mut gui, |state: &(f64, bool)| state.1);
     let password = TextField::password_builder("Password").build(&mut gui, |_, _| {});
+    let status = ["Changed", "Default", "Not set"].map(|text| Label::builder(text).build(&mut gui));
     let form = Form::builder()
-        .row(FormRow::new(slider).after(long).reset(
+        .row(FormRow::new(slider).after(long).status(status[0]).reset(
             |state: &(f64, bool)| state.0 != 1.0,
             |mut context| context.app::<(f64, bool)>().0 = 1.0,
         ))
-        .row(FormRow::unlabeled(check).reset(
+        .row(FormRow::unlabeled(check).status(status[1]).reset(
             |state: &(f64, bool)| state.1,
             |mut context| context.app::<(f64, bool)>().1 = false,
         ))
-        .row(password)
+        .row(FormRow::new(password).status(status[2]))
         .build(&mut gui);
     column_gui(&mut gui, &[form.into()]);
     EventExecutor::new().execute(&mut gui, &mut state);
@@ -121,14 +122,20 @@ fn reset_buttons_line_up_and_reset_their_controls() {
 
     let cells = gui.children(form).to_vec();
     assert_eq!(cells.len(), 9);
-    assert!(gui.children(cells[8]).is_empty());
-    let (volume, mute) = (gui.children(cells[2])[0], gui.children(cells[5])[0]);
+    assert_eq!(gui.children(cells[8]), [status[2].into()]);
+    let (volume, mute) = (gui.children(cells[2])[1], gui.children(cells[5])[1]);
     assert_eq!(gui.name(volume), Some("Reset Volume"));
     assert_eq!(gui.name(mute), Some("Reset Mute"));
     // At the form's end, whatever the rows hold.
     let right = |node: NodeId| gui.area(node).unwrap().border_rect().max_x();
     assert_eq!(right(volume), right(form.into()));
     assert_eq!(right(mute), right(form.into()));
+    // Each status is beside its button, whatever its length, and at the end without one.
+    let left = |node: NodeId| gui.area(node).unwrap().border_rect().min_x();
+    let gap = metric(&gui, MetricRole::SPACING_RELATED);
+    assert_eq!(right(status[0].into()) + gap, left(volume));
+    assert_eq!(right(status[1].into()) + gap, left(mute));
+    assert_eq!(right(status[2].into()), right(form.into()));
     // Only what isn't the default can be reset.
     assert!(gui.is_enabled(volume) && !gui.is_enabled(mute));
 
