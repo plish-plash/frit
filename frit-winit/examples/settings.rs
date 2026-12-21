@@ -103,8 +103,8 @@ impl App {
     }
 }
 
-fn minutes_text(minutes: u32) -> String {
-    if minutes == 1 {
+fn minutes_text(minutes: f64) -> String {
+    if minutes == 1.0 {
         "1 minute".to_string()
     } else {
         format!("{minutes} minutes")
@@ -142,14 +142,13 @@ fn build_gui(gui: &mut Gui) -> NodeId {
     // The slider snaps to whole minutes, so its value converts to a whole number.
     let autosave_slider = Slider::builder("Autosave every", 1.0..=60.0)
         .step(1.0)
-        // In the theme's grid units: 50 units are 200 pixels in the built-in themes.
-        .min_width(50)
+        .show_value(minutes_text)
+        // In the theme's grid units: 70 units are 280 pixels in the built-in themes.
+        .min_width(70)
         .build(gui, |mut context, value| {
             context.app::<App>().settings.autosave_minutes = value as u32
         });
     autosave_slider.follow(gui, |app: &App| app.settings.autosave_minutes);
-    let autosave_value = Label::builder("").build(gui);
-    autosave_value.follow(gui, |app: &App| minutes_text(app.settings.autosave_minutes));
     // Clearing the history is destructive, so its command has the delete role, and its button is red. It asks first,
     // in a modal dialog whose destructive button isn't the default, so Enter doesn't confirm it.
     let clear_history = Command::builder("Clear Recent Files")
@@ -183,7 +182,7 @@ fn build_gui(gui: &mut Gui) -> NodeId {
             |app: &App| app.settings.language != Settings::default().language,
             |mut context| context.app::<App>().settings.language = Settings::default().language,
         ))
-        .row(FormRow::new(autosave_slider).after(autosave_value).reset(
+        .row(FormRow::new(autosave_slider).reset(
             |app: &App| app.settings.autosave_minutes != Settings::default().autosave_minutes,
             |mut context| context.app::<App>().settings.autosave_minutes = Settings::default().autosave_minutes,
         ))

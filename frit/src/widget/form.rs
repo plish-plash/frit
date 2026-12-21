@@ -82,14 +82,14 @@ impl Widget for FormLabel {
 /// # struct App { volume: f64 }
 /// # const DEFAULT_VOLUME: f64 = 0.5;
 /// # fn example(gui: &mut Gui) -> WidgetId<Form> {
-/// let volume = Slider::builder("Volume", 0.0..=1.0).build(gui, |mut context, volume| {
-///     context.app::<App>().volume = volume
-/// });
+/// let volume = Slider::builder("Volume", 0.0..=1.0)
+///     .show_value(|volume| format!("{:.0}%", volume * 100.0))
+///     .build(gui, |mut context, volume| {
+///         context.app::<App>().volume = volume
+///     });
 /// volume.follow(gui, |app: &App| app.volume);
-/// let percent = Label::builder("").build(gui);
-/// percent.follow(gui, |app: &App| format!("{:.0}%", app.volume * 100.0));
 /// Form::builder()
-///     .row(FormRow::new(volume).after(percent).reset(
+///     .row(FormRow::new(volume).reset(
 ///         |app: &App| app.volume != DEFAULT_VOLUME,
 ///         |mut context| context.app::<App>().volume = DEFAULT_VOLUME,
 ///     ))
@@ -129,7 +129,7 @@ impl FormRow {
             reset: None,
         }
     }
-    /// Has `after` follow the control in its column, such as a label showing a slider's value. It must be detached.
+    /// Has `after` follow the control in its column, such as a label with the unit of a number. It must be detached.
     pub fn after(mut self, after: impl Into<NodeId>) -> Self {
         self.after = Some(after.into());
         self
@@ -208,7 +208,7 @@ impl FormBuilder {
         self
     }
     /// Adds a row for `control`, labeled with its name, with `after` following it in the controls' column, such as a
-    /// label showing a slider's value. Both must be detached.
+    /// label with the unit of a number. Both must be detached.
     pub fn row_with<W: Named>(self, control: WidgetId<W>, after: impl Into<NodeId>) -> Self {
         self.row(FormRow::new(control).after(after))
     }

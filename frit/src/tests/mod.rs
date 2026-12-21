@@ -29,6 +29,7 @@ mod scroll;
 mod segmented;
 mod setters;
 mod shrink;
+mod slider;
 mod spin;
 mod split;
 mod splitter;

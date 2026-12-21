@@ -85,10 +85,12 @@ fn buttons(gui: &mut Gui, status: Status) -> WidgetId<GroupBox> {
         let gui = context.gui();
         let zoom = Slider::builder("Zoom", 50.0..=200.0)
             .value(100.0)
-            // Lengths in styles are in the theme's grid units: 30 units are 120 pixels in the built-in themes.
-            .min_width(30)
+            .step(1.0)
+            .show_value(|zoom| format!("{zoom}%"))
+            // Lengths in styles are in the theme's grid units: 40 units are 160 pixels in the built-in themes.
+            .min_width(40)
             .build(gui, move |mut context, zoom| {
-                status.set_text(context.gui(), &format!("Zoomed to {zoom:.0}%."));
+                status.set_text(context.gui(), &format!("Zoomed to {zoom}%."));
             });
         let columns = SpinBox::builder("Columns", 1.0..=8.0).build(gui, move |mut context, columns| {
             status.set_text(context.gui(), &format!("Columns: {columns}."));
@@ -226,10 +228,11 @@ fn values(gui: &mut Gui, status: Status) -> WidgetId<GroupBox> {
         .build(gui, move |mut context, value| {
             status.set_text(context.gui(), &format!("Quantity: {value}."));
         });
-    // The slider moves the progress bar.
+    // The slider moves the progress bar. It shows its value beside its track.
     let progress = ProgressBar::builder("Progress").value(0.4).grow().build(gui);
     let amount = Slider::builder("Amount", 0.0..=1.0)
         .value(0.4)
+        .show_value(|amount| format!("{:.0}%", amount * 100.0))
         .grow()
         .min_width(50)
         .build(gui, move |mut context, value| {
@@ -309,8 +312,10 @@ fn text_page(gui: &mut Gui, status: Status) -> NodeId {
     let zoom = Slider::builder("Zoom", 50.0..=200.0)
         .vertical()
         .value(100.0)
+        .step(1.0)
+        .show_value(|zoom| format!("{zoom}%"))
         .build(gui, move |mut context, zoom| {
-            status.set_text(context.gui(), &format!("Zoomed to {zoom:.0}%."));
+            status.set_text(context.gui(), &format!("Zoomed to {zoom}%."));
         });
     let row = Gui::row()
         .gap(MetricRole::SPACING_UNRELATED)

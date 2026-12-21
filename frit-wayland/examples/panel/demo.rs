@@ -97,7 +97,9 @@ fn volume_button(gui: &mut Gui) -> NodeId {
             let shown = volume.clone();
             let slider = Slider::builder("Output volume", 0.0..=100.0)
                 .value(volume.get())
-                .min_width(40)
+                .step(1.0)
+                .show_value(percent)
+                .min_width(50)
                 .build(gui, move |mut context, value| {
                     shown.set(value);
                     label.set_text(context.gui(), &percent(value));
