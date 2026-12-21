@@ -596,6 +596,9 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
     ///
     /// Panics if the list has no such column, or it can't be [sorted by](Column::sort_by).
     pub fn set_sort(&self, gui: &mut Gui, sort: Option<Sort>) {
+        if self.sort(gui) == sort {
+            return;
+        }
         let Some(list) = gui.get_widget(*self) else {
             return;
         };

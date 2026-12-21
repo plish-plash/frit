@@ -324,7 +324,9 @@ impl WidgetId<ScrollArea> {
     /// Scrolls along `axis` to `scroll`, a fraction from 0 (the start) to 1 (the end), clamped. The scrollbar follows.
     /// Does nothing if the area has been deleted.
     pub fn set_scroll(&self, gui: &mut Gui, axis: Axis, scroll: f64) {
-        if let Some(area) = gui.get_widget_mut(*self) {
+        if self.scroll(gui, axis) != scroll.clamp(0.0, 1.0)
+            && let Some(area) = gui.get_widget_mut(*self)
+        {
             area.scroll.set_position(scroll, axis == Axis::Vertical);
         }
     }

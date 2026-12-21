@@ -760,13 +760,17 @@ impl ListCore {
         {
             let mut state = self.state.borrow_mut();
             let len = state.len();
-            state.selected = vec![false; len];
+            let mut selected = vec![false; len];
             let mut last = None;
             for index in indices {
                 assert!(index < len, "list index {index} is out of range for {len} items");
-                state.selected[index] = true;
+                selected[index] = true;
                 last = Some(index);
             }
+            if state.selected == selected {
+                return;
+            }
+            state.selected = selected;
             state.current = last.or(state.current);
             state.anchor = last.or(state.anchor);
         }
@@ -783,6 +787,9 @@ impl ListCore {
             let mut state = self.state.borrow_mut();
             let len = state.len();
             assert!(index < len, "list index {index} is out of range for {len} items");
+            if state.selected[index] == selected {
+                return;
+            }
             state.selected[index] = selected;
             if selected {
                 // Shift+click and the arrow keys go on from the item selected last, as after a click.

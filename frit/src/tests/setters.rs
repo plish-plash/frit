@@ -37,6 +37,13 @@ fn setting_what_is_shown_changes_nothing() {
         .build(&mut gui);
     let (first, second) = (Gui::column().build(&mut gui), Gui::column().build(&mut gui));
     let splitter = Splitter::builder("Panes", first, second).pane_width(50).build(&mut gui);
+    let columns = [Column::text("Name", |item: &&str| item.to_string()).sort_by(|a, b| a.cmp(b))];
+    let list = ListView::table_builder("Files", columns)
+        .items(["a", "b"])
+        .sort(Sort::ascending(0))
+        .build(&mut gui, |_, _| {});
+    list.set_selected_index(&mut gui, Some(1));
+    let scroll = ScrollArea::builder().vertical_scroll().build(&mut gui);
     column_gui(
         &mut gui,
         &[
@@ -53,6 +60,8 @@ fn setting_what_is_shown_changes_nothing() {
             picture.into(),
             tabs.into(),
             splitter.into(),
+            list.into(),
+            scroll.into(),
         ],
     );
     gui.set_tooltip(label, Some("Your name"));
@@ -82,6 +91,9 @@ fn setting_what_is_shown_changes_nothing() {
     tabs.set_tab_label(&mut gui, 0, "One");
     splitter.set_pane_width(&mut gui, 50);
     splitter.set_pane_shown(&mut gui, true);
+    list.set_selected_index(&mut gui, Some(1));
+    list.set_sort(&mut gui, Some(Sort::ascending(0)));
+    scroll.set_scroll(&mut gui, Axis::Vertical, 0.0);
     gui.set_name(field, "Name");
     gui.set_tooltip(label, Some("Your name"));
     gui.set_visibility(label, Visibility::Visible);
