@@ -1235,6 +1235,11 @@ impl WidgetId<Button<CheckBox>> {
     pub fn set_toggled(&self, gui: &mut Gui, toggled: bool) {
         self.set_on(gui, toggled);
     }
+    /// Checks the check box while `toggled` holds of the app's state, from now on: see [`Gui::follow_state`].
+    pub fn follow<A: 'static>(&self, gui: &mut Gui, toggled: impl Fn(&A) -> bool + 'static) {
+        let id = *self;
+        gui.follow_state(id, move |gui, state| id.set_toggled(gui, toggled(state)));
+    }
 }
 
 /// The rectangle a segment over `rect`, joined to its neighbors on the `joined` sides, is drawn in. Each segment after

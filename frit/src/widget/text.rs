@@ -1,4 +1,4 @@
-use std::{marker::PhantomData, ops::Range, time::Duration};
+use std::{cell::RefCell, marker::PhantomData, ops::Range, time::Duration};
 
 use euclid::SideOffsets2D;
 use frit_theme::TextBrush;
@@ -1557,6 +1557,43 @@ impl WidgetId<TextField> {
         field.drive(|driver| driver.select_byte_range(range.start, range.end));
         field.follow_caret();
         self.enable_commands(gui);
+    }
+    /// Shows `text`, a text of the app's state, from now on: see [`Gui::follow_state`].
+    ///
+    /// While the field has the focus, what the user types stays as it is, even if the state isn't the same: the
+    /// handler may have trimmed it, or refused it and kept the text before. The field shows the state once it loses the
+    /// focus, or when the state changes other than by typing. So an app that refuses some text should still keep it in
+    /// its state, beside the last one it could use, for the user to correct: otherwise it is lost when they go on to
+    /// the next field.
+    pub fn follow<A: 'static, S: Into<String>>(&self, gui: &mut Gui, text: impl Fn(&A) -> S + 'static) {
+        /// What the last run saw.
+        struct Last {
+            /// The text of the state.
+            text: String,
+            /// The field's text, after showing it.
+            shown: String,
+        }
+        let id = *self;
+        let last: RefCell<Option<Last>> = RefCell::new(None);
+        gui.follow_state(id, move |gui, state| {
+            let text = text(state).into();
+            let before = last.take();
+            let focused = gui.focused() == Some(id.into());
+            let typing =
+                focused && (before.as_ref()).is_some_and(|before| before.text == text || before.shown != id.text(gui));
+            if !typing {
+                id.set_text(gui, &text);
+            }
+            // As when a popover opens, whose first field got the focus before it had its text.
+            if before.is_none()
+                && focused
+                && let Some(field) = gui.get_widget_mut(id)
+            {
+                field.select_line();
+            }
+            let shown = id.text(gui);
+            last.replace(Some(Last { text, shown }));
+        });
     }
 }
 impl<K: TextKind> WidgetId<TextField<K>> {

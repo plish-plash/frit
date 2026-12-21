@@ -6,7 +6,7 @@ use std::{
     rc::Rc,
 };
 
-use crate::*;
+use crate::{follow::StateRef, *};
 
 /// What an event handler receives: access to the GUI, to the app state, to the widget that raised the event, and to
 /// the queue for raising more events.
@@ -70,12 +70,19 @@ impl<W: Widget> EventContext<'_, W> {
 
 /// `app` as an `A`, panicking with both types' names if it is another type, `type_name`.
 fn downcast_app<'a, A: 'static>(app: &'a mut dyn Any, type_name: &str) -> &'a mut A {
-    app.downcast_mut().unwrap_or_else(|| {
-        panic!(
-            "an event handler asked for app state of type `{}`, but the host passed `{type_name}`",
-            std::any::type_name::<A>()
-        )
-    })
+    app.downcast_mut()
+        .unwrap_or_else(|| wrong_app_state::<A>("an event handler", type_name))
+}
+/// The same for a function that only reads the state (see [`Gui::follow_state`]).
+pub(crate) fn downcast_app_ref<'a, A: 'static>(app: &'a dyn Any, type_name: &str) -> &'a A {
+    app.downcast_ref()
+        .unwrap_or_else(|| wrong_app_state::<A>("a function that follows the app state", type_name))
+}
+fn wrong_app_state<A>(asker: &str, type_name: &str) -> ! {
+    panic!(
+        "{asker} asked for app state of type `{}`, but the host passed `{type_name}`",
+        std::any::type_name::<A>()
+    )
 }
 
 impl Gui {
@@ -88,10 +95,12 @@ impl Gui {
         self.deferred.queue_from(widget, event, param);
     }
     /// Whether events are waiting for the host to run them: queued by app code outside a handler, such as by moving
-    /// the focus from a spin box, which commits what was typed. A host whose app code changes the GUI outside handlers
-    /// asks this afterwards, and runs an empty [`EventExecutor`] if so, rather than leaving them until the next input.
+    /// the focus from a spin box, which commits what was typed, or functions that [follow](Self::follow_state) the
+    /// app's state, after it [changed](Self::state_changed) or they were added. A host whose app code changes the GUI
+    /// outside handlers asks this afterwards, and runs an empty [`EventExecutor`] if so, rather than leaving them until
+    /// the next input.
     pub fn has_queued_events(&self) -> bool {
-        !self.deferred.events.is_empty()
+        !self.deferred.events.is_empty() || self.needs_to_follow()
     }
     /// Deletes `node` once every queued event has run, at the end of the host's next (or current)
     /// [`EventExecutor::execute`].
@@ -290,17 +299,44 @@ impl EventExecutor {
     /// [`EventContext::app`]. Pass `&mut ()` if the app keeps no state there. Handlers may queue more events, which
     /// also run before this returns, and so do events widgets queued when the focus changed (see [`FocusContext`]).
     ///
+    /// Then, if any ran, or the state [changed](Gui::state_changed) otherwise, what [follows](Gui::follow_state) the
+    /// state shows it.
+    ///
     /// Afterwards, ask [`Gui::needs_redraw`] whether a frame is needed.
     pub fn execute<A: 'static>(mut self, gui: &mut Gui, app: &mut A) {
         let mut app = AppState {
             value: app,
             type_name: std::any::type_name::<A>(),
         };
+        /// The most times that what follows the state shows it, so that functions that never settle, by having widgets
+        /// raise events whose handlers change what they show, can't stop the app.
+        const PASSES: usize = 10;
         // Events widgets queued when the focus changed outside input, such as from app code, run first.
         self.take_events(&mut gui.deferred);
+        for _ in 0..PASSES {
+            self.run_events(gui, &mut app);
+            if !gui.needs_to_follow() {
+                break;
+            }
+            self.current = None;
+            gui.run_followers(StateRef {
+                value: &*app.value,
+                type_name: app.type_name,
+            });
+            // One that disabled or hid what had the focus may have made its widget queue events.
+            self.take_events(&mut gui.deferred);
+        }
+        self.run_events(gui, &mut app);
+        gui.check_clipboard();
+    }
+    /// Runs the queued handlers, and those they queue, until there are none.
+    fn run_events(&mut self, gui: &mut Gui, app: &mut AppState) {
+        if !self.events.is_empty() {
+            gui.handlers_ran();
+        }
         while !self.events.is_empty() {
             for event in std::mem::take(&mut self.events) {
-                event(gui, &mut app, &mut self);
+                event(gui, app, self);
                 // A handler that moved the focus may have made widgets queue events.
                 self.take_events(&mut gui.deferred);
                 self.apply_requests(gui);
@@ -313,7 +349,6 @@ impl EventExecutor {
                 self.take_events(&mut gui.deferred);
             }
         }
-        gui.check_clipboard();
     }
     /// Asks for a new frame, because the current widget's appearance changed. Widgets call this through
     /// [`InputContext::request_redraw`], and handlers call [`Gui::request_redraw`].

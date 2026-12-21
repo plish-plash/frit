@@ -213,6 +213,27 @@ impl WidgetId<Label> {
             gui.request_layout(*self);
         }
     }
+    /// Shows what `text` says of the app's state, from now on: see [`Gui::follow_state`]. `text` returns a `String`, or
+    /// a `&'static str`.
+    ///
+    /// ```no_run
+    /// # use frit::*;
+    /// # struct Document { is_changed: bool }
+    /// # fn example(gui: &mut Gui) {
+    /// let status = Label::builder("").build(gui);
+    /// status.follow(gui, |document: &Document| {
+    ///     if document.is_changed {
+    ///         "There are unsaved changes."
+    ///     } else {
+    ///         ""
+    ///     }
+    /// });
+    /// # }
+    /// ```
+    pub fn follow<A: 'static, S: AsRef<str>>(&self, gui: &mut Gui, text: impl Fn(&A) -> S + 'static) {
+        let id = *self;
+        gui.follow_state(id, move |gui, state| id.set_text(gui, text(state).as_ref()));
+    }
     /// The color role the text is drawn in, or `None` for the foreground color where it is drawn. `None` too if the
     /// label has been deleted.
     pub fn color(&self, gui: &Gui) -> Option<ColorRole> {

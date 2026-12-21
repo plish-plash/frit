@@ -32,9 +32,13 @@
 //! - **Deferred events.** Widgets never call app code while input is being routed. They queue [`EventFn`]s through
 //!   their [`InputContext`] on an [`EventExecutor`], and the host runs them afterwards with [`EventExecutor::execute`].
 //!   Handlers get an [`EventContext`] with mutable access to the [`Gui`] and to app state.
+//! - **Showing the app's state.** A handler can change what widgets show itself, but it is simpler for it to change
+//!   only the app's state, which widgets follow: `label.follow(gui, |app: &App| app.status())` runs again after every
+//!   batch of handlers, so nothing that shows a value can be forgotten when it changes. See [`Gui::follow_state`].
 //! - **Commands.** An action the app offers, such as Save, is a [`Command`]: defined once with its name, icon, shortcut
 //!   and handler, and shown by the controls built from it ([`Button::command_builder`]), which are enabled and disabled
-//!   with it. Its shortcut works anywhere in the window, and so does the mouse's back or forward button, if it has one.
+//!   with it, by the app's state if it says how ([`CommandBuilder::enabled_if`]). Its shortcut works anywhere in the
+//!   window, and so does the mouse's back or forward button, if it has one.
 //! - **Accessibility.** Widgets describe themselves to assistive technology; see [`accessibility`].
 //! - **Theming.** Widgets don't choose colors or images: they name roles ([`ColorRole`], [`VisualRole`]), and the
 //!   [`Theme`] (from `frit-theme`) says how each looks. It has built-in light and dark themes, and loads others from
@@ -102,7 +106,10 @@
 //!    an async result) asks too.
 //!
 //! App code that changes the GUI outside a handler may queue events too, such as by closing a popover: the host runs
-//! an empty [`EventExecutor`] afterwards if [`Gui::has_queued_events`].
+//! an empty [`EventExecutor`] afterwards if [`Gui::has_queued_events`]. So it does after building the GUI, and after
+//! app code changed the application's state outside a handler, which it says with [`Gui::state_changed`], for what
+//! [follows](Gui::follow_state) that state. A host with several GUIs that show the same state asks each whether its
+//! handlers ran ([`Gui::take_handled`]), and tells the others.
 //!
 //! **On each frame**, the host calls [`Gui::prepare`] before beginning its render pass (it lays out the GUI and
 //! uploads what it draws), draws its scene, then calls [`Gui::render`] in the same pass, so the GUI is drawn on top.
@@ -187,6 +194,7 @@ mod drag;
 mod dropped;
 mod events;
 mod file_dialog;
+mod follow;
 mod framing;
 mod glyph;
 mod glyph_atlas;
@@ -420,6 +428,8 @@ pub struct Gui {
     commands: SlotMap<CommandId, Command>,
     /// The commands of the app action bar, which the host shows.
     app_actions: Vec<CommandId>,
+    /// Which functions that show the app's state have yet to run.
+    follow: follow::FollowState,
 }
 
 impl Gui {
@@ -476,6 +486,7 @@ impl Gui {
             exit_requested: false,
             commands: SlotMap::with_key(),
             app_actions: Vec::new(),
+            follow: Default::default(),
         }
     }
 

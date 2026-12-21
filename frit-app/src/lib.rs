@@ -11,6 +11,10 @@
 //! Event handlers run with the app as their state ([`EventContext::app`](frit::EventContext::app)), but they can't
 //! reach the `AppContext`: a handler that needs to open a window sends the app a message.
 //!
+//! What a window shows can follow the app ([`Gui::follow_state`](frit::Gui::follow_state)): after every callback, and
+//! after event handlers of any window ran, each window shows the app's state again. So callbacks and handlers only have
+//! to change the app.
+//!
 //! Apps without messages or windows of their own can use a backend's simpler `run`, which runs a [`SingleWindow`].
 //!
 //! # Example
@@ -22,21 +26,19 @@
 //! use frit_app::{App, AppContext, WindowId, WindowOptions};
 //!
 //! struct Counter {
-//!     label: Option<WidgetId<Label>>,
-//!     window: Option<WindowId>,
+//!     count: u32,
 //! }
 //!
 //! impl App for Counter {
 //!     type Message = u32;
 //!
 //!     fn start(&mut self, context: &mut AppContext<Self>) {
-//!         let mut label = None;
-//!         self.window = context.open_window(&WindowOptions::new("Counter"), |gui| {
-//!             let built = Label::builder("0").build(gui);
-//!             label = Some(built);
-//!             built.into()
+//!         context.open_window(&WindowOptions::new("Counter"), |gui| {
+//!             let label = Label::builder("").build(gui);
+//!             // The label shows the count from now on, whatever changes it.
+//!             label.follow(gui, |counter: &Counter| counter.count.to_string());
+//!             label.into()
 //!         });
-//!         self.label = label;
 //!         let sender = context.sender();
 //!         std::thread::spawn(move || {
 //!             for count in 1.. {
@@ -47,12 +49,8 @@
 //!             }
 //!         });
 //!     }
-//!     fn message(&mut self, context: &mut AppContext<Self>, count: u32) {
-//!         if let (Some(window), Some(label)) = (self.window, self.label)
-//!             && let Some(gui) = context.gui(window)
-//!         {
-//!             label.set_text(gui, &count.to_string());
-//!         }
+//!     fn message(&mut self, _context: &mut AppContext<Self>, count: u32) {
+//!         self.count = count;
 //!     }
 //!     fn unhandled_key(
 //!         &mut self,
@@ -100,7 +98,8 @@ pub trait App: Sized + 'static {
     }
     /// Runs the events that input in a window raised, with the state that event handlers reach with
     /// [`EventContext::app`](frit::EventContext::app). The default passes the app itself; override it only to
-    /// give handlers something else, such as one of the app's fields.
+    /// give handlers, and what [follows](frit::Gui::follow_state) the state, something else, such as one of the app's
+    /// fields.
     fn execute(&mut self, executor: EventExecutor, gui: &mut Gui) {
         executor.execute(gui, self);
     }

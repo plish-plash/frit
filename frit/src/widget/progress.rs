@@ -121,10 +121,21 @@ impl WidgetId<ProgressBar> {
             bar.moving_since = None;
         }
     }
+    /// Shows the progress that `value` returns from the app's state, or while it returns `None`, is indeterminate, from
+    /// now on: see [`Gui::follow_state`].
+    pub fn follow<A: 'static, V: Into<Option<f64>>>(&self, gui: &mut Gui, value: impl Fn(&A) -> V + 'static) {
+        let id = *self;
+        gui.follow_state(id, move |gui, state| match value(state).into() {
+            Some(value) => id.set_value(gui, value),
+            None => id.set_indeterminate(gui),
+        });
+    }
     /// Makes the bar indeterminate, for when it isn't known how far the task has got, until the progress is
     /// [set](Self::set_value). One that already is goes on moving. Does nothing if the progress bar has been deleted.
     pub fn set_indeterminate(&self, gui: &mut Gui) {
-        if let Some(bar) = gui.get_widget_mut(*self) {
+        if self.value(gui).is_some()
+            && let Some(bar) = gui.get_widget_mut(*self)
+        {
             bar.value = None;
         }
     }

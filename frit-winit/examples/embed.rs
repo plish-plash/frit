@@ -13,6 +13,8 @@
 //!   same pass, so the GUI is drawn on top.
 //! - It passes input to [`Gui::handle_input`] (using `frit_winit`'s winit conversions), runs the GUI's events with its
 //!   own state, and uses the input that the GUI returns unhandled: a click outside the panel changes the scene.
+//! - It says when it changed its own state ([`Gui::state_changed`]), which the GUI follows, so the panel always shows
+//!   it.
 //! - It draws only when the GUI or the scene changed, asking [`Gui::needs_redraw`].
 //! - It wakes when the GUI's next timer is due ([`Gui::next_timer`]), such as a caret's blink, and runs the timers
 //!   ([`Gui::handle_timers`]). A game that draws every frame would run them once per frame instead.
@@ -84,11 +86,14 @@ fn fs_main() -> @location(0) vec4f {
 }
 ";
 
-/// The GUI: a panel at the top left with a label, a slider and a button.
-fn build_gui(gui: &mut Gui) -> WidgetId<Label> {
-    let status = Label::builder("Click outside this panel to change the color.").build(gui);
+/// The GUI: a panel at the top left with a label, a slider and a button. The label and the slider follow the scene.
+fn build_gui(gui: &mut Gui) {
+    let status = Label::builder("").build(gui);
+    status.follow(gui, |scene: &Scene| match scene.clicks {
+        0 => "Click outside this panel to change the color.".to_string(),
+        clicks => format!("Clicks outside the panel: {clicks}"),
+    });
     let size = Slider::builder("Triangle size", 0.0..=1.0)
-        .value(0.5)
         // In the theme's grid units: 60 units are 240 pixels in the built-in themes.
         .min_width(60)
         .build(gui, |mut context, value| {
@@ -96,12 +101,12 @@ fn build_gui(gui: &mut Gui) -> WidgetId<Label> {
             scene.size = value as f32;
             scene.changed = true;
         });
-    let reset = Button::builder("Reset").build(gui, move |mut context| {
+    size.follow(gui, |scene: &Scene| scene.size);
+    let reset = Button::builder("Reset").build(gui, |mut context| {
         let scene = context.app::<Scene>();
         scene.color = 0;
         scene.size = 0.5;
         scene.changed = true;
-        size.set_value(context.gui(), 0.5);
     });
     // A panel, like any container with a surface, consumes clicks, so they don't reach the scene.
     let panel = Gui::column()
@@ -119,13 +124,11 @@ fn build_gui(gui: &mut Gui) -> WidgetId<Label> {
         .child(panel)
         .build(gui);
     gui.set_root(root);
-    status
 }
 
 /// Everything the host owns once the window exists.
 struct Host {
     gui: Gui,
-    status: WidgetId<Label>,
     resources: GuiResources,
     scene: Scene,
     scene_pipeline: wgpu::RenderPipeline,
@@ -243,17 +246,15 @@ impl Host {
             PhysicalPoint::origin(),
             PhysicalSize::new(config.width as i32, config.height as i32),
         ));
-        let status = build_gui(&mut gui);
-        window.request_redraw();
-        Host {
+        build_gui(&mut gui);
+        let mut host = Host {
             gui,
-            status,
             resources,
             scene: Scene {
                 color: 0,
                 size: 0.5,
                 clicks: 0,
-                changed: false,
+                changed: true,
             },
             scene_pipeline,
             scene_uniform,
@@ -264,7 +265,9 @@ impl Host {
             surface,
             window,
             modifiers: ModifiersState::empty(),
-        }
+        };
+        host.update();
+        host
     }
     fn resize(&mut self, width: u32, height: u32) {
         self.config.width = width.max(1);
@@ -335,11 +338,17 @@ impl Host {
                 self.scene.color = (self.scene.color + 1) % Scene::COLORS.len();
                 self.scene.clicks += 1;
                 self.scene.changed = true;
-                let text = format!("Clicks outside the panel: {}", self.scene.clicks);
-                self.status.set_text(&mut self.gui, &text);
+                self.gui.state_changed();
             }
         }
+        self.update();
         self.window.set_cursor(winit_cursor(self.gui.cursor()));
+    }
+    /// Has the GUI show the scene if that changed outside its handlers, and asks for a frame if one is needed.
+    fn update(&mut self) {
+        if self.gui.has_queued_events() {
+            EventExecutor::new().execute(&mut self.gui, &mut self.scene);
+        }
         if self.gui.needs_redraw() || std::mem::take(&mut self.scene.changed) {
             self.window.request_redraw();
         }
@@ -357,9 +366,7 @@ impl ApplicationHandler for App {
         let now = Instant::now();
         if host.gui.next_timer().is_some_and(|at| at <= now) {
             host.gui.handle_timers(now).execute(&mut host.gui, &mut host.scene);
-            if host.gui.needs_redraw() {
-                host.window.request_redraw();
-            }
+            host.update();
         }
         event_loop.set_control_flow(host.gui.next_timer().map_or(ControlFlow::Wait, ControlFlow::WaitUntil));
     }

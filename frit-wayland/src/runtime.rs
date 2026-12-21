@@ -364,13 +364,37 @@ impl<A: App> Runtime<A> {
     /// Calls the app back with a context, then applies what it changed.
     pub(crate) fn call(&mut self, f: impl FnOnce(&mut A, &mut AppContext<A>)) {
         f(&mut self.app, &mut AppContext::new(&mut self.state));
-        // What the app did to a GUI outside its handlers may have queued events, such as to open a popover.
+        // The app may have changed its state, which the GUIs show.
         for window in &mut self.state.windows {
-            if window.gui.has_queued_events() {
-                self.app.execute(EventExecutor::new(), &mut window.gui);
+            window.gui.state_changed();
+        }
+        self.run_queued_events();
+        self.update();
+    }
+    /// Runs the events queued outside input, such as what the app did to a GUI outside its handlers to open a popover,
+    /// and has every window show the app's state after another window's handlers may have changed it.
+    fn run_queued_events(&mut self) {
+        /// The most rounds, so that windows whose handlers go on changing the state for each other can't stop the app.
+        const ROUNDS: usize = 10;
+        for _ in 0..ROUNDS {
+            let windows = &mut self.state.windows;
+            let handled: Vec<WindowId> = (windows.iter_mut())
+                .filter_map(|window| window.gui.take_handled().then_some(window.id))
+                .collect();
+            for window in windows.iter_mut() {
+                if handled.iter().any(|id| *id != window.id) {
+                    window.gui.state_changed();
+                }
+            }
+            if !windows.iter().any(|window| window.gui.has_queued_events()) {
+                break;
+            }
+            for window in windows {
+                if window.gui.has_queued_events() {
+                    self.app.execute(EventExecutor::new(), &mut window.gui);
+                }
             }
         }
-        self.update();
     }
     /// Tells the app about `output`, unless it was told already. smithay-client-toolkit reports outputs when their
     /// details arrive, so an output whose details hadn't arrived when the app started is announced then.
@@ -413,6 +437,7 @@ impl<A: App> Runtime<A> {
         if let Some(window) = self.state.windows.iter_mut().find(|open| open.id == window) {
             self.app.execute(executor, &mut window.gui);
         }
+        self.run_queued_events();
         self.update();
     }
     /// After the app or the GUIs may have changed: tells the GUIs if the clipboard did, gives popups their surfaces,

@@ -64,6 +64,8 @@ Widget callbacks never run while input is being dispatched. They are queued and 
 
 *Why:* the tree is never changed while it is being traversed, and callbacks can freely change any part of the UI.
 
+**State flows one way.** Callbacks change the app's state, and widgets follow it with functions that say what to show, given the state. A callback doesn't have to know everything that shows what it changed, so nothing can be forgotten. An app may still set widgets itself, where that is simpler.
+
 ### 7. Everything works from the keyboard
 Every interactive widget can be focused and operated without a pointer. Tab order follows tree order, so it always matches the visual order of the layout.
 

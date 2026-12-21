@@ -1,6 +1,9 @@
 //! Commands: actions defined once, which every control that offers them shows.
 
-use crate::*;
+use crate::{
+    follow::{CommandCondition, command_condition},
+    *,
+};
 
 new_key_type! {
     /// Identifies a [`Command`] in a [`Gui`].
@@ -30,6 +33,8 @@ pub struct Command {
     role: Option<CommandRole>,
     /// Whether the app has it enabled. See [`Command::is_enabled`].
     enabled: bool,
+    /// What has to hold of the app's state for it to be enabled, if anything ([`CommandBuilder::enabled_if`]).
+    condition: Option<Condition>,
     /// Whether it pastes files ([`CommandBuilder::build_file_paste`]), and so needs some on the clipboard.
     pastes_files: bool,
     /// Whether it needs files on the clipboard and there were none when it was last looked at.
@@ -59,13 +64,38 @@ impl Command {
             pointer_button: None,
             role: None,
             enabled: true,
+            condition: None,
             owner: None,
         }
     }
     /// Whether the command can run: the app has it enabled, and it has the files it pastes, if it does.
     fn is_enabled(&self) -> bool {
-        self.enabled && !self.lacks_files
+        self.is_enabled_by_app() && !self.lacks_files
     }
+    /// Whether the app has the command enabled, itself and by its condition.
+    fn is_enabled_by_app(&self) -> bool {
+        self.enabled
+            && self
+                .condition
+                .as_ref()
+                .is_none_or(|condition| condition.holds == Some(true))
+    }
+    /// Whether the app's state decides whether the command is enabled.
+    pub(crate) fn has_condition(&self) -> bool {
+        self.condition.is_some()
+    }
+    /// The condition, if there is one and it is due: `all` are, or only those that weren't asked yet.
+    pub(crate) fn condition(&self, all: bool) -> Option<CommandCondition> {
+        let condition = self.condition.as_ref()?;
+        (all || condition.holds.is_none()).then(|| condition.asks.clone())
+    }
+}
+
+/// What has to hold of the app's state for a command to be enabled.
+struct Condition {
+    asks: CommandCondition,
+    /// Whether it held when it was last asked. `None` before that.
+    holds: Option<bool>,
 }
 
 /// Builds a [`Command`]. Create one with [`Command::builder`].
@@ -79,6 +109,7 @@ pub struct CommandBuilder {
     pointer_button: Option<PointerButton>,
     role: Option<CommandRole>,
     enabled: bool,
+    condition: Option<CommandCondition>,
     owner: Option<NodeId>,
 }
 
@@ -166,6 +197,36 @@ impl CommandBuilder {
     /// Sets whether the command starts enabled. The default is `true`.
     pub fn enabled(mut self, enabled: bool) -> Self {
         self.enabled = enabled;
+        self
+    }
+    /// Enables the command only while `condition` holds of the app's state, such as Save while there are changes. It is
+    /// asked before the first frame, and again whenever the state may have changed, as the functions of
+    /// [`Gui::follow_state`] are, so nothing else has to enable or disable the command. It can also read the GUI, for
+    /// what widgets know themselves, such as how many items of a list are selected.
+    ///
+    /// ```no_run
+    /// # use frit::*;
+    /// # struct Document { is_changed: bool }
+    /// # fn example(gui: &mut Gui, list: WidgetId<ListView<String, MultipleSelection>>) {
+    /// let save = Command::builder("Save")
+    ///     .enabled_if(|_, document: &Document| document.is_changed)
+    ///     .build(gui, |mut context| {
+    ///         context.app::<Document>().is_changed = false
+    ///     });
+    /// let rename = Command::builder("Rename")
+    ///     .enabled_if(move |gui, _: &Document| list.selected_indices(gui).len() == 1)
+    ///     .build(gui, |_context| {});
+    /// # }
+    /// ```
+    ///
+    /// [`CommandId::set_enabled`] can still disable it, and a list view still does so while nothing is selected if it
+    /// is one of its [selection actions](WidgetId::set_selection_actions).
+    pub fn enabled_if<A, F>(mut self, condition: F) -> Self
+    where
+        A: 'static,
+        F: Fn(&Gui, &A) -> bool + 'static,
+    {
+        self.condition = Some(command_condition(condition));
         self
     }
     /// Creates the command, which calls `on_run` each time it runs: when a control built from it is activated, or its
@@ -346,6 +407,9 @@ impl CommandBuilder {
                 other.name, self.name
             );
         }
+        if self.condition.is_some() {
+            gui.command_condition_added();
+        }
         gui.commands.insert_with_key(|id| Command {
             name: self.name,
             icon: self.icon,
@@ -355,6 +419,7 @@ impl CommandBuilder {
             pointer_button: self.pointer_button,
             role: self.role,
             enabled: self.enabled,
+            condition: self.condition.map(|asks| Condition { asks, holds: None }),
             pastes_files: false,
             lacks_files: false,
             on_run: on_run(id),
@@ -419,7 +484,19 @@ impl CommandId {
     /// Whether the app has the command enabled, whatever is on the clipboard: what decides whether the drop targets it
     /// is the alternative of accept drops, since those bring what they need.
     pub(crate) fn is_enabled_by_app(&self, gui: &Gui) -> bool {
-        gui.commands.get(*self).is_some_and(|command| command.enabled)
+        gui.commands.get(*self).is_some_and(Command::is_enabled_by_app)
+    }
+    /// Notes whether the command's condition holds now.
+    pub(crate) fn set_condition_holds(&self, gui: &mut Gui, holds: bool) {
+        let condition = gui
+            .commands
+            .get_mut(*self)
+            .and_then(|command| command.condition.as_mut());
+        if let Some(condition) = condition
+            && condition.holds.replace(holds) != Some(holds)
+        {
+            self.enabled_changed(gui);
+        }
     }
     /// Enables or disables the command, and with it every control built from it (see [`Gui::set_enabled`]), such as
     /// Delete while nothing is selected. A control of several commands, such as a split button's arrow, stays enabled

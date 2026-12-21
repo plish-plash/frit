@@ -14,6 +14,7 @@ mod enabled;
 mod events;
 mod file_dialog;
 mod focus;
+mod follow;
 mod form;
 mod framing;
 mod group;

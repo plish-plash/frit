@@ -343,6 +343,15 @@ impl<T: Clone + 'static> WidgetId<DropdownButton<T>> {
             self.set_selected_index(gui, index);
         }
     }
+    /// Selects the option that `value` returns from the app's state, from now on: see [`Gui::follow_state`]. If no
+    /// option is equal to it, the selected one stays.
+    pub fn follow<A: 'static>(&self, gui: &mut Gui, value: impl Fn(&A) -> T + 'static)
+    where
+        T: PartialEq,
+    {
+        let id = *self;
+        gui.follow_state(id, move |gui, state| id.set_value(gui, &value(state)));
+    }
     /// The index of the selected option, or `None` if the dropdown has been deleted.
     pub fn selected_index(&self, gui: &Gui) -> Option<usize> {
         gui.get_widget(*self).map(|dropdown| dropdown.selected_index)

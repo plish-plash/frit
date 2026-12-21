@@ -149,7 +149,7 @@ There are two kinds of invalidation:
 How a change is signaled:
 
 - **During input,** a widget signals through its context.
-- **Outside input** (in callbacks, timers, or app code), every change goes through `Gui`, because the `WidgetId<T>` methods take `&mut Gui`. Getting a widget mutably marks a redraw. Widget methods that can change a size (`set_text`, for example) also request layout for that node.
+- **Outside input** (in callbacks, timers, or app code), every change goes through `Gui`, because the `WidgetId<T>` methods take `&mut Gui`. Getting a widget mutably marks a redraw. Widget methods that can change a size (`set_text`, for example) also request layout for that node. Setters do nothing when the widget shows the value already, so setting everything again after any change asks for no frame.
 - **The host asks `Gui`** whether a frame is needed, after input, after running events, or at any other time. The host never has to guess.
 
 Layout is one pass over the whole tree, which measures again only what was forgotten (Style and layout) but still places every node.
@@ -219,8 +219,16 @@ Widgets don't call application code directly. They queue an event, and the host 
   - `app::<A>()`: mutable access to the application's state (see below).
 - **Application state.** The host passes one application state value when it runs the queue. Handlers reach it with `ctx.app::<A>()`. **This is the one deliberate run-time type check in the event system.** Checking it at compile time would need a type parameter on `Gui`, on every widget and on every handle, which would make the whole API cumbersome. A mismatch can only come from the host passing the wrong type, and the first handler that runs reports it with a message naming both types.
 - Handlers may queue more events. The queue runs until it is empty.
-
 - **Raising events.** A widget queues its own events from `Widget::input` with `InputContext::queue`, without naming itself: the source is the widget handling input. A handler can raise further events from the same widget the same way, or name any widget as the source with `queue_from`. Events that no widget raises (`EventFn<P>`, with no widget type) have no source.
+
+**Following the app's state** (`frit/src/follow.rs`). What a widget shows can be a function of the app's state, attached to its node: `Gui::follow_state(node, show)`, with `follow` methods on the widgets that show a value (`label.follow(gui, |app: &App| app.status())`), and `CommandBuilder::enabled_if` for commands. Handlers then only change the state, and don't know what shows it. An app can use it for some of its GUI and set the rest itself.
+
+- **When they run.** All of them, after every batch of handlers, inside `EventExecutor::execute`, so a host needs to do nothing for them. They run too when the app or the host says that the state changed outside handlers (`Gui::state_changed`; both backends do after every callback of the app), and when the focus moves or a drag ends, for controls in use (below). One that was just added runs before the first frame. `frit-wayland` has every window's functions run after one window's handlers did (`Gui::take_handled`).
+- **What they cost.** Nothing tracks what each one reads, so they run often with nothing to do, and must be quick: setters do nothing when the widget shows the value already (Invalidation), so a pass that changes nothing asks for no frame. `Gui::follow_changes` runs its function only when a key it computes from the state changes, for building nodes. A page of 140 settings, each with its value, status and Reset button, takes under 0.1 ms in a release build.
+- **The order** is outside in: the functions of a node run before those of the nodes inside it, so the one that deletes the rows of items that are gone runs before the rows' own functions look for their items. Commands' conditions run last.
+- **One way.** They get the state as `&A`, so they can only show it, and setters never call handlers, so showing a value doesn't change it. If a function makes a widget raise events (hiding a field commits it), those handlers run and then the functions run again, up to a limit.
+- **Controls in use** aren't changed under the user. A field with the focus keeps what is typed, even if the state differs because the handler trimmed or refused it, and shows the state when it loses the focus, or if the state changes other than by typing. A spin box keeps what isn't committed yet, and a slider stays under the pointer until it is released. An app that refuses some text should keep it in its state, beside the last text it could use, or it is lost when the field loses the focus.
+- **Rows of lists and cells** are built from their items (Long lists), so a list follows the state as a whole, with `update_items` in a function of its node.
 
 ### Commands and action bars
 Frit has no menu bar (DESIGN.md, principle 12). Actions are commands, offered where their objects are.
@@ -334,6 +342,8 @@ Frit can run inside a host that owns the window, such as a game engine. The resp
 2. uses the event itself if frit returns it unhandled;
 3. runs the event queue with its application state;
 4. asks `Gui` whether a frame is needed.
+
+When its own code changes the application state outside handlers, it says so (`Gui::state_changed`), and runs an empty queue if `Gui::has_queued_events`, so that what follows the state shows it.
 
 **On each frame**, the host:
 1. tells `Gui` the area it covers and the scale factor;
@@ -487,3 +497,6 @@ The step-by-step guide is the `custom_widget` example ([source](frit-winit/examp
 | A popover's content is built each time it opens and deleted when it closes, rather than kept hidden. | It shows the state of the app as it is then, with nothing to keep up to date while nobody sees it. An app that changes it while it is open keeps handles, which do nothing once stale. |
 | A dropped widget says what it becomes in the "…" menu (`Widget::when_dropped`), and the `MoreButton` takes no list or handler from the app. | Only layout knows what was dropped, and it changes with the window's width, so an app would have to ask and keep a menu in step with its row. A method on `Widget`, rather than a check for frit's buttons, lets custom widgets be listed too. Its default is to not be listed, since most widgets do nothing when activated, or are settings, which menus don't hold. |
 | A command's button that doesn't fit goes into the "…" menu whole: it doesn't become an icon alone first. | Only the app can say that an icon is clear without its name (`CommandBuilder::icon_only`). A menu of names is easier to use than a row of icons that the user has to guess at, and buttons that change their look with the window's width are harder to find again. |
+| Widgets follow the app's state with functions that run after every batch of handlers (`Gui::follow_state`), rather than with observable values (signals) or by comparing trees of views. | Observable values are wrapped into the app's own types and track who reads them, so the app's model has to be written for the GUI, which works for a counter and gets in the way of a file editor with undo. Comparing views rebuilds a description of the whole GUI, and replaces the tree, the builders and the handles. A function of plain state asks nothing of the app's types, can show what is derived from several of them (whether anything is unsaved), and works beside code that sets widgets itself. The cost is running every function after every event, which setters that do nothing and quick getters make cheap. It was tried on a settings app with 140 options on a page, where it removed every one of the 32 calls that refreshed something. |
+| Functions that follow the state read it (`&A`), and check its type when they run. | A binding that writes too needs a place in the state for each control, but what a control changes often isn't one: a setting goes through a parser that can refuse it, or marks a file as changed. Handlers already do that. The type is checked as handlers check it (`EventContext::app`), and a wrong one is found before the first frame. |
+| A text field that follows the state keeps what is typed while it has the focus. | Otherwise a handler that trims or refuses text would fight with the user over it, character by character. When it loses the focus it shows the state, which is what the app will use, so text that was refused has to be in the state to stay, and the app decides that. |

@@ -1,4 +1,4 @@
-use std::ops::RangeInclusive;
+use std::{cell::Cell, ops::RangeInclusive};
 
 use crate::*;
 
@@ -177,6 +177,26 @@ impl WidgetId<SpinBox> {
     /// Replaces anything typed but not committed. Does nothing if the spin box has been deleted.
     pub fn set_value(&self, gui: &mut Gui, value: f64) {
         self.update(gui, value);
+    }
+    /// Shows `value`, a number of the app's state, from now on: see [`Gui::follow_state`]. What the user typed and
+    /// hasn't committed yet stays, unless the number in the state changes meanwhile.
+    pub fn follow<A: 'static, V: Into<f64>>(&self, gui: &mut Gui, value: impl Fn(&A) -> V + 'static) {
+        let id = *self;
+        let last = Cell::new(None);
+        gui.follow_state(id, move |gui, state| {
+            let value = value(state).into();
+            let changed = last.replace(Some(value)) != Some(value);
+            if changed || !id.is_typing(gui) {
+                id.set_value(gui, value);
+            }
+        });
+    }
+    /// Whether the user typed something that isn't committed yet.
+    fn is_typing(&self, gui: &Gui) -> bool {
+        gui.get_widget(*self).is_some_and(|spin| {
+            let text = spin.field.map(|field| field.text(gui));
+            text.is_some_and(|text| text != spin.format(spin.value))
+        })
     }
     /// Sets the value to `value`, normalized, and shows it in the field. Returns the new value and the handler if the
     /// value changed.

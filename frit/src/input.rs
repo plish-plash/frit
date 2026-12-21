@@ -955,6 +955,8 @@ impl Gui {
     fn update_capture(&mut self, kind: &InputKind, hit: Option<NodeId>, captured: bool) {
         if captured && kind.is_primary_up() {
             self.captured = None;
+            // A slider that was dragged shows the state again.
+            self.state_changed();
         } else if !captured && kind.is_primary_down() {
             // The hit node consumed the press. A container without a widget doesn't capture, nor does a disabled
             // widget.
@@ -1100,6 +1102,8 @@ impl Gui {
     }
     pub(crate) fn set_focus_state(&mut self, focused: Option<NodeId>, visible: bool) {
         if self.focused != focused {
+            // A field that was being typed in shows the state again.
+            self.state_changed();
             if let Some(id) = self.focused {
                 self.tell_focus(id, |widget, context| widget.focus_changed(false, context));
             }

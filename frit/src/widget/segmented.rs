@@ -157,6 +157,15 @@ impl<T: Clone + 'static> WidgetId<SegmentedControl<T, SingleSelection>> {
             self.set_selected_index(gui, index);
         }
     }
+    /// Selects the option that `value` returns from the app's state, from now on: see [`Gui::follow_state`]. If no
+    /// option is equal to it, the selected one stays.
+    pub fn follow<A: 'static>(&self, gui: &mut Gui, value: impl Fn(&A) -> T + 'static)
+    where
+        T: PartialEq,
+    {
+        let id = *self;
+        gui.follow_state(id, move |gui, state| id.set_value(gui, &value(state)));
+    }
     /// The index of the selected segment. `None` if the control has been deleted.
     pub fn selected_index(&self, gui: &Gui) -> Option<usize> {
         self.segments(gui).iter().position(|segment| segment.is_on(gui))
@@ -197,6 +206,20 @@ impl<T: Clone + 'static> WidgetId<SegmentedControl<T, MultipleSelection>> {
         if let Some(index) = self.position(gui, value) {
             self.set_index_selected(gui, index, selected);
         }
+    }
+    /// Selects the options equal to one that `values` returns from the app's state, and only them, from now on: see
+    /// [`Gui::follow_state`].
+    pub fn follow<A: 'static, V: IntoIterator<Item = T>>(&self, gui: &mut Gui, values: impl Fn(&A) -> V + 'static)
+    where
+        T: PartialEq,
+    {
+        let id = *self;
+        gui.follow_state(id, move |gui, state| {
+            let indices: Vec<usize> = (values(state).into_iter())
+                .filter_map(|value| id.position(gui, &value))
+                .collect();
+            id.set_selected_indices(gui, indices);
+        });
     }
     /// The indices of the selected segments, in order. Empty if the control has been deleted.
     pub fn selected_indices(&self, gui: &Gui) -> Vec<usize> {

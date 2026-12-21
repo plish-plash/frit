@@ -458,11 +458,13 @@ impl<A: App> Runner<A> {
             shared: &mut self.shared,
         };
         f(&mut self.app, &mut AppContext::new(&mut context));
-        // What the app did to the GUI outside its handlers may have queued events, such as to open a popover.
-        if let Some(window) = self.shared.window.as_mut()
-            && window.gui.has_queued_events()
-        {
-            self.app.execute(EventExecutor::new(), &mut window.gui);
+        // The app may have changed its state, which the GUI shows, and what it did to the GUI outside its handlers may
+        // have queued events, such as to open a popover.
+        if let Some(window) = self.shared.window.as_mut() {
+            window.gui.state_changed();
+            if window.gui.has_queued_events() {
+                self.app.execute(EventExecutor::new(), &mut window.gui);
+            }
         }
         self.update(event_loop);
     }

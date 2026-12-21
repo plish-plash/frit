@@ -2,7 +2,7 @@
 
 use std::{marker::PhantomData, rc::Rc};
 
-use crate::*;
+use crate::{follow::Follower, *};
 
 /// What runs after each layout for a node.
 pub(crate) type AfterLayout = Rc<dyn Fn(&mut Gui)>;
@@ -34,6 +34,8 @@ pub(crate) struct NodeTables {
     pub(crate) open_sides: SecondaryMap<NodeId, Sides>,
     /// What runs after each layout for each node that has something to do then.
     pub(crate) after_layout: SecondaryMap<NodeId, AfterLayout>,
+    /// The functions that show the app's state in each node, in the order they were added.
+    pub(crate) followers: SecondaryMap<NodeId, Vec<Follower>>,
 }
 
 impl NodeTables {
@@ -50,6 +52,7 @@ impl NodeTables {
         self.timers.remove(node);
         self.open_sides.remove(node);
         self.after_layout.remove(node);
+        self.followers.remove(node);
     }
     /// Forgets everything kept for every node.
     pub(crate) fn clear(&mut self) {
@@ -64,6 +67,7 @@ impl NodeTables {
         self.timers.clear();
         self.open_sides.clear();
         self.after_layout.clear();
+        self.followers.clear();
     }
 }
 

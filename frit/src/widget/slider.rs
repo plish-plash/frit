@@ -412,4 +412,14 @@ impl WidgetId<Slider> {
             slider.set_value(value);
         }
     }
+    /// Shows `value`, a number of the app's state, from now on: see [`Gui::follow_state`]. While the user drags the
+    /// handle, it stays under the pointer, and shows the state again when it is released.
+    pub fn follow<A: 'static, V: Into<f64>>(&self, gui: &mut Gui, value: impl Fn(&A) -> V + 'static) {
+        let id = *self;
+        gui.follow_state(id, move |gui, state| {
+            if gui.pointer_capture() != Some(id.into()) {
+                id.set_value(gui, value(state).into());
+            }
+        });
+    }
 }
