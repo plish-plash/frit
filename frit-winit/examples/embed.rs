@@ -220,6 +220,7 @@ impl SceneText {
                 size,
                 line_height: size * 1.25,
                 weight: 600,
+                code: false,
             };
             let size = text.layout(fonts, font, scale, None).to_f32();
             let origin = point2(

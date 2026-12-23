@@ -5,7 +5,8 @@ use std::ops::Range;
 use euclid::{Box2D, point2};
 use frit_theme::TextBrush;
 use parley::{
-    Alignment, AlignmentOptions, Cluster, FontStyle, FontWeight, Layout, LineHeight, OverflowWrap, StyleProperty,
+    Alignment, AlignmentOptions, Cluster, FontFeatures, FontStyle, FontWeight, Layout, LineHeight, OverflowWrap,
+    StyleProperty,
 };
 
 use crate::{ColorRole, Font, FontSystem, Physical, PhysicalSize, ScaleFactor, ToPhysical};
@@ -56,6 +57,9 @@ pub struct SpanStyle {
     pub italic: bool,
     /// The color role the span is drawn in, instead of the text's color.
     pub color: Option<ColorRole>,
+    /// Code, such as a command or a name in a program: drawn in the theme's code fonts, at the size and weight of the
+    /// text around it. For text that is all code, use [`FontRole::CODE`](crate::FontRole::CODE).
+    pub code: bool,
 }
 
 impl SpanStyle {
@@ -70,6 +74,13 @@ impl SpanStyle {
     pub fn italic() -> Self {
         SpanStyle {
             italic: true,
+            ..Default::default()
+        }
+    }
+    /// Code inside other text.
+    pub fn code() -> Self {
+        SpanStyle {
+            code: true,
             ..Default::default()
         }
     }
@@ -348,6 +359,28 @@ impl TextLayout {
 /// What shortened text ends in.
 const ELLIPSIS: &str = "…";
 
+/// The styles that choose the font of text, or of code, in `weight`. Code has no ligatures, whatever its font has, so
+/// that it shows the characters it is made of (`!=` rather than `≠`).
+pub(crate) fn typeface(font_system: &FontSystem, code: bool, weight: u16) -> [StyleProperty<'static, TextBrush>; 3] {
+    if code {
+        // Fontique only synthesizes a bold more than 200 above the weight of the font it has, so semibold code would be
+        // drawn regular in a theme whose code font has one weight, as the built-in themes' has. A semibold font is
+        // still found for this weight, unless there is a bold one too.
+        let weight = if weight == 600 { 601 } else { weight };
+        [
+            StyleProperty::FontFamily(font_system.code_family().clone()),
+            StyleProperty::FontFeatures(FontFeatures::from(r#""liga" 0, "clig" 0, "calt" 0"#)),
+            StyleProperty::FontWeight(FontWeight::new(weight as f32)),
+        ]
+    } else {
+        [
+            StyleProperty::FontFamily(font_system.family().clone()),
+            StyleProperty::FontFeatures(FontFeatures::empty()),
+            StyleProperty::FontWeight(FontWeight::new(weight as f32)),
+        ]
+    }
+}
+
 /// Shapes `text`, with `spans` styled, in the font and scale of `shaped`, into `layout`.
 fn build(
     font_system: &FontSystem,
@@ -359,10 +392,11 @@ fn build(
     let Shaped { font, scale } = shaped;
     let (mut fonts, mut layouts) = font_system.contexts();
     let mut builder = layouts.ranged_builder(&mut fonts, text, scale.get(), true);
-    builder.push_default(StyleProperty::FontFamily(font_system.family().clone()));
+    for property in typeface(font_system, font.code, font.weight) {
+        builder.push_default(property);
+    }
     builder.push_default(StyleProperty::FontSize(font.size));
     builder.push_default(StyleProperty::LineHeight(LineHeight::Absolute(font.line_height)));
-    builder.push_default(StyleProperty::FontWeight(FontWeight::new(font.weight as f32)));
     builder.push_default(StyleProperty::OverflowWrap(OverflowWrap::BreakWord));
     builder.push_default(StyleProperty::Locale(font_system.locale()));
     for (range, style) in spans {
@@ -371,6 +405,11 @@ fn build(
         }
         if style.italic {
             builder.push(StyleProperty::FontStyle(FontStyle::Italic), range.clone());
+        }
+        if style.code {
+            for property in typeface(font_system, true, style.weight.unwrap_or(font.weight)) {
+                builder.push(property, range.clone());
+            }
         }
         if let Some(color) = style.color {
             builder.push(StyleProperty::Brush(Some(color)), range.clone());
@@ -388,6 +427,7 @@ mod tests {
         size: 16.0,
         line_height: 20.0,
         weight: 400,
+        code: false,
     };
 
     fn lines(text: &str, align: TextAlign, width: Option<i32>) -> (PhysicalSize, Vec<TextLine>) {
@@ -421,6 +461,41 @@ mod tests {
             assert!((middle - 150.0).abs() < 0.01, "{centered:?}");
             assert!((at_end.rect.max.x - 300.0).abs() < 0.01, "{at_end:?}");
         }
+    }
+
+    /// The width of `spans`, on one line in `font`.
+    fn width(font: Font, spans: &[(&str, SpanStyle)]) -> f32 {
+        let mut layout = TextLayout::new("");
+        layout.set_rich_text(spans.iter().copied());
+        layout.layout(Theme::light().font_system(), font, ScaleFactor::new(1.0), None);
+        layout.lines().next().unwrap().rect.width()
+    }
+
+    #[test]
+    fn code_is_monospace() {
+        let code_font = Font { code: true, ..FONT };
+        let plain = SpanStyle::default();
+        assert_ne!(width(FONT, &[("iiii", plain)]), width(FONT, &[("MMMM", plain)]));
+        let code = width(code_font, &[("iiii", plain)]);
+        assert_eq!(code, width(code_font, &[("MMMM", plain)]));
+        // A span of code is as large as the text around it.
+        assert_eq!(code, width(FONT, &[("iiii", SpanStyle::code())]));
+        let mixed = width(FONT, &[("one ", plain), ("iiii", SpanStyle::code()), ("x", plain)]);
+        let around = width(FONT, &[("one ", plain), ("x", plain)]);
+        assert!((mixed - around - code).abs() < 0.5, "{mixed} {around} {code}");
+    }
+
+    #[test]
+    fn code_in_a_heading_is_bold() {
+        let is_bold = |font: Font| {
+            let mut layout = TextLayout::new("");
+            layout.set_rich_text([("code", SpanStyle::code())]);
+            layout.layout(Theme::light().font_system(), font, ScaleFactor::new(1.0), None);
+            let line = layout.parley().lines().next().unwrap();
+            line.runs().all(|run| run.synthesis().embolden())
+        };
+        assert!(is_bold(Font { weight: 600, ..FONT }));
+        assert!(!is_bold(FONT));
     }
 
     #[test]

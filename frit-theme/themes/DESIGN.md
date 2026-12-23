@@ -88,12 +88,15 @@ All sizes are in logical pixels, on a grid of **4**.
 
 The themes use **Inter**, bundled as static Regular and Semibold fonts. It was designed for screen interfaces, is clear at small sizes, covers Latin, Greek and Cyrillic, and is open source (OFL), so it can be bundled.
 
+Code is in **JetBrains Mono**, in one weight, without ligatures. Its lowercase letters are a little taller than Inter's, and its capitals as tall, so code inside a sentence looks as large as the text around it at the same size. Bold code is synthesized, since code is rarely bold and each weight adds to every app's size.
+
 | Role | Size / line height | Weight |
 |---|---|---|
 | `font.small` | 12 / 16 | Regular |
 | `font.body` | 14 / 20 | Regular |
 | `font.heading` | 16 / 24 | Semibold |
 | `font.title` | 20 / 28 | Semibold |
+| `font.code` | 14 / 20 | Regular, JetBrains Mono |
 
 ## Images
 

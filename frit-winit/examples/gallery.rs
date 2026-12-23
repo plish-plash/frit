@@ -279,7 +279,19 @@ fn text_page(gui: &mut Gui, status: Status) -> NodeId {
         .text("ada@example.com")
         .enabled(false)
         .build(gui, |_, _| {});
-    let form = Form::builder().row(name).row(password).row(account).build(gui);
+    // Code, such as a command, is in the theme's code font, in fields and labels, and in spans of other text.
+    let command = TextField::builder("Command")
+        .code()
+        .text("cargo run")
+        .build(gui, move |mut context, command| {
+            let spans = [
+                ("Enter would run ", SpanStyle::default()),
+                (command.as_str(), SpanStyle::code()),
+                (" if this did anything.", SpanStyle::default()),
+            ];
+            status.set_rich_text(context.gui(), spans);
+        });
+    let form = (Form::builder().row(name).row(password).row(account).row(command)).build(gui);
     let fields = GroupBox::builder("Fields").child(form).build(gui);
 
     // Text sizes come only from the theme's roles, so text that means the same is the same size everywhere.
@@ -289,6 +301,7 @@ fn text_page(gui: &mut Gui, status: Status) -> NodeId {
         .child(Label::builder("Heading").font(FontRole::HEADING).build(gui))
         .child(Label::builder("Body").build(gui))
         .child(Label::builder("Small").font(FontRole::SMALL).build(gui))
+        .child(Label::builder("let code = 0;").font(FontRole::CODE).build(gui))
         .build(gui);
     let top = Gui::row()
         .gap(MetricRole::SPACING_UNRELATED)

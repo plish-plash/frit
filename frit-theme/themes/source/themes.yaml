@@ -80,6 +80,7 @@ themes:
     config:
       variant: light
       font_files: [Inter-Regular.ttf, Inter-SemiBold.ttf]
+      code_font_files: [JetBrainsMonoNL-Regular.ttf]
       texture: atlas.png
       colors:
         background: gray step 2
@@ -131,6 +132,7 @@ themes:
         font.body: { size: 14, line_height: 20 }
         font.heading: { size: 16, line_height: 24, weight: 600 }
         font.title: { size: 20, line_height: 28, weight: 600 }
+        font.code: { size: 14, line_height: 20, code: true }
       # Containers: drawn behind their content, with their border in layout. Panels, popups and the window's frame are
       # flat, in the background color, framed by a line in the separator color; fields are sunken, with their shadow
       # and highlight inside a border that is a step stronger than a button's, since a field has nothing else to set it
@@ -425,6 +427,7 @@ themes:
     config:
       variant: dark
       font_files: [Inter-Regular.ttf, Inter-SemiBold.ttf]
+      code_font_files: [JetBrainsMonoNL-Regular.ttf]
       texture: atlas.png
       # The same steps as the light theme's, but the accent: APCA rates light on dark lower than dark on light, so the
       # first step that stands out at Lc 45 is 11.

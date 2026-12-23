@@ -407,15 +407,17 @@ impl FontRole {
     pub const HEADING: FontRole = FontRole("font.heading");
     /// Window and page titles.
     pub const TITLE: FontRole = FontRole("font.title");
+    /// Code, commands, diffs and paths, in the theme's code fonts, which are usually monospace.
+    pub const CODE: FontRole = FontRole("font.code");
     /// The font roles every theme must define: the type scale.
-    pub const BUILT_IN: &[FontRole] = &[Self::SMALL, Self::BODY, Self::HEADING, Self::TITLE];
+    pub const BUILT_IN: &[FontRole] = &[Self::SMALL, Self::BODY, Self::HEADING, Self::TITLE, Self::CODE];
 }
 
 fn regular() -> u16 {
     400
 }
 
-/// How text of a [`FontRole`] is drawn: its size, line height and weight.
+/// How text of a [`FontRole`] is drawn: its size, line height and weight, and whether it is code.
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Font {
@@ -426,6 +428,10 @@ pub struct Font {
     /// The weight, from 100 (thin) to 900 (black): 400 is regular and 600 semibold. Defaults to 400.
     #[serde(default = "regular")]
     pub weight: u16,
+    /// Whether it is drawn in the theme's code fonts rather than its text fonts (see
+    /// [`FontSystem::code_family`](crate::FontSystem::code_family)). Defaults to `false`.
+    #[serde(default)]
+    pub code: bool,
 }
 
 impl MetricRole {

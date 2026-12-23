@@ -2,6 +2,7 @@
 # `cargo run -p frit-atlas -- <path to it>`.
 variant: dark
 font_files: [Inter-Regular.ttf, Inter-SemiBold.ttf]
+code_font_files: [JetBrainsMonoNL-Regular.ttf]
 texture: atlas.png
 texture_scale: 2.0
 colors:
@@ -42,6 +43,7 @@ fonts:
   font.body: { size: 14, line_height: 20 }
   font.heading: { size: 16, line_height: 24, weight: 600 }
   font.title: { size: 20, line_height: 28, weight: 600 }
+  font.code: { size: 14, line_height: 20, code: true }
 surfaces:
   panel:
     rect: { min: [34, 68], max: [40, 74] }

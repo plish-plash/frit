@@ -2,7 +2,7 @@
 name = "frit-theme"
 version.workspace = true
 edition.workspace = true
-# The crate is MIT, and the Inter fonts in `themes`, which it embeds, are under the SIL Open Font License.
+# The crate is MIT, and the fonts in `themes` (Inter and JetBrains Mono), which it embeds, are under the SIL Open Font License.
 license = "MIT AND OFL-1.1"
 repository.workspace = true
 rust-version.workspace = true

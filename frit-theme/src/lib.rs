@@ -20,9 +20,10 @@
 //! [`Theme::dark`]): they are embedded in the program, so apps need no theme files and nothing is read from the system.
 //! Their files are in this crate's `themes` directory.
 //!
-//! A program that uses the built-in themes also embeds their font, [Inter](https://rsms.me/inter/), which is under the SIL
-//! Open Font License. That license's text and copyright notice must come with the program: they are in this crate's
-//! `themes/Inter-OFL.txt`.
+//! A program that uses the built-in themes also embeds their fonts, [Inter](https://rsms.me/inter/) and
+//! [JetBrains Mono](https://www.jetbrains.com/lp/mono/), which are under the SIL Open Font License. That license's text
+//! and the copyright notices must come with the program: they are in this crate's `themes/Inter-OFL.txt` and
+//! `themes/JetBrainsMono-OFL.txt`.
 //!
 //! With the `system` cargo feature, a host can create [`SystemFonts`] and load themes with it, so that they can name
 //! system font families and fall back to system fonts for characters their own fonts lack. Without it, nothing in this
@@ -54,6 +55,7 @@ use std::{
 };
 
 use euclid::SideOffsets2D;
+use fonts::{FontLoader, FontUse};
 /// Loading from zip archives, with the `zip` cargo feature.
 #[cfg(feature = "zip")]
 pub use frit_asset::ArchiveSource;
@@ -198,6 +200,10 @@ struct ThemeConfig {
     font_files: Vec<String>,
     #[serde(default)]
     system_fonts: Vec<String>,
+    #[serde(default)]
+    code_font_files: Vec<String>,
+    #[serde(default)]
+    code_system_fonts: Vec<String>,
     fonts: HashMap<String, Font>,
     texture: String,
     texture_scale: f32,
@@ -237,10 +243,15 @@ pub struct Theme {
     roles: Option<RoleSet>,
 }
 
-/// The fonts of the built-in themes, Inter in two weights, embedded once for both.
-const BUILT_IN_FONTS: [(&str, &[u8]); 2] = [
+/// The fonts of the built-in themes, embedded once for both: Inter in two weights, and JetBrains Mono for code, in its
+/// version without ligatures.
+const BUILT_IN_FONTS: [(&str, &[u8]); 3] = [
     ("Inter-Regular.ttf", include_bytes!("../themes/Inter-Regular.ttf")),
     ("Inter-SemiBold.ttf", include_bytes!("../themes/Inter-SemiBold.ttf")),
+    (
+        "JetBrainsMonoNL-Regular.ttf",
+        include_bytes!("../themes/JetBrainsMonoNL-Regular.ttf"),
+    ),
 ];
 /// The atlas of the built-in themes. It holds templates, which have no colors, so both themes share it.
 const BUILT_IN_ATLAS: &[u8] = include_bytes!("../themes/atlas.png");
@@ -413,11 +424,23 @@ impl Theme {
                 "the theme has no fonts: it needs font_files, system_fonts or both".to_string()
             ));
         }
-        let mut loader = fonts::FontLoader::new(system_fonts);
-        loader
-            .load_assets(asset_source, config.font_files.iter().map(String::as_str))
-            .map_err(Ok)?;
-        for name in &config.system_fonts {
+        if config.code_font_files.is_empty() && config.code_system_fonts.is_empty() {
+            return Err(Err(
+                "the theme has no fonts for code: it needs code_font_files, code_system_fonts or both".to_string(),
+            ));
+        }
+        let mut loader = FontLoader::new(system_fonts);
+        for (font_use, files) in [
+            (FontUse::Text, &config.font_files),
+            (FontUse::Code, &config.code_font_files),
+        ] {
+            loader
+                .load_assets(font_use, asset_source, files.iter().map(String::as_str))
+                .map_err(Ok)?;
+        }
+        let text_fonts = config.system_fonts.iter().map(|name| (FontUse::Text, name));
+        let code_fonts = config.code_system_fonts.iter().map(|name| (FontUse::Code, name));
+        for (font_use, name) in text_fonts.chain(code_fonts) {
             if system_fonts.is_none() {
                 let reason = if cfg!(feature = "system") {
                     "the theme wasn't loaded with system fonts"
@@ -428,7 +451,7 @@ impl Theme {
                     "the theme names the system font {name}, but system fonts aren't available: {reason}"
                 )));
             }
-            if !loader.add_system_family(name) {
+            if !loader.add_system_family(font_use, name) {
                 return Err(Err(format!("the system font {name} isn't installed")));
             }
         }
@@ -1045,7 +1068,15 @@ mod tests {
     fn built_in_themes() {
         for theme in [Theme::light(), Theme::dark()] {
             assert!(theme.atlas().width() > 0);
-            assert!(matches!(theme.font_system().family(), parley::FontFamily::List(families) if families.len() == 1));
+            let count = |family: &parley::FontFamily| match family {
+                parley::FontFamily::List(families) => families.len(),
+                _ => 0,
+            };
+            assert_eq!(count(theme.font_system().family()), 1);
+            // Code falls back to the text font.
+            assert_eq!(count(theme.font_system().code_family()), 2);
+            assert!(theme.font(FontRole::CODE).unwrap().code);
+            assert!(!theme.font(FontRole::BODY).unwrap().code);
         }
         assert_ne!(
             Theme::light().color(ColorRole::BACKGROUND),
@@ -1341,7 +1372,7 @@ metrics:
   sidebar.width: 240
   sidebar.gap: grid
 fonts:
-  font.code: { size: 13, line_height: 20 }
+  font.quote: { size: 13, line_height: 20 }
 visuals:
   button.publish: button.send
 surfaces:
@@ -1367,7 +1398,7 @@ surfaces:
                 theme.metric(MetricRole::new("sidebar.gap")),
                 theme.metric(MetricRole::GRID)
             );
-            assert_eq!(theme.font(FontRole::new("font.code")).unwrap().size, 13.0);
+            assert_eq!(theme.font(FontRole::new("font.quote")).unwrap().size, 13.0);
             assert_eq!(
                 theme.visual(VisualRole::new("button.publish")),
                 theme.visual(VisualRole::BUTTON_SEND)
@@ -1533,14 +1564,18 @@ surfaces:
 
     #[test]
     fn a_theme_needs_fonts() {
-        let config = include_str!("../themes/light/config.yaml")
-            .replace("font_files: [Inter-Regular.ttf, Inter-SemiBold.ttf]", "font_files: []");
-        assert!(config.contains("font_files: []"));
-        let mut source = MemorySource::new("test theme")
-            .with("config.yaml", config.leak().as_bytes())
-            .with("atlas.png", BUILT_IN_ATLAS);
-        let error = Theme::load(&mut source).err().unwrap();
-        assert!(error.to_string().contains("no fonts"), "{error}");
+        let config = include_str!("../themes/light/config.yaml");
+        for (line, message) in [
+            ("\nfont_files: [Inter-Regular.ttf, Inter-SemiBold.ttf]", "no fonts:"),
+            ("\ncode_font_files: [JetBrainsMonoNL-Regular.ttf]", "no fonts for code"),
+        ] {
+            assert!(config.contains(line));
+            let mut source = MemorySource::new("test theme")
+                .with("config.yaml", config.replace(line, "").leak().as_bytes())
+                .with("atlas.png", BUILT_IN_ATLAS);
+            let error = Theme::load(&mut source).err().unwrap();
+            assert!(error.to_string().contains(message), "{error}");
+        }
     }
 
     #[cfg(feature = "system")]

@@ -69,8 +69,17 @@ impl SystemFonts {
 /// A font collection being filled, before it becomes a [`FontSystem`].
 pub(crate) struct FontLoader {
     collection: Collection,
-    /// The families of the theme's fonts, in the order the theme lists them, without repeats.
-    families: Vec<String>,
+    /// The families of the theme's text fonts, in the order the theme lists them, without repeats.
+    text: Vec<String>,
+    /// The families of its code fonts, likewise.
+    code: Vec<String>,
+}
+
+/// Which text a font being loaded is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FontUse {
+    Text,
+    Code,
 }
 
 impl FontLoader {
@@ -85,17 +94,23 @@ impl FontLoader {
         };
         FontLoader {
             collection,
-            families: Vec::new(),
+            text: Vec::new(),
+            code: Vec::new(),
         }
     }
-    fn add_family(&mut self, name: &str) {
-        if !self.families.iter().any(|family| family == name) {
-            self.families.push(name.to_string());
+    fn add_family(&mut self, font_use: FontUse, name: &str) {
+        let families = match font_use {
+            FontUse::Text => &mut self.text,
+            FontUse::Code => &mut self.code,
+        };
+        if !families.iter().any(|family| family == name) {
+            families.push(name.to_string());
         }
     }
-    /// Loads the font files at `paths` in `asset_source`.
+    /// Loads the font files at `paths` in `asset_source`, for `font_use`.
     pub fn load_assets<'a, S: AssetSource>(
         &mut self,
+        font_use: FontUse,
         asset_source: &mut S,
         paths: impl IntoIterator<Item = &'a str>,
     ) -> Result<(), AssetError> {
@@ -104,17 +119,17 @@ impl FontLoader {
             let families = self.collection.register_fonts(Blob::new(Arc::new(data)), None);
             for (id, _) in families {
                 if let Some(name) = self.collection.family_name(id).map(str::to_string) {
-                    self.add_family(&name);
+                    self.add_family(font_use, &name);
                 }
             }
         }
         Ok(())
     }
-    /// Adds the system family `name`, which can also be a generic family: `sans-serif`, `serif`, `monospace`,
-    /// `system-ui`, `emoji`, ... The loader must have been created with system fonts.
+    /// Adds the system family `name` for `font_use`, which can also be a generic family: `sans-serif`, `serif`,
+    /// `monospace`, `system-ui`, `emoji`, ... The loader must have been created with system fonts.
     ///
     /// Returns `false` if no such family is installed.
-    pub fn add_system_family(&mut self, name: &str) -> bool {
+    pub fn add_system_family(&mut self, font_use: FontUse, name: &str) -> bool {
         let id = match GenericFamily::parse(name) {
             Some(generic) => self.collection.generic_families(generic).next(),
             None => self.collection.family_id(name),
@@ -122,18 +137,22 @@ impl FontLoader {
         let Some(name) = id.and_then(|id| self.collection.family_name(id)).map(str::to_string) else {
             return false;
         };
-        self.add_family(&name);
+        self.add_family(font_use, &name);
         true
     }
     /// Makes the font system. Text is drawn in the first family, and characters it lacks in the next families that
-    /// have them, then in the system's fallback fonts if the loader has system fonts.
+    /// have them, then in the system's fallback fonts if the loader has system fonts. Code is drawn in the code
+    /// families, and what they lack as text is.
     pub fn finish(self) -> FontSystem {
-        let family = FontFamily::List(Cow::Owned(
-            self.families
-                .into_iter()
-                .map(|name| FontFamilyName::Named(Cow::Owned(name)))
-                .collect(),
-        ));
+        let list = |families: &mut dyn Iterator<Item = &String>| {
+            FontFamily::List(Cow::Owned(
+                families
+                    .map(|name| FontFamilyName::Named(Cow::Owned(name.clone())))
+                    .collect(),
+            ))
+        };
+        let family = list(&mut self.text.iter());
+        let code_family = list(&mut self.code.iter().chain(&self.text));
         let locale = Language::parse(&FontSystem::system_locale()).ok();
         FontSystem(Rc::new(Inner {
             fonts: RefCell::new(FontContext {
@@ -142,6 +161,7 @@ impl FontLoader {
             }),
             layout: RefCell::new(LayoutContext::new()),
             family,
+            code_family,
             locale,
         }))
     }
@@ -151,6 +171,7 @@ struct Inner {
     fonts: RefCell<FontContext>,
     layout: RefCell<LayoutContext<TextBrush>>,
     family: FontFamily<'static>,
+    code_family: FontFamily<'static>,
     locale: Option<Language>,
 }
 
@@ -171,13 +192,13 @@ impl FontSystem {
         })
     }
     /// Creates a font system with the fonts loaded from `paths` in `asset_source`. Text is drawn in the family of
-    /// the first font.
+    /// the first font, code included.
     pub fn with_font_assets<'a, S: AssetSource>(
         asset_source: &mut S,
         paths: impl IntoIterator<Item = &'a str>,
     ) -> Result<Self, AssetError> {
         let mut loader = FontLoader::new(None);
-        loader.load_assets(asset_source, paths)?;
+        loader.load_assets(FontUse::Text, asset_source, paths)?;
         Ok(loader.finish())
     }
     /// Borrows parley's font and layout contexts, to lay out text.
@@ -191,6 +212,11 @@ impl FontSystem {
     /// The font families text is drawn in, as a parley style: the theme's fonts, the default family first.
     pub fn family(&self) -> &FontFamily<'static> {
         &self.0.family
+    }
+    /// The font families code is drawn in, as a parley style: the theme's code fonts, then its other fonts for the
+    /// characters they lack. Without code fonts, the same as [`family`](Self::family).
+    pub fn code_family(&self) -> &FontFamily<'static> {
+        &self.0.code_family
     }
     /// The locale text is shaped for, as a parley style.
     pub fn locale(&self) -> Option<Language> {

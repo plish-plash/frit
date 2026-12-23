@@ -109,7 +109,8 @@ impl Rasterizer {
             None => DrawSettings::unhinted(Size::new(request.size), location),
         };
         outline.draw(settings, &mut pen).ok()?;
-        let embolden = request.embolden.then_some(request.size / 24.0);
+        // A 24th of the size in all, as FreeType thickens glyphs.
+        let embolden = request.embolden.then_some(request.size / 48.0);
         mask_image(&pen.commands, embolden)
     }
 
@@ -213,6 +214,13 @@ impl OutlinePen for ZenoPen {
     }
 }
 
+/// How much of a pixel is covered by a shape together with a stroke along its edge, from how much each covers. Half of
+/// the stroke is outside the shape and adds to it, except where the shape hardly reaches the pixel, and all of it does.
+/// Taking only the larger of the two would leave a pale line along the shape's edge.
+fn union_coverage(stroke: u8, fill: u8) -> u8 {
+    stroke.max(fill.saturating_add(stroke / 2))
+}
+
 /// Rasterizes a path as a white image with its coverage in alpha, thickened by `embolden` pixels on each side.
 fn mask_image(commands: &[Command], embolden: Option<f32>) -> Option<GlyphImage> {
     if commands.is_empty() {
@@ -227,7 +235,7 @@ fn mask_image(commands: &[Command], embolden: Option<f32>) -> Option<GlyphImage>
                 .offset(Point::new(-placement.left as f32, -placement.top as f32))
                 .render();
             for (stroke, fill) in stroke.iter_mut().zip(fill) {
-                *stroke = (*stroke).max(fill);
+                *stroke = union_coverage(*stroke, fill);
             }
             (stroke, placement)
         }
@@ -644,4 +652,28 @@ impl ColorPainter for ColorCanvas<'_> {
         }
     }
     fn push_layer(&mut self, _composite_mode: CompositeMode) {}
+}
+
+#[cfg(test)]
+mod tests {
+    use zeno::PathBuilder;
+
+    use super::*;
+
+    #[test]
+    fn a_thickened_shape_is_solid() {
+        // A bar whose edges are inside pixels, 3 pixels wide and thickened to 3.6.
+        let mut bar: Vec<Command> = Vec::new();
+        bar.move_to([2.4, 0.0]);
+        bar.line_to([5.4, 0.0]);
+        bar.line_to([5.4, 10.0]);
+        bar.line_to([2.4, 10.0]);
+        bar.close();
+        let image = mask_image(&bar, Some(0.3)).unwrap();
+        let row = (5 - image.top) as usize * image.width as usize;
+        let alpha = |x: i32| image.data[(row + (x - image.left) as usize) * 4 + 3] as f32 / 255.0;
+        for (x, expected) in [(2, 0.9), (3, 1.0), (4, 1.0), (5, 0.7)] {
+            assert!((alpha(x) - expected).abs() < 0.03, "{x}: {}", alpha(x));
+        }
+    }
 }

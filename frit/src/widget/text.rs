@@ -3,8 +3,8 @@ use std::{cell::RefCell, marker::PhantomData, ops::Range, time::Duration};
 use euclid::SideOffsets2D;
 use frit_theme::TextBrush;
 use parley::{
-    Affinity, BoundingBox, Cursor, FontWeight, Layout, LineHeight, OverflowWrap, PlainEditor, PlainEditorDriver,
-    Selection, StyleProperty,
+    Affinity, BoundingBox, Cursor, Layout, LineHeight, OverflowWrap, PlainEditor, PlainEditorDriver, Selection,
+    StyleProperty,
 };
 use web_time::Instant;
 use zeroize::Zeroizing;
@@ -42,6 +42,7 @@ pub struct TextFieldBuilder<K: TextKind = PlainText> {
     /// The part of the text selected at first, if the app chose one.
     selection: Option<Range<usize>>,
     rows: Option<u32>,
+    font: FontRole,
     on_submit: Option<EventFn<K::Text, TextField<K>>>,
     on_focus_lost: Option<EventFn<K::Text, TextField<K>>>,
     kind: PhantomData<K>,
@@ -105,6 +106,7 @@ impl<K: TextKind> TextFieldBuilder<K> {
             text: Zeroizing::default(),
             selection: None,
             rows: None,
+            font: FontRole::BODY,
             on_submit: None,
             on_focus_lost: None,
             kind: PhantomData,
@@ -129,6 +131,7 @@ impl<K: TextKind> TextFieldBuilder<K> {
         F: Fn(EventContext<TextField<K>>, K::Text) + 'static,
     {
         let mut field = TextField::new(gui.font_system(), self.rows, on_changed);
+        field.font = self.font;
         field.on_submit = self.on_submit;
         field.on_focus_lost = self.on_focus_lost;
         if K::PASSWORD {
@@ -155,6 +158,11 @@ impl<K: TextKind> TextFieldBuilder<K> {
 }
 
 impl TextFieldBuilder<PlainText> {
+    /// Makes it a field for code, such as a command, a regular expression or a program, drawn in [`FontRole::CODE`].
+    pub fn code(mut self) -> Self {
+        self.font = FontRole::CODE;
+        self
+    }
     /// Makes the field draw no frame, for a widget that frames it, such as a spin box: it has no surface and no
     /// minimum width, and keeps its padding.
     pub(crate) fn frameless(mut self) -> Self {
@@ -397,7 +405,9 @@ pub struct TextField<K: TextKind = PlainText> {
     /// The editor, which holds the text as it is shown (a password field's mask) and the text an input method is
     /// composing.
     editor: PlainEditor<TextBrush>,
-    /// The font ([`FontRole::BODY`]) the editor was last given, and the scale. The editor's layout is in physical
+    /// The font role of the text: [`FontRole::BODY`], or [`FontRole::CODE`].
+    font: FontRole,
+    /// The font the editor was last given, and the scale. The editor's layout is in physical
     /// pixels.
     shaped: Option<Font>,
     scale: ScaleFactor,
@@ -466,6 +476,7 @@ impl<K: TextKind> TextField<K> {
             font_system: font_system.clone(),
             // A placeholder size, replaced by the theme's when the field is first measured.
             editor: PlainEditor::new(14.0),
+            font: FontRole::BODY,
             shaped: None,
             scale: ScaleFactor::identity(),
             caret_width: 1,
@@ -546,12 +557,15 @@ impl<K: TextKind> TextField<K> {
             size: 14.0,
             line_height: 20.0,
             weight: 400,
+            code: false,
         });
+        let typeface = crate::text_layout::typeface(&self.font_system, font.code, font.weight);
         let styles = self.editor.edit_styles();
-        styles.insert(StyleProperty::FontFamily(self.font_system.family().clone()));
+        for property in typeface {
+            styles.insert(property);
+        }
         styles.insert(StyleProperty::FontSize(font.size));
         styles.insert(StyleProperty::LineHeight(LineHeight::Absolute(font.line_height)));
-        styles.insert(StyleProperty::FontWeight(FontWeight::new(font.weight as f32)));
         // As labels do, a multi-line field breaks a word that is wider than it, rather than clipping it.
         styles.insert(StyleProperty::OverflowWrap(OverflowWrap::BreakWord));
         styles.insert(StyleProperty::Locale(self.font_system.locale()));
@@ -1149,7 +1163,7 @@ impl<K: TextKind> Widget for TextField<K> {
     fn measure(&mut self, available_space: PhysicalSizeLimit, context: &mut LayoutContext) -> PhysicalSize {
         let scale = context.scale();
         let theme = context.theme();
-        let font = crate::theme::font(theme, FontRole::BODY);
+        let font = crate::theme::font(theme, self.font);
         self.caret_width = theme.metric(MetricRole::CARET_WIDTH).unwrap_or(1.0).round() as i32;
         if scale != self.scale || Some(font) != self.shaped {
             self.scale = scale;

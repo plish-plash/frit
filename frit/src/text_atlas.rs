@@ -34,8 +34,9 @@ pub struct TextQuad {
 /// A [`TextLayout`] needs no `Gui`, and no GPU: only a [`FontSystem`](crate::FontSystem), which is a theme's
 /// ([`Theme::font_system`](crate::Theme::font_system)) or has fonts the host chooses
 /// ([`FontSystem::with_font_assets`](crate::FontSystem::with_font_assets)), and a [`Font`](crate::Font), which is a size,
-/// a line height and a weight. Lay the text out at the scale factor it is drawn at, so that it is sharp. That is the
-/// slow part, so keep the layout while the text stays the same.
+/// a line height and a weight (`code` is for a theme's code fonts, which fonts chosen this way don't have). Lay the
+/// text out at the scale factor it is drawn at, so that it is sharp. That is the slow part, so keep the layout while
+/// the text stays the same.
 ///
 /// ```
 /// use frit::{Font, FontSystem, MemorySource, ScaleFactor, TextAlign, TextLayout};
@@ -50,6 +51,7 @@ pub struct TextQuad {
 ///     size: 32.0,
 ///     line_height: 40.0,
 ///     weight: 600,
+///     code: false,
 /// };
 /// // In lines of up to 300 physical pixels.
 /// let size = text.layout(&fonts, font, ScaleFactor::new(1.5), Some(300));

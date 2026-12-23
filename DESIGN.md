@@ -182,5 +182,6 @@ A theme defines a short type scale, as font roles with a size, a line height and
 | `font.body` | Labels, button labels, text fields, list rows, menu items. |
 | `font.heading` | Group box headings and section titles. |
 | `font.title` | Dialog and page titles. |
+| `font.code` | Code, commands, diffs and paths, in the theme's code font, which is usually monospace. |
 
-Text sizes come only from these roles, so text that means the same is the same size everywhere.
+Text sizes come only from these roles, so text that means the same is the same size everywhere. Code inside other text, such as a command in a sentence, is a span that says it is code, and has the size and weight of that text.

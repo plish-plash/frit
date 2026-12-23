@@ -124,4 +124,4 @@ Contributions are welcome, and so is discussion of frit's design principles. [CO
 
 ## License
 
-Frit is under the [MIT license](https://github.com/plish-plash/frit/blob/main/LICENSE). The built-in themes embed the [Inter](https://rsms.me/inter/) font, which is under the [SIL Open Font License](https://github.com/plish-plash/frit/blob/main/frit-theme/themes/Inter-OFL.txt): an app that uses them must come with that license's text and copyright notice, for example among its own third-party licenses.
+Frit is under the [MIT license](https://github.com/plish-plash/frit/blob/main/LICENSE). The built-in themes embed the [Inter](https://rsms.me/inter/) and [JetBrains Mono](https://www.jetbrains.com/lp/mono/) fonts, which are under the [SIL Open Font License](https://github.com/plish-plash/frit/blob/main/frit-theme/themes/Inter-OFL.txt): an app that uses them must come with that license's text and copyright notice, for example among its own third-party licenses.
