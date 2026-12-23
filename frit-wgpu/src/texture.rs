@@ -84,7 +84,7 @@ impl Texture {
             sample_count: 1,
             dimension: wgpu::TextureDimension::D2,
             format,
-            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
             texture_binding_view_dimension: None,
         })
@@ -183,6 +183,19 @@ impl Texture {
             },
             Self::convert_size(rect.size()),
         );
+    }
+    /// Copies all of this texture, which [`new`](Self::new) created, to the top left corner of `other`, which is at
+    /// least as large and has the same format. What was written to this one before is copied, and what is written to
+    /// `other` afterwards replaces it.
+    pub fn copy_to(&self, gpu: Gpu, other: &Texture) {
+        let mut encoder = gpu.device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_texture(
+            self.texture.as_image_copy(),
+            other.texture.as_image_copy(),
+            Self::convert_size(self.size()),
+        );
+        // Submitted at once, so that it runs before the writes that follow.
+        gpu.queue.submit([encoder.finish()]);
     }
     /// The bind group for sampling this texture, laid out by [`TextureConfig::bind_group_layout`].
     pub fn bind_group(&self) -> &wgpu::BindGroup {

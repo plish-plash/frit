@@ -2,12 +2,13 @@
 
 use std::ops::Range;
 
+use euclid::{Box2D, point2};
 use frit_theme::TextBrush;
 use parley::{
     Alignment, AlignmentOptions, Cluster, FontStyle, FontWeight, Layout, LineHeight, OverflowWrap, StyleProperty,
 };
 
-use crate::{ColorRole, Font, FontSystem, PhysicalSize, ScaleFactor, ToPhysical};
+use crate::{ColorRole, Font, FontSystem, Physical, PhysicalSize, ScaleFactor, ToPhysical};
 
 /// The horizontal alignment of text within its width.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -88,9 +89,20 @@ struct Shaped {
     scale: ScaleFactor,
 }
 
+/// A line of a [`TextLayout`], as it was last laid out, relative to the top left corner of the text.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TextLine {
+    /// The box of the line: as wide as its text, without the spaces it ends in, and as high as the font's line height.
+    /// Glyphs can reach outside it a little.
+    pub rect: Box2D<f32, Physical>,
+    /// How far down the line's baseline is, which its letters stand on.
+    pub baseline: f32,
+}
+
 /// Text shaped in a theme's fonts and broken into lines: what a [`Label`](crate::Label) shows, for custom widgets
 /// that show text. Lay it out with [`layout`](Self::layout) when the widget is measured and laid out, and draw it
-/// with [`GuiRenderer::draw_text`](crate::render::GuiRenderer::draw_text).
+/// with [`GuiRenderer::draw_text`](crate::render::GuiRenderer::draw_text). A host draws it without a widget with a
+/// [`TextAtlas`](crate::render::TextAtlas).
 ///
 /// Sizes are physical pixels: the font's logical sizes are scaled when the text is shaped.
 pub struct TextLayout {
@@ -303,6 +315,24 @@ impl TextLayout {
         let layout = self.shown();
         PhysicalSize::new(layout.width().ceil() as i32, layout.height().ceil() as i32)
     }
+    /// The lines of the text as shown at the last [`layout`](Self::layout), from the top.
+    pub fn lines(&self) -> impl Iterator<Item = TextLine> {
+        let layout = self.shown();
+        layout.lines().map(|line| {
+            let metrics = line.metrics();
+            // The spaces a line ends in are on its left in right-to-left text.
+            let spaces_before = if layout.is_rtl() { metrics.hanging_advance } else { 0.0 };
+            let left = metrics.inline_min_coord + metrics.offset + spaces_before;
+            let right = left + metrics.advance - metrics.hanging_advance;
+            TextLine {
+                rect: Box2D::new(
+                    point2(left, metrics.block_min_coord),
+                    point2(right, metrics.block_max_coord),
+                ),
+                baseline: metrics.baseline,
+            }
+        })
+    }
     /// The height of a line in the font the text was last laid out in, in physical pixels.
     pub fn line_height(&self) -> i32 {
         self.shaped.map_or(0, |shaped| {
@@ -347,4 +377,59 @@ fn build(
         }
     }
     builder.build_into(layout, text);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::Theme;
+
+    const FONT: Font = Font {
+        size: 16.0,
+        line_height: 20.0,
+        weight: 400,
+    };
+
+    fn lines(text: &str, align: TextAlign, width: Option<i32>) -> (PhysicalSize, Vec<TextLine>) {
+        let mut layout = TextLayout::new(text);
+        layout.set_align(align);
+        let size = layout.layout(Theme::light().font_system(), FONT, ScaleFactor::new(1.5), width);
+        (size, layout.lines().collect())
+    }
+
+    #[test]
+    fn lines_are_below_each_other() {
+        let (size, lines) = lines("one two three four five six", TextAlign::Start, Some(100));
+        assert!(lines.len() > 1);
+        for (index, line) in lines.iter().enumerate() {
+            assert_eq!(line.rect.min, point2(0.0, 30.0 * index as f32));
+            assert_eq!(line.rect.height(), 30.0);
+            assert!(line.rect.width() <= 100.0);
+            assert!(line.baseline > line.rect.min.y && line.baseline < line.rect.max.y);
+        }
+        assert_eq!(size.height, 30 * lines.len() as i32);
+    }
+
+    #[test]
+    fn lines_are_aligned() {
+        // The space a line ends in doesn't count.
+        let text = "wide words \ni";
+        let (_, centered) = lines(text, TextAlign::Center, Some(300));
+        let (_, at_end) = lines(text, TextAlign::End, Some(300));
+        for (centered, at_end) in centered.iter().zip(&at_end) {
+            let middle = (centered.rect.min.x + centered.rect.max.x) / 2.0;
+            assert!((middle - 150.0).abs() < 0.01, "{centered:?}");
+            assert!((at_end.rect.max.x - 300.0).abs() < 0.01, "{at_end:?}");
+        }
+    }
+
+    #[test]
+    fn shortened_text_has_one_line() {
+        let mut layout = TextLayout::new("a text that doesn't fit");
+        layout.set_overflow(TextOverflow::Ellipsis);
+        layout.layout(Theme::light().font_system(), FONT, ScaleFactor::new(1.0), Some(60));
+        let lines: Vec<_> = layout.lines().collect();
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].rect.max.x <= 60.0);
+    }
 }

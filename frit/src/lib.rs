@@ -123,6 +123,10 @@
 //! **On each frame**, the host calls [`Gui::prepare`] before beginning its render pass (it lays out the GUI and
 //! uploads what it draws), draws its scene, then calls [`Gui::render`] in the same pass, so the GUI is drawn on top.
 //!
+//! **Text in the host's own drawing**, such as names in a game's world, needs no widget: a
+//! [`TextAtlas`](render::TextAtlas) gives the host the quads of a [`TextLayout`], to draw in its own pass, under or over
+//! whatever else it draws, in fonts of its own if it likes.
+//!
 //! **What else the host does** is declared once, before the GUI shows anything, with [`Gui::set_host_capabilities`]:
 //! each of the [`HostCapabilities`] is optional, and a host that offers none, as a game may, needs to do nothing about
 //! them. What the host offers comes back as [`HostRequest`]s, which it takes with [`Gui::take_host_requests`] after
@@ -220,6 +224,7 @@ pub mod render;
 mod shortcut;
 #[cfg(test)]
 mod tests;
+mod text_atlas;
 mod text_layout;
 mod theme;
 mod timer;

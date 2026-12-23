@@ -1,10 +1,4 @@
-use std::{
-    collections::HashMap,
-    hash::{Hash, Hasher},
-    num::NonZeroU64,
-    ops::Range,
-    rc::Rc,
-};
+use std::{collections::HashMap, num::NonZeroU64, ops::Range, rc::Rc};
 
 use bytemuck::{Pod, Zeroable};
 /// The geometry library that frit's sizes, positions and rectangles are types of (such as [`PhysicalRect`], and
@@ -14,14 +8,15 @@ use euclid::{Box2D, point2, size2};
 use frit_asset::{Bitmap, Image};
 use frit_layout::{PhysicalPoint, PhysicalRect, PhysicalVector, ScaleFactor};
 use frit_theme::{PartColors, TextBrush};
-pub use frit_wgpu::{Gpu, TargetSize, Texture, TextureConfig, Uv, UvRect, wgpu};
+pub use frit_wgpu::{Gpu, TargetSize, Texture, TextureConfig, TextureRect, TextureSize, Uv, UvRect, wgpu};
 use frit_wgpu::{ResizableBuffer, draw::DrawQuad};
-use parley::{Layout, PositionedLayoutItem};
+use parley::Layout;
 
+pub use crate::text_atlas::{TextAtlas, TextQuad};
 use crate::{
     ColorRole, Physical, Rgba, TextLayout, Theme,
-    glyph::{GlyphImage, GlyphRequest, SUBPIXEL_STEPS},
-    glyph_atlas::{AtlasKey, GlyphAtlas, GlyphKey},
+    glyph::GlyphImage,
+    glyph_atlas::{AtlasKey, GlyphAtlas, WhenFull},
     icon_provider::IconLookup,
 };
 
@@ -242,12 +237,13 @@ impl GuiResources {
     pub fn new(gpu: Gpu, format: wgpu::TextureFormat) -> Self {
         let texture_config = TextureConfig::new(gpu, wgpu::FilterMode::Linear);
         let quad_pipeline = QuadPipeline::new(gpu, &texture_config, format);
+        let glyph_atlas = GlyphAtlas::new(gpu, &texture_config, WhenFull::StartOver);
         GuiResources {
             format,
             size: TargetSize::zero(),
             texture_config,
             quad_pipeline,
-            glyph_atlas: GlyphAtlas::new(),
+            glyph_atlas,
             images: HashMap::new(),
             frame: 0,
         }
@@ -351,6 +347,22 @@ impl Frame {
         self.commands.clear();
         self.input_region.clear();
         self.size = size;
+    }
+    /// Records a quad, in render target coordinates, that samples `texture`.
+    fn push_quad(&mut self, texture: &wgpu::BindGroup, quad: QuadInstance) {
+        let index = self.quads.len() as u32;
+        self.quads.push(quad);
+        if let Some(Command::Quads { texture: last, range }) = self.commands.last_mut()
+            && last == texture
+            && range.end == index
+        {
+            range.end += 1;
+            return;
+        }
+        self.commands.push(Command::Quads {
+            texture: texture.clone(),
+            range: index..index + 1,
+        });
     }
     /// Uploads the quads and the target's size. Called at the end of preparing.
     pub fn upload(&mut self, gpu: Gpu, resources: &GuiResources) {
@@ -537,10 +549,14 @@ impl<'a> GuiRenderer<'a> {
     ///
     /// Panics if `role` isn't declared, as for [`color`](Self::color).
     pub fn text_color(&self, role: ColorRole) -> Rgba {
-        if self.highlighted && role == ColorRole::FOREGROUND_DIM {
-            self.foreground
-        } else {
-            self.faded_if_disabled(self.color(role))
+        self.text_colors().color(role)
+    }
+    fn text_colors(&self) -> TextColors {
+        TextColors {
+            theme: self.theme.clone(),
+            foreground: self.foreground,
+            disabled: self.disabled,
+            highlighted: self.highlighted,
         }
     }
     /// Draws a solid color: `quad.uv` should be [`UV_WHITE`](Self::UV_WHITE). The theme's atlas holds templates, which
@@ -572,20 +588,8 @@ impl<'a> GuiRenderer<'a> {
         self.push_quad(texture.bind_group().clone(), quad.into());
     }
     fn push_quad(&mut self, texture: wgpu::BindGroup, mut quad: QuadInstance) {
-        let index = self.frame.quads.len() as u32;
         quad.rect = quad.rect.translate(self.scroll_offset());
-        self.frame.quads.push(quad);
-        if let Some(Command::Quads { texture: last, range }) = self.frame.commands.last_mut()
-            && *last == texture
-            && range.end == index
-        {
-            range.end += 1;
-            return;
-        }
-        self.frame.commands.push(Command::Quads {
-            texture,
-            range: index..index + 1,
-        });
+        self.frame.push_quad(&texture, quad);
     }
     /// Draws `text` with the top left corner of its layout at `origin`, in `color`, except for spans with a color of
     /// their own. Lay the text out first ([`TextLayout::layout`]).
@@ -598,101 +602,28 @@ impl<'a> GuiRenderer<'a> {
     pub(crate) fn draw_layout(&mut self, layout: &Layout<TextBrush>, origin: (f32, f32), color: Rgba) {
         let region = self.region();
         // The clip in layout coordinates, for skipping lines that can't be seen.
-        let visible = region.clip.map(|clip| clip.translate(-region.offset));
-        for line in layout.lines() {
-            let metrics = line.metrics();
-            if let Some(visible) = visible {
-                // Glyphs can reach outside their line box, by up to a line.
-                let top = origin.1 + metrics.block_min_coord - metrics.line_height;
-                let bottom = origin.1 + metrics.block_max_coord + metrics.line_height;
-                if bottom < visible.min_y() as f32 || top > visible.max_y() as f32 {
-                    continue;
-                }
-            }
-            for item in line.items() {
-                let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
-                    continue;
+        let visible = region.clip.map(|clip| {
+            let clip = clip.translate(-region.offset);
+            (clip.min_y() as f32, clip.max_y() as f32)
+        });
+        let colors = self.text_colors();
+        let frame = &mut *self.frame;
+        self.resources.glyph_atlas.place(
+            self.gpu,
+            &self.resources.texture_config,
+            layout,
+            origin,
+            visible,
+            |role| role.map_or(color, |role| colors.color(role)),
+            |texture, glyph| {
+                let quad = Quad {
+                    rect: glyph.rect.translate(region.offset),
+                    uv: Uv::normalize(glyph.uv, texture.size()),
+                    color: glyph.color,
                 };
-                let color = glyph_run.style().brush.map_or(color, |role| self.text_color(role));
-                let run = glyph_run.run();
-                let font = run.font();
-                let synthesis = run.synthesis();
-                let coords = run.normalized_coords();
-                let mut hasher = std::hash::DefaultHasher::new();
-                for coord in coords {
-                    coord.to_bits().hash(&mut hasher);
-                }
-                let key = GlyphKey {
-                    font: font.data.id(),
-                    index: font.index,
-                    glyph: 0,
-                    size: run.font_size().to_bits(),
-                    coords: hasher.finish(),
-                    subpixel: 0,
-                    embolden: synthesis.embolden(),
-                    skew: synthesis.skew().unwrap_or(0.0).to_bits(),
-                };
-                let steps = SUBPIXEL_STEPS as f32;
-                for glyph in glyph_run.positioned_glyphs() {
-                    let x = origin.0 + glyph.x;
-                    let y = (origin.1 + glyph.y).round() as i32;
-                    let mut left = x.floor();
-                    let mut subpixel = ((x - left) * steps).round();
-                    if subpixel >= steps {
-                        left += 1.0;
-                        subpixel = 0.0;
-                    }
-                    let key = GlyphKey {
-                        glyph: glyph.id,
-                        subpixel: subpixel as u8,
-                        ..key
-                    };
-                    let atlas_glyph = self.resources.glyph_atlas.get(
-                        self.gpu,
-                        &self.resources.texture_config,
-                        AtlasKey::Glyph(key),
-                        |rasterizer| {
-                            let coords: Vec<_> = coords
-                                .iter()
-                                .map(|coord| skrifa::instance::NormalizedCoord::from_bits(coord.to_bits()))
-                                .collect();
-                            rasterizer.rasterize(
-                                key.font,
-                                &GlyphRequest {
-                                    data: font.data.data(),
-                                    index: font.index,
-                                    glyph: glyph.id,
-                                    size: run.font_size(),
-                                    coords: &coords,
-                                    subpixel: key.subpixel,
-                                    embolden: key.embolden,
-                                    skew: synthesis.skew(),
-                                },
-                            )
-                        },
-                    );
-                    let (Some(atlas_glyph), Some(texture)) = (atlas_glyph, self.resources.glyph_atlas.texture()) else {
-                        continue;
-                    };
-                    let texture = texture.bind_group().clone();
-                    let min = point2(left as i32 + atlas_glyph.left, y + atlas_glyph.top);
-                    let quad = Quad {
-                        rect: Box2D::new(
-                            min,
-                            point2(min.x + atlas_glyph.width as i32, min.y + atlas_glyph.height as i32),
-                        ),
-                        uv: atlas_glyph.uv,
-                        // A color glyph keeps its colors, and is only faded with the text.
-                        color: if atlas_glyph.color {
-                            Rgba::new(1.0, 1.0, 1.0, color.a)
-                        } else {
-                            color
-                        },
-                    };
-                    self.push_quad(texture, quad.into());
-                }
-            }
-        }
+                frame.push_quad(texture.bind_group(), quad.into());
+            },
+        );
     }
     /// Draws `icon` as a mask `size` physical pixels square with its top left corner at `origin`, in `color`. It is
     /// rendered into the glyph atlas the first time it is drawn at that size.
@@ -787,15 +718,13 @@ impl<'a> GuiRenderer<'a> {
                 data: bitmap.data().to_vec(),
             })
         });
-        let (Some(glyph), Some(texture)) = (glyph, atlas.texture()) else {
+        let Some(glyph) = glyph else {
             return;
         };
+        let texture = atlas.texture();
+        let uv = Uv::normalize(glyph.uv, texture.size());
         let texture = texture.bind_group().clone();
-        let quad = Quad {
-            rect,
-            uv: glyph.uv,
-            color,
-        };
+        let quad = Quad { rect, uv, color };
         self.push_quad(texture, quad.into());
     }
 
@@ -872,6 +801,30 @@ impl<'a> GuiRenderer<'a> {
         self.set_scissor_rect();
     }
 }
+
+/// The colors that color roles have in text where a [`GuiRenderer`] is drawing (see
+/// [`text_color`](GuiRenderer::text_color)).
+struct TextColors {
+    theme: Rc<Theme>,
+    foreground: Rgba,
+    disabled: bool,
+    highlighted: bool,
+}
+
+impl TextColors {
+    fn color(&self, role: ColorRole) -> Rgba {
+        if self.highlighted && role == ColorRole::FOREGROUND_DIM {
+            return self.foreground;
+        }
+        let color = crate::theme::role_color(&self.theme, role);
+        if self.disabled {
+            self.theme.states().disabled.apply_opacity(color)
+        } else {
+            color
+        }
+    }
+}
+
 impl DrawQuad<i32, Physical> for GuiRenderer<'_> {
     fn draw_quad(&mut self, rect: Box2D<i32, Physical>, uv: UvRect, color: Rgba) {
         self.draw_theme_quad(Quad { rect, uv, color });

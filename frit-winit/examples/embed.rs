@@ -11,6 +11,8 @@
 //!   a format that isn't sRGB if it can, as many games do; frit's colors come out the same either way.
 //! - Each frame, it calls [`Gui::prepare`] before the render pass, draws its scene, then calls [`Gui::render`] in the
 //!   same pass, so the GUI is drawn on top.
+//! - It writes text in its scene without a widget, with a [`TextAtlas`]: a title that the triangle covers, and a label
+//!   on the triangle, drawn with the scene's own pipelines.
 //! - It passes input to [`Gui::handle_input`] (using `frit_winit`'s winit conversions), runs the GUI's events with its
 //!   own state, and uses the input that the GUI returns unhandled: a click outside the panel changes the scene.
 //! - It says when it changed its own state ([`Gui::state_changed`]), which the GUI follows, so the panel always shows
@@ -22,7 +24,7 @@
 use std::{sync::Arc, time::Instant};
 
 use frit::{
-    render::{Gpu, GuiResources, TargetSize, wgpu},
+    render::{Gpu, GuiResources, TargetSize, TextAtlas, TextQuad, euclid::point2, wgpu},
     *,
 };
 // The winit that frit-winit's conversions take the types of, so a host needs no dependency of its own on it.
@@ -70,21 +72,195 @@ impl Scene {
     ];
 }
 
-/// The triangle's shader. Its uniform is the size, in the first component.
+/// The scene's shaders, of the triangle and of the text. Their uniform is the triangle's size, then the target's size
+/// in pixels.
 const SCENE_SHADER: &str = r"
-@group(0) @binding(0) var<uniform> size: vec4f;
+struct Scene {
+    triangle_size: f32,
+    target_size: vec2f,
+}
+@group(0) @binding(0) var<uniform> scene: Scene;
 
 @vertex
 fn vs_main(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
     let corners = array(vec2f(0.0, 0.8), vec2f(-0.7, -0.6), vec2f(0.7, -0.6));
-    return vec4f(corners[index] * (0.2 + 0.8 * size.x), 0.0, 1.0);
+    return vec4f(corners[index] * (0.2 + 0.8 * scene.triangle_size), 0.0, 1.0);
 }
 
 @fragment
 fn fs_main() -> @location(0) vec4f {
     return vec4f(0.9, 0.7, 0.2, 1.0);
 }
+
+@group(1) @binding(0) var atlas: texture_2d<f32>;
+@group(1) @binding(1) var atlas_sampler: sampler;
+
+struct TextPixel {
+    @builtin(position) position: vec4f,
+    @location(0) uv: vec2f,
+    @location(1) @interpolate(flat) color: vec4f,
+}
+
+@vertex
+fn vs_text(
+    @builtin(vertex_index) index: u32,
+    @location(0) rect: vec4f,
+    @location(1) texels: vec4f,
+    @location(2) color: vec4f,
+) -> TextPixel {
+    let corner = vec2f(f32(index & 1u), f32(index >> 1u));
+    let position = mix(rect.xy, rect.zw, corner) / scene.target_size * 2.0 - 1.0;
+    var pixel: TextPixel;
+    pixel.position = vec4f(position.x, -position.y, 0.0, 1.0);
+    pixel.uv = mix(texels.xy, texels.zw, corner) / vec2f(textureDimensions(atlas));
+    pixel.color = color;
+    return pixel;
+}
+
+@fragment
+fn fs_text(pixel: TextPixel) -> @location(0) vec4f {
+    return pixel.color * textureSample(atlas, atlas_sampler, pixel.uv);
+}
 ";
+
+/// The text of the scene, drawn by the host itself, unlike the GUI's.
+struct SceneText {
+    atlas: TextAtlas,
+    pipeline: wgpu::RenderPipeline,
+    /// The quads of a frame, each a rectangle, a region of the atlas and a color.
+    quads: Vec<[f32; 12]>,
+    /// How many of them, from the first, are under the triangle.
+    under: usize,
+    buffer: wgpu::Buffer,
+    /// Under the triangle.
+    title: TextLayout,
+    /// On the triangle.
+    label: TextLayout,
+}
+
+impl SceneText {
+    /// The most quads there is room for: more than the two texts have letters.
+    const MAX_QUADS: usize = 64;
+
+    fn new(
+        gpu: Gpu,
+        shader: &wgpu::ShaderModule,
+        scene_layout: &wgpu::BindGroupLayout,
+        format: wgpu::TextureFormat,
+    ) -> Self {
+        let atlas = TextAtlas::new(gpu);
+        let layout = gpu.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: None,
+            bind_group_layouts: &[Some(scene_layout), Some(atlas.texture_config().bind_group_layout())],
+            immediate_size: 0,
+        });
+        let pipeline = gpu.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("scene text"),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: shader,
+                entry_point: Some("vs_text"),
+                buffers: &[Some(wgpu::VertexBufferLayout {
+                    array_stride: size_of::<[f32; 12]>() as u64,
+                    step_mode: wgpu::VertexStepMode::Instance,
+                    attributes: &wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4],
+                })],
+                compilation_options: Default::default(),
+            },
+            fragment: Some(wgpu::FragmentState {
+                module: shader,
+                entry_point: Some("fs_text"),
+                targets: &[Some(wgpu::ColorTargetState {
+                    format,
+                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                    write_mask: wgpu::ColorWrites::ALL,
+                })],
+                compilation_options: Default::default(),
+            }),
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleStrip,
+                ..Default::default()
+            },
+            depth_stencil: None,
+            multisample: Default::default(),
+            multiview_mask: None,
+            cache: None,
+        });
+        let buffer = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("scene text"),
+            size: (Self::MAX_QUADS * size_of::<[f32; 12]>()) as u64,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        let mut label = TextLayout::new("Text over\nthe triangle");
+        label.set_align(TextAlign::Center);
+        SceneText {
+            atlas,
+            pipeline,
+            quads: Vec::new(),
+            under: 0,
+            buffer,
+            title: TextLayout::new("Text under the triangle"),
+            label,
+        }
+    }
+    /// Lays out the texts and uploads what draws them, before the render pass. Laying out does nothing while the scale
+    /// stays the same.
+    fn prepare(&mut self, gpu: Gpu, fonts: &FontSystem, scale: ScaleFactor, target: PhysicalSize) {
+        self.atlas.begin_frame();
+        self.quads.clear();
+        let (title, label) = (&mut self.title, &mut self.label);
+        // The middle of each text, down the target, its font's size and its color, in the surface's encoding, as the
+        // scene's other colors are.
+        for (is_under, text, down, size, color) in [
+            (true, title, 0.6, 48.0, Rgba::WHITE),
+            (false, label, 0.58, 14.0, Rgba::new(0.2, 0.1, 0.0, 1.0)),
+        ] {
+            let font = Font {
+                size,
+                line_height: size * 1.25,
+                weight: 600,
+            };
+            let size = text.layout(fonts, font, scale, None).to_f32();
+            let origin = point2(
+                (target.width as f32 - size.width) / 2.0,
+                target.height as f32 * down - size.height / 2.0,
+            );
+            let quads = &mut self.quads;
+            self.atlas.place(
+                gpu,
+                text,
+                origin,
+                |_| color,
+                |quad| {
+                    let TextQuad { rect, uv, color } = quad;
+                    let (rect, uv) = (rect.to_f32(), uv.to_f32());
+                    quads.push([
+                        rect.min.x, rect.min.y, rect.max.x, rect.max.y, uv.min.x, uv.min.y, uv.max.x, uv.max.y,
+                        color.r, color.g, color.b, color.a,
+                    ]);
+                },
+            );
+            if is_under {
+                self.under = self.quads.len();
+            }
+        }
+        let bytes: Vec<u8> = self
+            .quads
+            .iter()
+            .flatten()
+            .flat_map(|value| value.to_le_bytes())
+            .collect();
+        gpu.queue.write_buffer(&self.buffer, 0, &bytes);
+    }
+    /// Draws some of the quads. The scene's uniform must be bound.
+    fn draw(&self, pass: &mut wgpu::RenderPass, quads: std::ops::Range<usize>) {
+        pass.set_pipeline(&self.pipeline);
+        pass.set_bind_group(1, self.atlas.texture().bind_group(), &[]);
+        pass.set_vertex_buffer(0, self.buffer.slice(..));
+        pass.draw(0..4, quads.start as u32..quads.end as u32);
+    }
+}
 
 /// The GUI: a panel at the top left with a label, a slider and a button. The label and the slider follow the scene.
 fn build_gui(gui: &mut Gui) {
@@ -134,6 +310,7 @@ struct Host {
     scene_pipeline: wgpu::RenderPipeline,
     scene_uniform: wgpu::Buffer,
     scene_bind_group: wgpu::BindGroup,
+    scene_text: SceneText,
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
@@ -239,6 +416,7 @@ impl Host {
         // Frit borrows the host's device, and renders into the surface's format.
         let gpu = Gpu::new(&device, &queue);
         let mut resources = GuiResources::new(gpu, config.format);
+        let scene_text = SceneText::new(gpu, &shader, &layout, config.format);
         resources.resize(TargetSize::new(config.width, config.height));
         let mut gui = Gui::new(std::rc::Rc::new(Theme::dark()));
         gui.set_scale_factor(window.scale_factor() as f32);
@@ -259,6 +437,7 @@ impl Host {
             scene_pipeline,
             scene_uniform,
             scene_bind_group,
+            scene_text,
             device,
             queue,
             config,
@@ -294,9 +473,14 @@ impl Host {
         let gpu = Gpu::new(&self.device, &self.queue);
         // Outside the render pass: lay out the GUI and upload what it draws.
         self.gui.prepare(gpu, &mut self.resources);
-        // The uniform is the size, padded to 16 bytes.
-        let mut uniform = [0u8; 16];
-        uniform[..4].copy_from_slice(&self.scene.size.to_le_bytes());
+        let target = PhysicalSize::new(self.config.width as i32, self.config.height as i32);
+        let scale = ScaleFactor::new(self.window.scale_factor() as f32);
+        // The theme's fonts, though a game can load its own (`FontSystem::with_font_assets`).
+        self.scene_text
+            .prepare(gpu, self.gui.theme().font_system(), scale, target);
+        // The triangle's size, padded as the shader's struct is, then the target's size.
+        let uniform = [self.scene.size, 0.0, target.width as f32, target.height as f32];
+        let uniform: Vec<u8> = uniform.iter().flat_map(|value| value.to_le_bytes()).collect();
         self.queue.write_buffer(&self.scene_uniform, 0, &uniform);
         let mut encoder = self.device.create_command_encoder(&Default::default());
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -315,10 +499,13 @@ impl Host {
             occlusion_query_set: None,
             multiview_mask: None,
         });
-        // The scene first, then the GUI over it, in the same pass.
-        pass.set_pipeline(&self.scene_pipeline);
+        // The scene first, with its text in its own order, then the GUI over it, in the same pass.
+        let (under, all) = (self.scene_text.under, self.scene_text.quads.len());
         pass.set_bind_group(0, &self.scene_bind_group, &[]);
+        self.scene_text.draw(&mut pass, 0..under);
+        pass.set_pipeline(&self.scene_pipeline);
         pass.draw(0..3, 0..1);
+        self.scene_text.draw(&mut pass, under..all);
         self.gui.render(&self.resources, &mut pass);
         drop(pass);
         self.queue.submit([encoder.finish()]);
