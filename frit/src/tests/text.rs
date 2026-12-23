@@ -109,6 +109,43 @@ fn single_line_fields_have_no_line_breaks() {
 }
 
 #[test]
+fn enter_submits_a_multi_line_field_that_can_be() {
+    let mut gui = test_gui();
+    let submitted = Rc::new(RefCell::new(Vec::new()));
+    let builder = {
+        let submitted = submitted.clone();
+        TextField::builder("Message")
+            .multi_line(2)
+            .on_submit(move |mut context, text| {
+                submitted.borrow_mut().push(text);
+                let field = context.widget();
+                field.set_text(context.gui(), "");
+            })
+    };
+    let (field, _) = field_gui(&mut gui, builder);
+    type_chars(&mut gui, "a");
+    send(&mut gui, key(Modifiers::SHIFT, Key::Enter));
+    type_chars(&mut gui, "b");
+    assert_eq!(field.text(&gui), "a\nb");
+    assert!(submitted.borrow().is_empty());
+    // Enter is the input method's while it is composing.
+    let preedit = |text: &str| InputEvent::Preedit {
+        text: text.into(),
+        cursor: None,
+    };
+    send(&mut gui, preedit("c"));
+    let (_, unhandled) = send(&mut gui, tap(Key::Enter));
+    assert_eq!(unhandled, None);
+    assert!(submitted.borrow().is_empty());
+    assert_eq!(field.text(&gui), "a\nb");
+    send(&mut gui, preedit(""));
+    let (_, unhandled) = send(&mut gui, tap(Key::Enter));
+    assert_eq!(unhandled, None);
+    assert_eq!(*submitted.borrow(), ["a\nb"]);
+    assert_eq!(field.text(&gui), "");
+}
+
+#[test]
 fn multi_line_fields_grow_with_their_text() {
     let mut gui = test_gui();
     let (field, _) = field_gui(&mut gui, TextField::builder("Notes").multi_line(2));

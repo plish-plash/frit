@@ -216,6 +216,8 @@ fn build_gui(gui: &mut Gui) -> NodeId {
         feed.update_items(gui, chat.entries.iter().cloned(), |entry| &entry.id);
     });
     let prompt = TextField::builder("Ask")
+        // Enter sends the question, and Shift+Enter starts a new line in it.
+        .multi_line(1)
         .on_submit(move |mut context, question| {
             if question.is_empty() {
                 return;

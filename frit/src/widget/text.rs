@@ -120,8 +120,12 @@ impl<K: TextKind> TextFieldBuilder<K> {
         self.text = Zeroizing::new(text.to_string());
         self
     }
-    /// For a single-line field, calls `on_submit` with the text when Enter is pressed. Without it, Enter isn't used
-    /// by the field.
+    /// Calls `on_submit` with the text when Enter is pressed. In a [multi-line](TextFieldBuilder::multi_line) field,
+    /// such as the prompt of a chat, Shift+Enter then starts a new line. The field keeps its text, which `on_submit`
+    /// can clear.
+    ///
+    /// Without it, Enter starts a new line in a multi-line field, and isn't used by a single-line one. While an input
+    /// method is composing text, Enter is the input method's.
     pub fn on_submit<F>(mut self, on_submit: F) -> Self
     where
         F: Fn(EventContext<TextField<K>>, K::Text) + 'static,
@@ -190,8 +194,9 @@ impl TextFieldBuilder<PlainText> {
         self.selection = Some(range);
         self
     }
-    /// Makes the field multi-line: Enter starts a new line, the text wraps to the field's width, and the field is at
-    /// least `rows` lines tall and grows with its text. Put it in a scroll area to limit its height; the scroll area
+    /// Makes the field multi-line: Enter starts a new line (Shift+Enter in a field that is
+    /// [submitted](Self::on_submit)), the text wraps to the field's width, and the field is at least `rows` lines tall
+    /// and grows with its text. Put it in a scroll area to limit its height; the scroll area
     /// follows the caret.
     pub fn multi_line(mut self, rows: u32) -> Self {
         self.rows = Some(rows.max(1));
@@ -907,7 +912,10 @@ impl<K: TextKind> TextField<K> {
                 let deletion = if word { Deletion::ForwardWord } else { Deletion::Forward };
                 self.delete(deletion, EditKind::DeleteForward)
             }
-            Key::Enter if plain && !shift && multi_line => self.insert("\n", EditKind::Other),
+            // Enter submits a field that can be, so there Shift+Enter starts a new line.
+            Key::Enter if plain && multi_line && shift == self.on_submit.is_some() => {
+                self.insert("\n", EditKind::Other)
+            }
             Key::Enter if plain && !shift => match &self.on_submit {
                 Some(on_submit) => {
                     context.queue(on_submit, self.text());
