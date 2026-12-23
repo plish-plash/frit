@@ -3,7 +3,7 @@ use std::{
     ops::Range,
 };
 
-use crate::{accessibility::accesskit, *};
+use crate::{accessibility::accesskit, selectable_text::SharedText, *};
 
 /// A part of a [`Paragraph`]'s text: plain or styled text, or a link that stands for an `L`, a value of the app's that
 /// says what it leads to.
@@ -84,10 +84,13 @@ type LinkTexts = Rc<RefCell<Vec<LinkText>>>;
 /// focus: each link is a stop of its own for Tab, in the order of the text. Assistive technology reads the paragraph
 /// with each link in its place.
 ///
+/// In a [`Document`], the text can be selected and copied, together with that of the paragraphs around it. A drag that
+/// starts on a link selects too, rather than opening it.
+///
 /// Create one with [`Paragraph::builder`].
 pub struct Paragraph<L> {
     font_system: FontSystem,
-    text: TextLayout,
+    text: SelectableText,
     font: FontRole,
     color: Option<ColorRole>,
     /// The text that is shown, with the index of its link if it is one's.
@@ -101,6 +104,17 @@ pub struct Paragraph<L> {
     on_open: EventFn<L, Paragraph<L>>,
     /// The link that was pressed and where, while the click on it may still open it.
     pressed: Option<(usize, PhysicalPoint)>,
+    /// Selects from the point where a link was pressed that is dragged.
+    drag: EventFn<LinkDrag>,
+    /// Whether a drag from a link selects text.
+    selecting: bool,
+}
+
+/// A drag that started on a link: where it was pressed, and where the pointer is now.
+#[derive(Clone, Copy)]
+struct LinkDrag {
+    from: PhysicalPoint,
+    to: PhysicalPoint,
 }
 
 /// Text in one style, and the index of the link it is in.
@@ -129,7 +143,7 @@ impl<L: Clone + 'static> Paragraph<L> {
             .iter()
             .position(|link| link.rects.iter().any(|rect| rect.contains(pointer)))
     }
-    /// Shows `pieces`, with links to `targets`. The caller requests layout.
+    /// Keeps `pieces`, with links to `targets`, whose text the caller shows.
     fn set_pieces(&mut self, pieces: Vec<Piece>, targets: Vec<L>) {
         let mut links: Vec<LinkText> = Vec::new();
         let mut end = 0;
@@ -149,8 +163,6 @@ impl<L: Clone + 'static> Paragraph<L> {
                 None => {}
             }
         }
-        self.text
-            .set_rich_text(pieces.iter().map(|piece| (piece.text.as_str(), piece.style)));
         self.pieces = pieces;
         self.links.replace(links);
         self.targets.replace(targets);
@@ -162,17 +174,13 @@ impl<L: Clone + 'static> Widget for Paragraph<L> {
         self.text.invalidate();
     }
     fn measure(&mut self, available_space: PhysicalSizeLimit, context: &mut LayoutContext) -> PhysicalSize {
-        if available_space.is_empty() {
-            return PhysicalSize::zero();
-        }
         let font = crate::theme::font(context.theme(), self.font);
-        let width = available_space.width.bound();
-        self.text.layout(&self.font_system, font, context.scale(), width)
+        self.text.measure(&self.font_system, font, available_space, context)
     }
     fn layout(&mut self, area: &Area, _context: &mut LayoutContext) {
-        self.text.break_lines(Some(area.content_rect.width()));
+        self.text.layout(area);
         for link in self.links.borrow_mut().iter_mut() {
-            link.rects = text_rects(&self.text, link.range.clone(), area);
+            link.rects = text_rects(&self.text.text(), link.range.clone(), area);
         }
     }
     fn input(&mut self, input: &GuiInput, context: &mut InputContext) -> InputAction {
@@ -180,15 +188,26 @@ impl<L: Clone + 'static> Widget for Paragraph<L> {
         match input.event {
             InputKind::PointerDown { .. } if input.event.is_primary_down() => {
                 self.pressed = link.map(|link| (link, input.pointer));
+                self.selecting = false;
             }
             _ if !input.captured => {}
             InputKind::PointerMove => {
-                // A press that moves away is a drag.
-                self.pressed = self
-                    .pressed
-                    .filter(|(_, at)| (input.pointer - *at).to_f32().length() < context.drag_distance());
+                // A press that moves away is a drag, which selects text in a document.
+                if let Some((_, at)) = self.pressed
+                    && (input.pointer - at).to_f32().length() >= context.drag_distance()
+                {
+                    self.pressed = None;
+                    context.queue(
+                        &self.drag,
+                        LinkDrag {
+                            from: at,
+                            to: input.pointer,
+                        },
+                    );
+                }
             }
             _ if input.event.is_primary_up() => {
+                self.selecting = false;
                 if let Some((pressed, _)) = self.pressed.take()
                     && self.link_at(input.pointer) == Some(pressed)
                 {
@@ -197,29 +216,31 @@ impl<L: Clone + 'static> Widget for Paragraph<L> {
             }
             _ => {}
         }
-        // Consuming the pointer over a link shows its cursor. The rest of the text lets it through.
-        let over_link =
-            link.is_some() && (input.event.is_primary_down() || matches!(input.event, InputKind::PointerMove));
-        if over_link || (input.captured && input.event.is_pointer()) {
+        // Consuming the pointer shows its cursor: over a link, and over text that can be selected. The rest of the text
+        // lets it through, and presses always go to the document.
+        let moved = matches!(input.event, InputKind::PointerMove);
+        let over_link = link.is_some() && (input.event.is_primary_down() || moved);
+        let over_text = moved && self.text.is_in_document() && input.pointer_over(context.area().content_rect);
+        if over_link || over_text || (input.captured && input.event.is_pointer()) {
             InputAction::Block
         } else {
             InputAction::Pass
         }
     }
     fn cursor(&self, pointer: PhysicalPoint, _area: &Area) -> CursorIcon {
-        if self.link_at(pointer).is_some() {
+        if !self.selecting && self.link_at(pointer).is_some() {
             CursorIcon::Pointer
+        } else if self.selecting || self.text.is_in_document() {
+            CursorIcon::Text
         } else {
             CursorIcon::Default
         }
     }
     fn draw(&mut self, context: &mut DrawContext) {
-        let origin = context.area().content_rect.origin;
-        let renderer = context.renderer();
-        let color = self
-            .color
-            .map_or(renderer.foreground(), |role| renderer.text_color(role));
-        renderer.draw_text(&self.text, origin, color);
+        self.text.draw(context, self.color);
+    }
+    fn selectable_text(&self) -> Option<&SelectableText> {
+        Some(&self.text)
     }
     fn accessibility(&self, node: &mut accesskit::Node, context: &mut accessibility::AccessibilityContext) {
         node.set_role(accesskit::Role::Paragraph);
@@ -227,15 +248,21 @@ impl<L: Clone + 'static> Widget for Paragraph<L> {
         let links = self.links.borrow();
         let mut start = 0;
         let mut index = 0;
-        let text = self.text.text();
+        let layout = self.text.text();
+        let text = layout.text();
         let ends = links.iter().map(|link| link.range.clone());
         for link in ends.chain(std::iter::once(text.len()..text.len())) {
             if link.start > start {
                 let mut run = accesskit::Node::new(accesskit::Role::Label);
                 run.set_value(&text[start..link.start]);
-                if let Some(bounds) = bounds(&text_rects(&self.text, start..link.start, context.area())) {
+                if let Some(bounds) = bounds(&text_rects(&layout, start..link.start, context.area())) {
                     run.set_bounds(context.bounds(bounds));
                 }
+                self.text.shared().add_runs(start..link.start, |line, origin| {
+                    let id = context.add_node(line.access_node(origin, context));
+                    run.push_child(id);
+                    id
+                });
                 context.insert_child(index, run);
                 index += 1;
             }
@@ -260,12 +287,12 @@ fn bounds(rects: &[PhysicalRect]) -> Option<PhysicalRect> {
 impl<L: Clone + 'static> WidgetId<Paragraph<L>> {
     /// The text, without the styles of its spans. Empty if the paragraph has been deleted.
     pub fn text(&self, gui: &Gui) -> String {
-        (gui.get_widget(*self)).map_or_else(String::new, |paragraph| paragraph.text.text().to_string())
+        (gui.get_widget(*self)).map_or_else(String::new, |paragraph| paragraph.text.text().text().to_string())
     }
     /// Replaces the text, and requests layout, since its size may change. A link that has the keyboard focus keeps it
-    /// if there is still one at its place among the links, so text can be added at the end while the user reads. If the
-    /// text is what is shown already, only what its links lead to is replaced. Does nothing if the paragraph has been
-    /// deleted.
+    /// if there is still one at its place among the links, so text can be added at the end while the user reads, and so
+    /// does what the user selected in a [`Document`], unless its text changes. If the text is what is shown already,
+    /// only what its links lead to is replaced. Does nothing if the paragraph has been deleted.
     pub fn set_spans(&self, gui: &mut Gui, spans: impl IntoIterator<Item = Span<L>>) {
         let Some(paragraph) = gui.get_widget(*self) else {
             return;
@@ -292,7 +319,11 @@ impl<L: Clone + 'static> WidgetId<Paragraph<L>> {
             return;
         }
         let (texts, open) = (paragraph.links.clone(), paragraph.open.clone());
+        let text = paragraph.text.shared().clone();
         let count = targets.len();
+        text.change(gui, |text| {
+            text.set_rich_text(pieces.iter().map(|piece| (piece.text.as_str(), piece.style)))
+        });
         if let Some(paragraph) = gui.get_widget_mut(*self) {
             paragraph.set_pieces(pieces, targets);
         }
@@ -302,6 +333,7 @@ impl<L: Clone + 'static> WidgetId<Paragraph<L>> {
         for index in gui.children(*self).len()..count {
             let link = Link {
                 index,
+                text: text.clone(),
                 texts: texts.clone(),
                 open: open.clone(),
             };
@@ -318,6 +350,18 @@ impl<L: Clone + 'static> WidgetId<Paragraph<L>> {
     ) {
         let id = *self;
         gui.follow_state(id, move |gui, state| id.set_spans(gui, spans(state)));
+    }
+    /// Selects text as `drag` says, if the paragraph is in a document.
+    fn drag(&self, gui: &mut Gui, drag: LinkDrag) {
+        let id = NodeId::from(*self);
+        let around = std::iter::successors(gui.parent(id), |node| gui.parent(*node));
+        let document = around.into_iter().find_map(|node| gui.widget_id::<Document>(node));
+        if let Some(document) = document {
+            document.drag_inside(gui, id, drag.from, drag.to);
+            if let Some(paragraph) = gui.get_widget_mut(*self) {
+                paragraph.selecting = true;
+            }
+        }
     }
     /// Focuses the link at `index` and queues the app's handler with what it leads to.
     fn open(&self, context: &mut EventContext, index: usize) {
@@ -341,6 +385,8 @@ impl<L: Clone + 'static> WidgetId<Paragraph<L>> {
 struct Link {
     /// Its place among the paragraph's links.
     index: usize,
+    /// The paragraph's text.
+    text: Rc<SharedText>,
     texts: LinkTexts,
     open: EventFn<usize>,
 }
@@ -383,6 +429,9 @@ impl Widget for Link {
             if let Some(bounds) = bounds(&link.rects) {
                 node.set_bounds(context.bounds(bounds));
             }
+            self.text.add_runs(link.range.clone(), |line, origin| {
+                context.add_child(line.access_node(origin, context))
+            });
         }
         node.add_action(accesskit::Action::Click);
     }
@@ -452,7 +501,7 @@ impl<L: Clone + 'static> ParagraphBuilder<L> {
         text.set_align(self.align);
         let paragraph = Paragraph {
             font_system: gui.font_system().clone(),
-            text,
+            text: SelectableText::new(text),
             font: self.font,
             color: self.color,
             pieces: Vec::new(),
@@ -468,6 +517,15 @@ impl<L: Clone + 'static> ParagraphBuilder<L> {
             },
             on_open: EventFn::new(on_open),
             pressed: None,
+            drag: {
+                let id = id.clone();
+                EventFn::new(move |mut context, drag| {
+                    if let Some(paragraph) = id.get() {
+                        paragraph.drag(context.gui(), drag);
+                    }
+                })
+            },
+            selecting: false,
         };
         let paragraph = self.node.build_widget(gui, paragraph);
         id.set(Some(paragraph));

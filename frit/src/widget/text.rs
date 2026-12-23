@@ -9,7 +9,10 @@ use parley::{
 use web_time::Instant;
 use zeroize::Zeroizing;
 
-use crate::*;
+use crate::{
+    text_runs::{TextRun, position_in_runs, text_runs},
+    *,
+};
 
 /// How long a caret's blink takes: shown for half of it, then hidden for half. GTK's default.
 const CARET_BLINK: Duration = Duration::from_millis(1200);
@@ -1018,103 +1021,12 @@ impl<K: TextKind> TextField<K> {
     }
 }
 
-/// One line of a field's text as it is shown, for screen readers (AccessKit's text runs).
-struct TextRun {
-    /// The bytes of the text in the run. The runs cover the text in order, and a line ending with a newline includes
-    /// it.
-    start: usize,
-    end: usize,
-    value: String,
-    /// The length in bytes of each character (grapheme), including the newline.
-    lengths: Vec<u8>,
-    /// Where each character starts and how wide it is, relative to the start of the run.
-    positions: Vec<f32>,
-    widths: Vec<f32>,
-    /// The characters that start words.
-    word_starts: Vec<u8>,
-    /// The run's rectangle, relative to the text's top left corner.
-    left: f32,
-    top: f32,
-    width: f32,
-    height: f32,
-}
-
 impl<K: TextKind> TextField<K> {
     /// The text as shown, as runs, one for each line, covering all of the text in order.
     fn text_runs(&self) -> Vec<TextRun> {
-        use unicode_segmentation::UnicodeSegmentation;
-        let Some(layout) = self.layout_ref() else {
-            return Vec::new();
-        };
         let text = self.editor.raw_text();
-        let mut runs = Vec::new();
-        for line in layout.lines() {
-            let range = line.text_range();
-            let metrics = line.metrics();
-            let value = text[range.clone()].to_string();
-            let line_start = metrics.offset;
-            let line_end = line_start + metrics.advance;
-            let mut lengths = Vec::new();
-            let mut positions = Vec::new();
-            let mut word_starts = Vec::new();
-            let mut offset = range.start;
-            let mut previous_space = true;
-            for (character, grapheme) in value.graphemes(true).enumerate() {
-                let is_space = grapheme.chars().all(char::is_whitespace);
-                if !is_space && previous_space && character > 0 {
-                    word_starts.push(character.min(u8::MAX as usize) as u8);
-                }
-                previous_space = is_space;
-                lengths.push(grapheme.len().min(u8::MAX as usize) as u8);
-                let x = if grapheme.contains('\n') {
-                    line_end
-                } else {
-                    Cursor::from_byte_index(layout, offset, Affinity::Downstream)
-                        .geometry(layout, 0.0)
-                        .x0 as f32
-                };
-                positions.push(x - line_start);
-                offset += grapheme.len();
-            }
-            let widths = (0..positions.len())
-                .map(|i| {
-                    let next = positions.get(i + 1).copied().unwrap_or(line_end - line_start);
-                    (next - positions[i]).max(0.0)
-                })
-                .collect();
-            runs.push(TextRun {
-                start: range.start,
-                end: range.end,
-                value,
-                lengths,
-                positions,
-                widths,
-                word_starts,
-                left: line_start,
-                top: metrics.block_min_coord,
-                width: metrics.advance,
-                height: metrics.block_max_coord - metrics.block_min_coord,
-            });
-        }
-        runs
+        (self.layout_ref()).map_or_else(Vec::new, |layout| text_runs(layout, text, 0..text.len()))
     }
-}
-
-/// The run and the character in it where the byte `index` of the text is: the last run that starts at or before it,
-/// so that where a line wraps or after a newline, it is the start of the next run.
-fn position_in_runs(runs: &[TextRun], index: usize) -> Option<(usize, usize)> {
-    let run_index = runs.iter().rposition(|run| run.start <= index && index <= run.end)?;
-    let run = &runs[run_index];
-    let mut bytes = run.start;
-    let mut character = 0;
-    for length in &run.lengths {
-        if bytes >= index {
-            break;
-        }
-        bytes += *length as usize;
-        character += 1;
-    }
-    Some((run_index, character))
 }
 
 /// Whether a key without modifiers types text, rather than doing something else.
@@ -1432,7 +1344,7 @@ impl<K: TextKind> Widget for TextField<K> {
         node: &mut accessibility::accesskit::Node,
         context: &mut accessibility::AccessibilityContext,
     ) {
-        use accessibility::accesskit::{Action as AccessAction, Node as AccessNode, Role, TextPosition, TextSelection};
+        use accessibility::accesskit::{Action as AccessAction, Role, TextPosition, TextSelection};
         node.set_role(if self.secret.is_some() {
             Role::PasswordInput
         } else if self.multi_line() {
@@ -1449,21 +1361,10 @@ impl<K: TextKind> Widget for TextField<K> {
         let (left, top) = self.text_origin(context.area().content_rect);
         let runs = self.text_runs();
         for run in &runs {
-            let mut access = AccessNode::new(Role::TextRun);
-            let bounds = PhysicalRect::new(
-                PhysicalPoint::new((left + run.left).floor() as i32, (top + run.top).floor() as i32),
-                PhysicalSize::new(run.width.ceil() as i32, run.height.ceil() as i32),
-            );
-            access.set_bounds(context.bounds(bounds));
-            access.set_value(run.value.as_str());
-            access.set_character_lengths(run.lengths.clone());
-            access.set_character_positions(run.positions.clone());
-            access.set_character_widths(run.widths.clone());
-            access.set_word_starts(run.word_starts.clone());
-            context.add_child(access);
+            context.add_child(run.access_node((left, top), context));
         }
         let position = |index: usize| {
-            let (run, character_index) = position_in_runs(&runs, index)?;
+            let (run, character_index) = position_in_runs(runs.iter(), index)?;
             Some(TextPosition {
                 node: context.child_id(run),
                 character_index,
@@ -1521,13 +1422,7 @@ impl<K: TextKind> Widget for TextField<K> {
                 let runs = self.text_runs();
                 let index = |position: &accessibility::accesskit::TextPosition| {
                     let run = runs.get(accessibility::AccessibilityContext::child_index(position.node)?)?;
-                    let bytes: usize = run
-                        .lengths
-                        .iter()
-                        .take(position.character_index)
-                        .map(|l| *l as usize)
-                        .sum();
-                    Some((run.start + bytes).min(run.end))
+                    Some(run.index_of(position.character_index))
                 };
                 let (Some(anchor), Some(focus)) = (index(&selection.anchor), index(&selection.focus)) else {
                     return false;

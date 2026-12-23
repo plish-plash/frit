@@ -350,7 +350,7 @@ fn text_page(gui: &mut Gui, status: Status) -> NodeId {
         Span::code("cargo doc --open"),
         ", which shows ".into(),
         Span::link("frit's documentation", "the documentation"),
-        ". Press Tab to go through the links, such as this one to ".into(),
+        " and ".into(),
         Span::rich_link(
             [
                 ("the source of ", SpanStyle::default()),
@@ -358,12 +358,23 @@ fn text_page(gui: &mut Gui, status: Status) -> NodeId {
             ],
             "the source",
         ),
-        ", which goes on to the next line where the window is narrow, and Enter to open one.".into(),
+        ".".into(),
     ])
     .build(gui, move |mut context, target| {
         status.set_text(context.gui(), &format!("This would open {target}."));
     });
-    page().child(top).child(lines).child(help).build(gui)
+    let select = Paragraph::builder([
+        "Drag over this text to select it, through both paragraphs, or press Ctrl+A in it.".into(),
+    ])
+    .build(gui, |_, _: &str| {});
+    // Without a limit, the window would open as wide as the longest paragraph is on one line.
+    let text = Document::builder("About Text")
+        .gap(MetricRole::SPACING_RELATED)
+        .max_width(160)
+        .child(help)
+        .child(select)
+        .build(gui);
+    page().child(top).child(lines).child(text).build(gui)
 }
 
 /// The Sun, a planet or a moon.

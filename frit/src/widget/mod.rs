@@ -2,6 +2,7 @@ mod action_bar;
 mod breadcrumbs;
 mod builder;
 mod button;
+mod document;
 mod dropdown;
 mod exclusive;
 mod form;
@@ -30,9 +31,9 @@ mod titlebar;
 mod tree;
 
 pub use self::{
-    action_bar::*, breadcrumbs::*, builder::*, button::*, dropdown::*, form::*, group::*, label::*, list::*, more::*,
-    paragraph::*, picture::*, popover_button::*, progress::*, scroll::*, segmented::*, slider::*, spin::*, split::*,
-    splitter::*, table::*, tabs::*, text::*, titlebar::*, tree::*,
+    action_bar::*, breadcrumbs::*, builder::*, button::*, document::*, dropdown::*, form::*, group::*, label::*,
+    list::*, more::*, paragraph::*, picture::*, popover_button::*, progress::*, scroll::*, segmented::*, slider::*,
+    spin::*, split::*, splitter::*, table::*, tabs::*, text::*, titlebar::*, tree::*,
 };
 pub(crate) use self::{exclusive::*, menu::*};
 use crate::*;
@@ -265,6 +266,12 @@ pub trait Widget: Upcast + 'static {
     ///
     /// The default is `None`.
     fn tooltip(&self) -> Option<String> {
+        None
+    }
+    /// For a widget that shows text to be read, as a [`Paragraph`] does, the text, which a [`Document`] around the
+    /// widget lets the user select and copy, together with the text around it. Return the same one each time. Not for
+    /// the name of a control. The default is `None`.
+    fn selectable_text(&self) -> Option<&SelectableText> {
         None
     }
     /// The cursor to show while the pointer is over the widget at `pointer` (in the same coordinates as `area`), or

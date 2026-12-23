@@ -230,6 +230,9 @@ pub struct GuiInput {
     /// a modal popup is open, or another widget has captured the pointer. Don't react to the event, but do clear
     /// hover state.
     pub blocked: bool,
+    /// The widget above it that consumed the event is inside this one, such as a button in a panel. Always `false`
+    /// while a widget has captured the pointer.
+    pub taken_inside: bool,
     /// This widget has captured the pointer: it consumed a press of the primary button, and the button hasn't been
     /// released yet. It sees every pointer event first, wherever the pointer is, including the release.
     pub captured: bool,
@@ -342,6 +345,7 @@ impl Dispatch<'_> {
             return;
         }
         let disabled = disabled || self.disabled.contains_key(id);
+        let taken = self.hit.is_some();
         if let Some(node_children) = self.children.get(id) {
             let child_region = Gui::child_region(node, region);
             for child in node_children.iter().rev() {
@@ -349,7 +353,9 @@ impl Dispatch<'_> {
             }
         }
         if !self.skip.contains(&id) {
+            self.input.taken_inside = !taken && self.hit.is_some();
             self.node(id, region, disabled);
+            self.input.taken_inside = false;
         }
     }
     /// Routes the event to `id` alone. A `disabled` widget sees pointer events only, always blocked, so it clears its
@@ -873,6 +879,7 @@ impl Gui {
                 event,
                 pointer: self.pointer,
                 blocked: false,
+                taken_inside: false,
                 captured: false,
                 focused: false,
                 focus_within: false,
@@ -1118,7 +1125,7 @@ impl Gui {
             }
             if visible {
                 // Keyboard navigation scrolls the newly focused widget into view.
-                self.reveal = focused;
+                self.reveal = focused.map(|node| (node, None));
             }
         }
         if self.focused != focused || self.focus_visible != visible {

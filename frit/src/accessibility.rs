@@ -52,8 +52,17 @@ pub struct AccessibilityContext<'a> {
     node: NodeId,
     area: &'a Area,
     offset: PhysicalVector,
-    /// The nodes the widget added, each with where it goes among the node's children, or `None` for last.
-    children: Vec<(AccessId, AccessNode, Option<usize>)>,
+    /// The nodes the widget added, each with where it goes among the node's children.
+    children: Vec<(AccessId, AccessNode, Place)>,
+}
+
+/// Where a node that a widget added goes among the children of the widget's node.
+#[derive(Clone, Copy)]
+enum Place {
+    Last,
+    At(usize),
+    /// It isn't one of them: the widget made it a child of another node it added.
+    Elsewhere,
 }
 
 impl AccessibilityContext<'_> {
@@ -83,7 +92,7 @@ impl AccessibilityContext<'_> {
     /// Adds `node` as the next child of the widget's node, after the nodes of its children in the tree, and returns
     /// its id.
     pub fn add_child(&mut self, node: AccessNode) -> AccessId {
-        self.push(node, None)
+        self.push(node, Place::Last)
     }
     /// Adds `node` as [`add_child`](Self::add_child) does, but as the `index`th child of the widget's node, before the
     /// children that are there by then: those of the widget's children in the tree that are shown, and what was added
@@ -93,11 +102,17 @@ impl AccessibilityContext<'_> {
     ///
     /// Panics if `index` is greater than the number of children by then, once the widget returns.
     pub fn insert_child(&mut self, index: usize, node: AccessNode) -> AccessId {
-        self.push(node, Some(index))
+        self.push(node, Place::At(index))
     }
-    fn push(&mut self, node: AccessNode, index: Option<usize>) -> AccessId {
+    /// Adds `node` without making it a child of the widget's node, and returns its id, which counts as an added child's
+    /// does ([`child_id`](Self::child_id)). Make it a child of another node, such as the text of a paragraph between two
+    /// links of its text runs, before adding that one: AccessKit needs every node to have a parent.
+    pub fn add_node(&mut self, node: AccessNode) -> AccessId {
+        self.push(node, Place::Elsewhere)
+    }
+    fn push(&mut self, node: AccessNode, place: Place) -> AccessId {
         let id = self.child_id(self.children.len());
-        self.children.push((id, node, index));
+        self.children.push((id, node, place));
         id
     }
 }
@@ -189,6 +204,18 @@ impl Gui {
             }
         }
         nodes.push((WINDOW, window));
+        // Text can be selected in nodes that were hidden since, and AccessKit needs what a selection refers to.
+        let is_shown = |position: &accesskit::TextPosition| nodes.iter().any(|(id, _)| *id == position.node);
+        let hidden: Vec<usize> = (nodes.iter().enumerate())
+            .filter(|(_, (_, node))| {
+                let selection = node.text_selection();
+                selection.is_some_and(|selection| !is_shown(&selection.anchor) || !is_shown(&selection.focus))
+            })
+            .map(|(index, _)| index)
+            .collect();
+        for index in hidden {
+            nodes[index].1.clear_text_selection();
+        }
         // AccessKit panics if the focus isn't in the tree, as it isn't while the popup it is in waits for a surface.
         let focus = self
             .focused
@@ -217,6 +244,9 @@ impl Gui {
         let node = self.nodes.get(id)?;
         if node.area.hidden || node.style.visibility != Visibility::Visible {
             return None;
+        }
+        if let Some(text) = node.widget.as_ref().and_then(|widget| widget.selectable_text()) {
+            text.forget_runs();
         }
         let mut access = AccessNode::new(Role::GenericContainer);
         access.set_bounds(access_rect(node.area.content_rect.translate(region.offset)));
@@ -258,13 +288,22 @@ impl Gui {
             }
             if !context.children.is_empty() {
                 let mut children = access.children().to_vec();
-                for (child_id, child, index) in context.children {
-                    let index = index.unwrap_or(children.len());
-                    children.insert(index, child_id);
-                    text.insert(index, label_text(&child).unwrap_or_default().to_string());
+                for (child_id, child, place) in context.children {
+                    let index = match place {
+                        Place::Last => Some(children.len()),
+                        Place::At(index) => Some(index),
+                        Place::Elsewhere => None,
+                    };
+                    if let Some(index) = index {
+                        children.insert(index, child_id);
+                        text.insert(index, label_text(&child).unwrap_or_default().to_string());
+                    }
                     nodes.push((child_id, child));
                 }
                 access.set_children(children);
+            }
+            if let Some(text) = widget.selectable_text() {
+                text.join_lines(nodes);
             }
         }
         if self.tables.context_menus.contains_key(id) && self.is_enabled(id) {

@@ -209,9 +209,13 @@ impl Widget for Viewport {
         let offset = self.scroll_offset(area).unwrap_or_default();
         let mut scrolled = false;
         // On each axis: the new offset that shows `start..end` in `view_start..view_end`, moving as little as possible
-        // and preferring the start when it doesn't fit.
+        // and preferring the start when it doesn't fit,
+        // unless it fills the view already.
         let axis = |start: i32, end: i32, view_start: i32, view_end: i32, offset: i32| {
-            if start + offset < view_start || end - start > view_end - view_start {
+            if start + offset <= view_start && end + offset >= view_end {
+                // It fills the view already, so that is as much of it as fits.
+                offset
+            } else if start + offset < view_start || end - start > view_end - view_start {
                 view_start - start
             } else if end + offset > view_end {
                 view_end - end

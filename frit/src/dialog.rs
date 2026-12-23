@@ -1,7 +1,7 @@
 //! Modal dialogs: a message box or a confirmation, shown inside the window as a modal popup, or in a window of its own
 //! that the host gives it.
 
-use std::marker::PhantomData;
+use std::{convert::Infallible, marker::PhantomData};
 
 use crate::*;
 
@@ -89,7 +89,8 @@ impl Dialog {
         // A window's title bar shows the title, so only a popup shows it as a heading.
         let heading = matches!(answer, Answer::Inline(_))
             .then(|| NodeId::from(Label::builder(&self.title).font(FontRole::HEADING).build(gui)));
-        let message = Label::builder(&self.message).build(gui);
+        // In documents, so that the user can copy an error, for example. The title names the message.
+        let message = document(gui, &self.title, &self.message).build(gui);
         let text = NodeBuilder::new()
             .modify_style(|style| {
                 style.direction = Direction::Column;
@@ -101,7 +102,7 @@ impl Dialog {
             .build(gui);
         let mut children = vec![text];
         if let Some(details) = &self.details {
-            let details = Label::builder(details)
+            let details = document(gui, "Details", details)
                 .visibility(Visibility::Collapsed)
                 .max_width(Self::MAX_WIDTH)
                 .build(gui);
@@ -166,6 +167,12 @@ impl Dialog {
             }
         }
     }
+}
+
+/// A document named `name` of the text `text`.
+fn document(gui: &mut Gui, name: &str, text: &str) -> DocumentBuilder {
+    let text = Paragraph::builder([Span::from(text)]).build(gui, |_, link: Infallible| match link {});
+    Document::builder(name).child(text)
 }
 
 impl<K> DialogBuilder<K> {

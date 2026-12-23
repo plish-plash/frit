@@ -191,6 +191,18 @@ impl Gui {
         }
         widget
     }
+    /// The typed id of `node`, if its widget is a `W`, for code that finds a node in the tree. `None` if it is another
+    /// widget or none, or if the node has been deleted.
+    pub fn widget_id<W: Widget>(&self, node: impl Into<NodeId>) -> Option<WidgetId<W>> {
+        let node = node.into();
+        let widget = self.nodes.get(node)?.widget.as_ref()?;
+        (widget.as_any().is::<W>()).then_some(WidgetId(node, PhantomData))
+    }
+    /// The text of `node`'s widget that a [`Document`] around it lets the user select, if it has some (see
+    /// [`Widget::selectable_text`]).
+    pub fn selectable_text(&self, node: impl Into<NodeId>) -> Option<&SelectableText> {
+        self.nodes.get(node.into())?.widget.as_ref()?.selectable_text()
+    }
     /// Creates a detached node holding `widget`. Builders use this, and then add the node's surface, metric style and
     /// name.
     #[must_use]

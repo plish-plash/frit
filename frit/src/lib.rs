@@ -221,11 +221,13 @@ mod popup;
 /// (the borrowed device and queue, [`Gpu`], and [`wgpu`] itself, so that the host uses the
 /// same version).
 pub mod render;
+mod selectable_text;
 mod shortcut;
 #[cfg(test)]
 mod tests;
 mod text_atlas;
 mod text_layout;
+mod text_runs;
 mod theme;
 mod timer;
 mod tooltip;
@@ -271,8 +273,8 @@ pub use zeroize::Zeroizing;
 pub(crate) use crate::events::CurrentWidget;
 pub use crate::{
     clipboard::*, command::*, context::*, dialog::*, drag::*, dropped::*, events::*, file_dialog::*, framing::Framing,
-    host::*, icon_provider::IconProvider, input::*, metric_style::*, popup::*, shortcut::*, text_layout::*, widget::*,
-    window::*,
+    host::*, icon_provider::IconProvider, input::*, metric_style::*, popup::*, selectable_text::*, shortcut::*,
+    text_layout::*, widget::*, window::*,
 };
 use crate::{
     popover::{CommandSource, FormConfirmed, Popover, PopoverOwner},
@@ -423,8 +425,8 @@ pub struct Gui {
     pub(crate) delete_after_events: Vec<NodeId>,
     /// The modifier keys held, as of the last key event.
     modifiers: Modifiers,
-    /// A node to scroll into view after the next layout.
-    reveal: Option<NodeId>,
+    /// A node to scroll into view after the next layout, and the part of it to show, if its widget doesn't choose.
+    reveal: Option<(NodeId, Option<PhysicalRect>)>,
     clipboard: Box<dyn Clipboard>,
     /// Whether the clipboard was used, and so may have changed, since commands that paste files last looked at it.
     clipboard_used: bool,
@@ -808,8 +810,8 @@ impl Gui {
             self.needs_redraw = true;
         }
         self.keep_focus_shown();
-        if let Some(node) = self.reveal.take() {
-            self.scroll_into_view(node);
+        if let Some((node, part)) = self.reveal.take() {
+            self.scroll_into_view(node, part);
         }
     }
     /// Measures and lays out the root and the popups, with the lengths [`apply_lengths`](Self::apply_lengths) wrote.
@@ -863,19 +865,23 @@ impl Gui {
     /// after the next layout, and requests a redraw. Widgets do this during input with
     /// [`InputContext::request_reveal`]; this is for handlers and app code.
     pub fn reveal(&mut self, node: impl Into<NodeId>) {
-        self.reveal = Some(node.into());
+        self.reveal = Some((node.into(), None));
         self.needs_redraw = true;
     }
-    /// Scrolls the scroll areas around `node`, innermost first, so that its [`reveal_rect`](Widget::reveal_rect) is
-    /// visible, or as much of it as fits.
-    fn scroll_into_view(&mut self, node: NodeId) {
-        let Some(mut rect) = self.nodes.get(node).map(|n| {
-            n.widget
-                .as_ref()
-                .map_or(n.area.content_rect, |w| w.reveal_rect(&n.area))
-        }) else {
+    /// As [`reveal`](Self::reveal), but for `part` of the node, in the coordinates of its [`area`](Self::area), such as
+    /// a word that was searched for, instead of the part its widget chooses.
+    pub fn reveal_part(&mut self, node: impl Into<NodeId>, part: PhysicalRect) {
+        self.reveal = Some((node.into(), Some(part)));
+        self.needs_redraw = true;
+    }
+    /// Scrolls the scroll areas around `node`, innermost first, so that `part` of it, or else its
+    /// [`reveal_rect`](Widget::reveal_rect), is visible, or as much of it as fits.
+    fn scroll_into_view(&mut self, node: NodeId, part: Option<PhysicalRect>) {
+        let Some(n) = self.nodes.get(node) else {
             return;
         };
+        let mut rect = part
+            .unwrap_or_else(|| (n.widget.as_ref()).map_or(n.area.content_rect, |widget| widget.reveal_rect(&n.area)));
         let mut id = node;
         while let Some(parent) = self.parents.get(id).copied() {
             let parent_node = &mut self.nodes[parent];
@@ -1126,6 +1132,38 @@ impl Gui {
             clip: (!self.pointer_inside).then(PhysicalRect::zero),
             offset: self.surface_origin(self.top_surface(top)),
         }
+    }
+    /// Where `node`'s border box is shown, in the coordinates of the [`area`](Self::area) of `ancestor`, a node around
+    /// it: moved by the scroll areas from `ancestor` down to it, and only the part they don't clip. `None` if they clip
+    /// all of it, or if it isn't inside `ancestor`. A node hidden by its [`Visibility`] is where it was last laid out.
+    pub fn shown_rect(&self, node: impl Into<NodeId>, ancestor: impl Into<NodeId>) -> Option<PhysicalRect> {
+        let node = node.into();
+        let region = self.region_inside(node, ancestor.into())?;
+        let rect = self.nodes.get(node)?.area.border_rect().translate(region.offset);
+        match region.clip {
+            Some(clip) => rect.intersection(&clip),
+            None => Some(rect),
+        }
+    }
+    /// How far the scroll areas from `ancestor`, a node around `node`, down to `node` have moved it: what to add to a
+    /// point in the coordinates of `node`'s [`area`](Self::area), such as the pointer in [`GuiInput`], for the same
+    /// place in those of `ancestor`'s. `None` if it isn't inside `ancestor`.
+    pub fn scroll_offset(&self, node: impl Into<NodeId>, ancestor: impl Into<NodeId>) -> Option<PhysicalVector> {
+        Some(self.region_inside(node.into(), ancestor.into())?.offset)
+    }
+    /// The region `id` is seen through from `ancestor`, a node around it or itself: the combination of the scroll areas
+    /// from `ancestor` down to it. `None` if it isn't inside `ancestor`.
+    fn region_inside(&self, id: NodeId, ancestor: NodeId) -> Option<ScrollRegion> {
+        let mut around = Vec::new();
+        let mut node = id;
+        while node != ancestor {
+            node = *self.parents.get(node)?;
+            around.push(node);
+        }
+        let region = around.iter().rev().fold(ScrollRegion::default(), |region, node| {
+            Self::child_region(&self.nodes[*node], region)
+        });
+        Some(region)
     }
     /// The region `id` is seen through: the combination of its surface's offset and the scroll areas among its
     /// ancestors.

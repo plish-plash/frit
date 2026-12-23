@@ -82,6 +82,7 @@ Frit follows established desktop behavior rather than inventing its own:
 - A button with a text label that opens a popup, a dropdown's list or a popover, has an arrow after it. A name that ends in "…" says that the action asks for something first.
 - Destructive actions use a distinct role (`button.delete`) and are never the default action of a dialog.
 - Interactive widgets have a theme-defined minimum size, so they are easy to hit.
+- What is read rather than operated (a message, a page of help, a dialog's text) can be selected and copied, as one text however it is laid out. The names of controls can't, so that a drag over a window's controls selects nothing by accident.
 - A check box's label is part of it: clicking the label toggles it, as clicking the box does.
 - Forms line up their controls in a column, with the labels in the column before them. Clicking a form's label focuses its control. Buttons that reset a setting to its default are in a column of their own at the form's end, not after each control, where rows of different lengths would scatter them. What a row says about its setting, such as that it is the default, goes beside its button.
 
