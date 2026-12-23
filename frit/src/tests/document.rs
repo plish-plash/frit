@@ -224,11 +224,14 @@ fn a_table_of_text_wraps_its_long_column() {
     let mut gui = test_gui();
     let long = "A sentence that is much too long to fit on one line beside a number.";
     let cells = ["1", long, "200", "Short"].map(|content| text(&mut gui, content));
-    let grid = Gui::grid(Columns::Fitted(2))
-        .gap(MetricRole::SPACING_RELATED)
-        .max_width(200)
-        .children(cells.map(NodeId::from))
-        .build(&mut gui);
+    let grid = Gui::grid(Columns::Fitted {
+        columns: 2,
+        min_width: 0,
+    })
+    .gap(MetricRole::SPACING_RELATED)
+    .max_width(200)
+    .children(cells.map(NodeId::from))
+    .build(&mut gui);
     let document = document(&mut gui, &[grid]);
     let rects = cells.map(|cell| gui.area(cell).unwrap().content_rect);
     let line = gui.theme().font(FontRole::BODY).unwrap().line_height as i32;

@@ -492,6 +492,48 @@ fn links_reach_the_handler() {
 }
 
 #[test]
+fn a_table_with_too_many_columns_scrolls() {
+    let row = |cell: &str, columns: usize| format!("|{}\n", format!("{cell}|").repeat(columns));
+    let table = |columns| row("Configuration", columns) + &row("---", columns) + &row("some words that wrap", columns);
+    let text = format!("{}\n{}\n{}", table(1), table(3), table(12));
+    let (mut gui, markdown) = shown(&text);
+    gui.set_root_area(PhysicalRect::from_size(PhysicalSize::new(450, 2000)));
+    gui.layout();
+    let frames: Vec<PhysicalRect> = (nodes(&gui, markdown.into()).into_iter())
+        .filter(|node| gui.widget_id::<ScrollArea>(*node).is_some())
+        .map(|node| gui.area(node).unwrap().border_rect())
+        .collect();
+    let [narrow, wrapped, scrolls] = frames[..] else {
+        panic!("{frames:?}");
+    };
+    // The frame is as wide as a table that fits, and as the space there is for others.
+    assert!(narrow.width() < 250, "{narrow:?}");
+    assert_eq!(wrapped.width(), scrolls.width());
+    assert!(scrolls.width() <= 450);
+    // They are blocks of their own, with space between them.
+    assert!(narrow.max_y() < wrapped.min_y() && wrapped.max_y() < scrolls.min_y());
+
+    let views = nodes(&gui, markdown.into()).into_iter();
+    let views: Vec<_> = views.filter(|node| gui.style(*node).unwrap().overflow.x).collect();
+    let overflow = |view: NodeId| {
+        let area = gui.area(view).unwrap();
+        area.children_size.width - area.content_rect.width()
+    };
+    assert!(overflow(views[0]) <= 0 && overflow(views[1]) <= 0);
+    assert!(overflow(views[2]) > 450);
+    // No word of the headings is broken.
+    let heading = find(&gui, markdown, "Configuration");
+    let line = gui.area(heading).unwrap().border_rect().height();
+    for node in nodes(&gui, views[2]) {
+        if let Some(text) = gui.widget_id::<Paragraph<String>>(node)
+            && text.text(&gui) == "Configuration"
+        {
+            assert_eq!(gui.area(node).unwrap().measured_size.height, line);
+        }
+    }
+}
+
+#[test]
 fn parts_have_their_roles() {
     use accesskit::Role;
     let (gui, _) = shown("1. a\n2. [x] b\n\n> c\n\n| d |\n|---|\n| e |\n\n```\nf\n```\n\n- g");

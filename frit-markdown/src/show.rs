@@ -28,11 +28,18 @@ impl Links {
     }
 }
 
+/// The least width that a table's columns are made narrower to, in grid units, with the padding of their cells: about
+/// 13 letters, so that few words are broken.
+const MIN_COLUMN_WIDTH: i32 = 32;
+
 /// What a node of a text is to assistive technology. It draws nothing itself.
 struct Part(Role);
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Role {
+    /// Nothing of its own: a block around a scroll area, whose frame would share a line with the one of a block beside
+    /// it.
+    Block,
     Code,
     Quote,
     List,
@@ -54,6 +61,7 @@ impl Widget for Part {
     fn draw(&mut self, _context: &mut DrawContext) {}
     fn accessibility(&self, node: &mut accesskit::Node, _context: &mut accessibility::AccessibilityContext) {
         match self.0 {
+            Role::Block => {}
             Role::Code => node.set_role(accesskit::Role::Code),
             Role::Quote => node.set_role(accesskit::Role::Blockquote),
             Role::List => node.set_role(accesskit::Role::List),
@@ -150,8 +158,8 @@ enum Parts {
     Text(WidgetId<Paragraph<String>>),
     Blocks(Blocks),
     Items(Vec<ShownItem>),
-    /// The text of each cell, by row.
-    Cells(Vec<Vec<WidgetId<Paragraph<String>>>>),
+    /// The grid of a table, inside its scroll area, and the text of each cell, by row.
+    Table(NodeId, Vec<Vec<WidgetId<Paragraph<String>>>>),
     None,
 }
 
@@ -201,17 +209,29 @@ impl Shown {
             }
             Block::Table(table) => {
                 let columns = table.columns.len();
-                let node = NodeBuilder::new()
+                let grid = NodeBuilder::new()
                     .modify_style(|style| {
-                        style.layout = Layout::Grid(Columns::Fitted(columns));
+                        style.layout = Layout::Grid(Columns::Fitted {
+                            columns,
+                            min_width: MIN_COLUMN_WIDTH,
+                        });
                         style.direction = Direction::Row;
                     })
-                    .surface(SurfaceRole::PANEL)
-                    .align_self(Align::Start)
                     .build_widget(gui, Part(Role::Table { rows: 0, columns }));
                 let mut cells = Vec::new();
-                update_cells(gui, node.into(), &mut cells, table, links);
-                (node.into(), Parts::Cells(cells))
+                update_cells(gui, grid.into(), &mut cells, table, links);
+                // The frame, as wide as the table. One with too many columns for the space there is scrolls.
+                let view = ScrollArea::builder()
+                    .horizontal_scroll()
+                    .fit_width()
+                    .unpadded()
+                    .child(grid)
+                    .build(gui);
+                let block = column(false)
+                    .align_self(Align::Start)
+                    .child(view)
+                    .build_widget(gui, Part(Role::Block));
+                (block.into(), Parts::Table(grid.into(), cells))
             }
             Block::Rule => (Separator::builder().build(gui).into(), Parts::None),
         };
@@ -236,8 +256,8 @@ impl Shown {
                 }
                 update_items(gui, self.node, items, list, links);
             }
-            (Parts::Cells(cells), Block::Table(old), Block::Table(table)) if old.columns == table.columns => {
-                update_cells(gui, self.node, cells, table, links);
+            (Parts::Table(grid, cells), Block::Table(old), Block::Table(table)) if old.columns == table.columns => {
+                update_cells(gui, *grid, cells, table, links);
             }
             _ => return Some(block),
         }

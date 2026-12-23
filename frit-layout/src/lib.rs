@@ -487,8 +487,18 @@ pub enum Columns {
     /// This many columns, each as wide as its widest child, as with [`Fixed`](Self::Fixed), if they all fit. Otherwise
     /// the widest are made narrower until they do, all to the same width, and their children are measured again in it.
     /// So in a table of text, a column of numbers or names stays whole, and those of sentences share the rest and wrap.
-    /// Children that need more than that width overflow the grid. The number must not be zero.
-    Fitted(usize),
+    /// The grid then fills its space: a column made narrower is as wide as its share, also if its wrapped text is not.
+    ///
+    /// Columns are made no narrower than `min_width`, so that words aren't broken into pieces: where even that is too
+    /// wide, the grid is wider than its space, for a scroll area that [offers it its width](Style::overflow_fits) to
+    /// scroll. Children that need more than their column's width overflow the grid.
+    Fitted {
+        /// How many columns. The number must not be zero.
+        columns: usize,
+        /// The least width, in grid units, that a wider column is made narrower to. Columns whose children are all
+        /// narrower stay as wide as those.
+        min_width: i32,
+    },
     /// This many columns that share the grid's width equally, whatever is in them, even if there are fewer children.
     /// Each child is measured in its column's width. The grid asks for no width itself, so what it is in gives it one,
     /// by stretching it, for example: the number of columns can then be chosen by that width, without the number
@@ -668,6 +678,10 @@ pub struct Style {
     /// measured with unbounded space, and their size doesn't count towards the node's measured size. Scroll areas
     /// use this. The children's full size is in [`Area::children_size`].
     pub overflow: BoolVector2D,
+    /// For each axis with [`overflow`](Self::overflow), whether the children are offered the node's own space first,
+    /// instead of unbounded space, so that text wraps in it and only what still doesn't fit overflows. The node is
+    /// then as long as its children are in unbounded space, if that fits, and otherwise as long as its space.
+    pub overflow_fits: BoolVector2D,
 
     /// How the node arranges its children.
     pub layout: Layout,
@@ -785,6 +799,7 @@ impl Default for Style {
             shrink: Shrink::No,
             align_self: None,
             overflow: BoolVector2D { x: false, y: false },
+            overflow_fits: BoolVector2D { x: false, y: false },
             layout: Layout::default(),
             direction: Direction::default(),
             main_align: Align::default(),
@@ -1067,23 +1082,35 @@ pub(crate) fn measure_node<Id: Key, Widget: LayoutWidget>(
     let metrics = &node.metrics;
     let box_size = metrics.box_size();
     let available_space = metrics.content_space(available_space);
-    let children_space = PhysicalSizeLimit::new(
-        if style.overflow.x {
-            Limit::Unbounded
-        } else {
-            available_space.width
-        },
-        if style.overflow.y {
-            Limit::Unbounded
-        } else {
-            available_space.height
-        },
-    );
-    let (children_size, measured) = style
-        .layout
-        .measure(nodes, children, id, children_space, units, context);
+    let (layout, overflow) = (style.layout, style.overflow);
+    let fits = overflow.and(style.overflow_fits);
+    // The children's space, unbounded along the axes in `unbounded`.
+    let space = |unbounded: BoolVector2D| {
+        PhysicalSizeLimit::new(
+            if unbounded.x {
+                Limit::Unbounded
+            } else {
+                available_space.width
+            },
+            if unbounded.y {
+                Limit::Unbounded
+            } else {
+                available_space.height
+            },
+        )
+    };
+    let mut size = PhysicalSize::zero();
+    if fits.any() {
+        // The size without wrapping, or the whole space. In a size between those, such as that of the wrapped text, the
+        // text would wrap again when it is laid out.
+        let (natural, _) = layout.measure(nodes, children, id, space(overflow), units, context);
+        let natural = available_space.clamp(natural);
+        size = fits.select_size(natural, size);
+    }
+    let (children_size, measured) =
+        layout.measure(nodes, children, id, space(overflow.and(fits.not())), units, context);
     let node = &mut nodes[id];
-    let mut size = node.style.overflow.select_size(PhysicalSize::zero(), children_size);
+    size = overflow.select_size(size, children_size);
     if let Some(widget) = node.widget.as_mut() {
         size = size.max(widget.measure(available_space, context));
     }

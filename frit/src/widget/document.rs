@@ -709,9 +709,9 @@ fn side_by_side(gui: &Gui, previous: NodeId, node: NodeId) -> bool {
             let in_rows = matches!(style.direction, Direction::Row | Direction::RowReverse);
             return match style.layout {
                 Layout::Box => in_rows,
-                Layout::Grid(Columns::Fixed(count) | Columns::Fitted(count) | Columns::Equal(count)) => {
-                    in_rows && a / count == b / count
-                }
+                Layout::Grid(
+                    Columns::Fixed(count) | Columns::Fitted { columns: count, .. } | Columns::Equal(count),
+                ) => in_rows && a / count == b / count,
                 Layout::Grid(Columns::Custom) => in_rows,
                 Layout::Grid(Columns::Fill) | Layout::Stack | Layout::Scroll => false,
             };

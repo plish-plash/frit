@@ -69,6 +69,7 @@ impl ScrollArea {
             node: NodeBuilder::new(),
             horizontal: false,
             vertical: false,
+            fit_width: false,
             for_list: false,
             unpadded: false,
         }
@@ -359,6 +360,7 @@ pub struct ScrollAreaBuilder {
     node: NodeBuilder,
     horizontal: bool,
     vertical: bool,
+    fit_width: bool,
     for_list: bool,
     /// Whether the content pads itself.
     unpadded: bool,
@@ -372,14 +374,27 @@ impl ScrollAreaBuilder {
         self.unpadded = true;
         self
     }
-    /// Leaves the padding to the content, for a feed, which has to know where its items are.
-    pub(crate) fn unpadded(mut self) -> Self {
+    /// Leaves the padding to the content, which then fills the frame: for a widget whose parts have padding of their
+    /// own, such as the cells of a table, with lines between them that reach the frame.
+    pub fn unpadded(mut self) -> Self {
         self.unpadded = true;
         self
     }
     /// Scrolls horizontally, with a scrollbar below the content.
+    ///
+    /// The content has all the width it asks for, so its text isn't wrapped, as lines of code shouldn't be. For
+    /// content that can be narrower, such as a table of text, use [`fit_width`](Self::fit_width) too.
     pub fn horizontal_scroll(mut self) -> Self {
         self.horizontal = true;
+        self
+    }
+    /// Offers the content the width of the scroll area first, so that its text wraps, and scrolls horizontally only
+    /// for what still doesn't fit, such as a grid whose [columns](Columns::Fitted) can't be narrower. The scroll area is
+    /// then as wide as its content where that fits without wrapping, and otherwise as wide as the space it has.
+    ///
+    /// Does nothing without [`horizontal_scroll`](Self::horizontal_scroll).
+    pub fn fit_width(mut self) -> Self {
+        self.fit_width = true;
         self
     }
     /// Scrolls vertically, with a scrollbar to the right of the content.
@@ -409,13 +424,14 @@ impl ScrollAreaBuilder {
                 .build(gui);
             content = vec![padded];
         }
-        let (horizontal, vertical) = (self.horizontal, self.vertical);
+        let (horizontal, vertical, fit_width) = (self.horizontal, self.vertical, self.fit_width);
         let scroll = Rc::new(ScrollState::new());
         let area: NodeId = NodeBuilder::new()
             .modify_style(|style| {
                 style.direction = Direction::Column;
                 style.overflow.x = horizontal;
                 style.overflow.y = vertical;
+                style.overflow_fits.x = fit_width;
                 style.grow = true;
             })
             .children(content)

@@ -557,13 +557,14 @@ impl GridLayout {
         let gap = nodes[id].metrics.gap;
         let columns = match columns {
             Columns::Fixed(columns) => columns,
-            Columns::Fitted(columns) => {
+            Columns::Fitted { columns, min_width } => {
                 return Self::measure_fitted(
                     nodes,
                     children,
                     &child_ids,
                     available_space,
                     columns,
+                    (min_width * units.grid.get()).to_physical(units.scale),
                     horizontal,
                     gap,
                     units,
@@ -677,7 +678,7 @@ impl GridLayout {
         (size, measured)
     }
     /// Measures a grid of [`Columns::Fitted`]: every child in unbounded space, which gives the columns' natural widths,
-    /// and if those don't fit, the children again in the widths that do.
+    /// and if those don't fit, the children again in the widths that do, or in `min_width` pixels where that is more.
     #[allow(clippy::too_many_arguments)]
     fn measure_fitted<Id: Key, Widget: LayoutWidget>(
         nodes: &mut SlotMap<Id, Node<Id, Widget>>,
@@ -685,6 +686,7 @@ impl GridLayout {
         child_ids: &[Id],
         available_space: PhysicalSizeLimit,
         columns: usize,
+        min_width: i32,
         horizontal: bool,
         gap: i32,
         units: Units,
@@ -705,14 +707,14 @@ impl GridLayout {
                 units,
                 context,
             );
-            let sizes = Self::column_sizes(&measured, columns, horizontal);
+            let sizes = Self::fitted_sizes(&measured, columns, horizontal);
             set_length(&mut size, horizontal, sizes.iter().sum::<i32>() + gaps);
             (size, measured, sizes)
         };
         let (size, measured, natural) = measure_columns(&vec![Limit::Unbounded; columns]);
         match available_space.axis(horizontal) {
             Limit::Max(space) if length(size, horizontal) > space => {
-                let (size, measured, _) = measure_columns(&Self::fitted_columns(&natural, space - gaps));
+                let (size, measured, _) = measure_columns(&Self::fitted_columns(&natural, space - gaps, min_width));
                 (size, measured)
             }
             _ => (size, measured),
@@ -720,7 +722,8 @@ impl GridLayout {
     }
     /// The space that columns with the widths `natural`, which don't fit in `space`, are measured in: unbounded for
     /// those that are no wider than an equal share of what the narrower ones leave, and that share for the others.
-    fn fitted_columns(natural: &[i32], space: i32) -> Vec<Limit> {
+    /// Where the share is less than `min_width`, that is used instead.
+    fn fitted_columns(natural: &[i32], space: i32, min_width: i32) -> Vec<Limit> {
         let mut by_width: Vec<usize> = (0..natural.len()).collect();
         by_width.sort_by_key(|column| natural[*column]);
         let mut left = space.max(0);
@@ -737,10 +740,10 @@ impl GridLayout {
         let mut shares = GrowSpace::new(left, shared);
         (natural.iter())
             .map(|width| {
-                if *width <= share {
+                if *width <= share.max(min_width) {
                     Limit::Unbounded
                 } else {
-                    Limit::Max(shares.next())
+                    Limit::Max(shares.next().max(min_width))
                 }
             })
             .collect()
@@ -751,6 +754,17 @@ impl GridLayout {
         for (index, child) in measured.iter().enumerate() {
             let size = &mut sizes[index % columns];
             *size = length(child.size, horizontal).max(*size);
+        }
+        sizes
+    }
+    /// The width of each of `columns` fitted columns: that of its widest child, or, if it was made narrower, the width
+    /// it was given, though text that wraps is seldom as wide. So the grid fills its space, whatever is in it.
+    fn fitted_sizes<Id>(measured: &[ChildMeasurement<Id>], columns: usize, horizontal: bool) -> Vec<i32> {
+        let mut sizes = Self::column_sizes(measured, columns, horizontal);
+        for (size, child) in sizes.iter_mut().zip(measured) {
+            if let Limit::Max(given) = child.limit.axis(horizontal) {
+                *size = given.max(*size);
+            }
         }
         sizes
     }
@@ -888,13 +902,17 @@ impl GridLayout {
         let cross_align = style.cross_align;
         let gap = nodes[id].metrics.gap;
         // Only columns as wide as their children can grow: filled and equal columns are all the same.
-        let fixed = matches!(columns, Columns::Fixed(_) | Columns::Fitted(_));
+        let fixed = matches!(columns, Columns::Fixed(_) | Columns::Fitted { .. });
         let filled = matches!(columns, Columns::Fill);
         let custom = matches!(columns, Columns::Custom);
         let (columns, column_sizes) = match columns {
-            Columns::Fixed(columns) | Columns::Fitted(columns) => {
+            Columns::Fixed(columns) => {
                 let columns = columns.min(measured.len());
                 (columns, Self::column_sizes(measured, columns, horizontal))
+            }
+            Columns::Fitted { columns, .. } => {
+                let columns = columns.min(measured.len());
+                (columns, Self::fitted_sizes(measured, columns, horizontal))
             }
             Columns::Equal(columns) => (
                 columns,

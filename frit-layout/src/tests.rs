@@ -15,6 +15,8 @@ struct Fixed {
     laid_out: Option<PhysicalRect>,
     /// If set, the widget fits in less width than `size`, down to this, like a label that ellipsizes.
     shrinks_to: Option<i32>,
+    /// How wide it is where it has less space than its size, whatever that space is, as text that wraps can be.
+    wraps_to: Option<i32>,
     /// How many times it was measured.
     measures: usize,
     /// The widths it gives its columns in unbounded space. In less, the first gives way.
@@ -26,6 +28,11 @@ impl LayoutWidget for Fixed {
     fn measure(&mut self, available_space: PhysicalSizeLimit, _context: &mut ()) -> PhysicalSize {
         self.available = Some(available_space);
         self.measures += 1;
+        if let (Some(length), Some(width)) = (self.wraps_to, available_space.width.bound())
+            && width < self.size.width
+        {
+            return PhysicalSize::new(length, self.size.height);
+        }
         match (self.shrinks_to, available_space.width.bound()) {
             (Some(min), Some(width)) => PhysicalSize::new(width.clamp(min, self.size.width), self.size.height),
             _ => self.size,
@@ -845,7 +852,16 @@ fn the_children_of_a_column_with_no_width_are_dropped() {
 /// scrollbar 10 wide for vertical scrolling and one 5 tall for horizontal. Returns the scroll node, the content and the
 /// scrollbars.
 fn scroll(tree: &mut Tree, overflow: BoolVector2D, child: Id) -> (Id, Id, Option<Id>, Option<Id>) {
-    let content = tree.container(style(|s| s.overflow = overflow), &[child]);
+    scroll_fitting(tree, overflow, BoolVector2D { x: false, y: false }, child)
+}
+/// The same, with the child offered the content's space first along the axes in `fits`.
+fn scroll_fitting(
+    tree: &mut Tree,
+    overflow: BoolVector2D,
+    fits: BoolVector2D,
+    child: Id,
+) -> (Id, Id, Option<Id>, Option<Id>) {
+    let content = tree.container(style(|s| (s.overflow, s.overflow_fits) = (overflow, fits)), &[child]);
     let vertical = overflow.y.then(|| tree.leaf(10, 0));
     let horizontal = overflow.x.then(|| tree.leaf(0, 5));
     let children: Vec<Id> = [Some(content), vertical, horizontal].into_iter().flatten().collect();
@@ -862,6 +878,35 @@ fn scroll_hides_scrollbars_while_the_content_fits() {
     let vertical = vertical.unwrap();
     assert!(tree.area(vertical).dropped && tree.area(vertical).hidden);
     assert_eq!(tree.rect(content), rect(0, 0, 100, 50));
+}
+
+#[test]
+fn scroll_offers_its_width_to_content_that_fits_it() {
+    let horizontal = BoolVector2D { x: true, y: false };
+    // As wide as 80, and as narrow as 30.
+    for (width, frame, content_width, scrolls) in [(100, 80, 80, false), (50, 50, 50, false), (20, 20, 30, true)] {
+        let mut tree = Tree::default();
+        let child = tree.shrinking_leaf(Shrink::No, 80, 30);
+        let (scroll, content, _, bar) = scroll_fitting(&mut tree, horizontal, horizontal, child);
+        // In a column that doesn't stretch it, it is as wide as its content, up to the space there is.
+        let root = tree.container(
+            style(|s| {
+                s.direction = Direction::Column;
+                s.cross_align = Align::Start;
+            }),
+            &[scroll],
+        );
+        tree.layout(root, width, 50);
+        assert_eq!(tree.rect(scroll).width(), frame, "in {width}");
+        assert_eq!(tree.widget(child).available.unwrap().width, Limit::Max(frame));
+        assert_eq!(tree.area(content).children_size.width, content_width);
+        assert_eq!(!tree.area(bar.unwrap()).dropped, scrolls);
+        // Its height counts as in any container, with the scrollbar's.
+        assert_eq!(
+            tree.rect(scroll).height(),
+            tree.rect(child).height() + if scrolls { 5 } else { 0 }
+        );
+    }
 }
 
 #[test]
@@ -1143,6 +1188,10 @@ fn grid_uneven_columns_and_partial_last_row() {
 /// Lays out a grid of two rows of `columns`, each of which is as wide as its first number and gets as narrow as its
 /// second, in `width` pixels, with a gap of 2. Returns where each column starts and its width.
 fn fitted_columns(columns: &[(i32, i32)], width: i32) -> Vec<(i32, i32)> {
+    fitted_columns_at_least(columns, 0, width)
+}
+/// The same, with columns made no narrower than `min_width`.
+fn fitted_columns_at_least(columns: &[(i32, i32)], min_width: i32, width: i32) -> Vec<(i32, i32)> {
     let mut tree = Tree::default();
     let mut children = Vec::new();
     // The second row is narrower, so that the first gives the columns their widths.
@@ -1154,7 +1203,10 @@ fn fitted_columns(columns: &[(i32, i32)], width: i32) -> Vec<(i32, i32)> {
     }
     let grid = tree.container(
         style(|s| {
-            s.layout = Layout::Grid(Columns::Fitted(columns.len()));
+            s.layout = Layout::Grid(Columns::Fitted {
+                columns: columns.len(),
+                min_width,
+            });
             s.gap = 2;
         }),
         &children,
@@ -1201,11 +1253,63 @@ fn the_widest_fitted_columns_give_way() {
 }
 
 #[test]
+fn fitted_columns_have_a_least_width() {
+    let columns = [(10, 0), (50, 0), (30, 0)];
+    // It changes nothing while there is more space than that.
+    assert_eq!(fitted_columns_at_least(&columns, 20, 84), [(0, 10), (12, 40), (54, 30)]);
+    assert_eq!(fitted_columns_at_least(&columns, 20, 54), [(0, 10), (12, 20), (34, 20)]);
+    // Then the columns overflow, however little there is. A narrower one isn't made wider.
+    for width in [53, 30, 5] {
+        assert_eq!(
+            fitted_columns_at_least(&columns, 20, width),
+            [(0, 10), (12, 20), (34, 20)]
+        );
+    }
+    // One between the share and the least width stays whole.
+    assert_eq!(fitted_columns_at_least(&columns, 40, 60), [(0, 10), (12, 40), (54, 30)]);
+}
+
+#[test]
+fn narrowed_columns_fill_the_grid() {
+    let mut tree = Tree::default();
+    let number = tree.leaf(10, 10);
+    // Text whose lines are 25 long once it wraps.
+    let text = tree.leaf(50, 10);
+    tree.nodes[text].widget.as_mut().unwrap().wraps_to = Some(25);
+    let lines = [tree.leaf(0, 1), tree.leaf(0, 1)];
+    let grid = tree.container(
+        style(|s| {
+            s.layout = Layout::Grid(Columns::Fitted {
+                columns: 2,
+                min_width: 0,
+            });
+        }),
+        &[number, text, lines[0], lines[1]],
+    );
+    let root = tree.container(style(|s| s.main_align = Align::Start), &[grid]);
+    tree.layout(root, 50, 50);
+    assert_eq!(tree.rect(grid).width(), 50);
+    assert_eq!(tree.rect(number), rect(0, 0, 10, 10));
+    assert_eq!(tree.rect(lines[1]), rect(10, 10, 40, 1));
+    // Text that fits has the width it needs.
+    tree.layout(root, 100, 50);
+    assert_eq!(tree.rect(grid).width(), 60);
+}
+
+#[test]
 fn a_fitted_column_grows() {
     let mut tree = Tree::default();
     let a = tree.leaf(10, 10);
     let b = tree.leaf_with(style(|s| s.grow = true), 20, 10);
-    let root = tree.container(style(|s| s.layout = Layout::Grid(Columns::Fitted(2))), &[a, b]);
+    let root = tree.container(
+        style(|s| {
+            s.layout = Layout::Grid(Columns::Fitted {
+                columns: 2,
+                min_width: 0,
+            })
+        }),
+        &[a, b],
+    );
     tree.layout(root, 100, 50);
     assert_eq!(tree.rect(a), rect(0, 0, 10, 10));
     assert_eq!(tree.rect(b), rect(10, 0, 90, 10));
