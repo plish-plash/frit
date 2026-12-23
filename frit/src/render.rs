@@ -597,12 +597,12 @@ impl<'a> GuiRenderer<'a> {
     /// Draws `text` with the top left corner of its layout at `origin`, in `color`, except for spans with a color of
     /// their own. Lay the text out first ([`TextLayout::layout`]).
     pub fn draw_text(&mut self, text: &TextLayout, origin: PhysicalPoint, color: Rgba) {
-        self.draw_layout(text.parley(), (origin.x as f32, origin.y as f32), color);
+        self.draw_layout(text.parley(), text.text(), (origin.x as f32, origin.y as f32), color);
     }
-    /// Draws a parley layout with its top left corner at `origin`, in layout coordinates. Glyphs are rasterized into
-    /// the glyph atlas the first time they are drawn, at a quarter-pixel horizontal position, and lines outside the
-    /// current clip are skipped.
-    pub(crate) fn draw_layout(&mut self, layout: &Layout<TextBrush>, origin: (f32, f32), color: Rgba) {
+    /// Draws the parley layout of `text` with its top left corner at `origin`, in layout coordinates. Glyphs are
+    /// rasterized into the glyph atlas the first time they are drawn, at a quarter-pixel horizontal position, and lines
+    /// outside the current clip are skipped.
+    pub(crate) fn draw_layout(&mut self, layout: &Layout<TextBrush>, text: &str, origin: (f32, f32), color: Rgba) {
         let region = self.region();
         // The clip in layout coordinates, for skipping lines that can't be seen.
         let visible = region.clip.map(|clip| {
@@ -615,6 +615,7 @@ impl<'a> GuiRenderer<'a> {
             self.gpu,
             &self.resources.texture_config,
             layout,
+            text,
             origin,
             visible,
             |role| role.map_or(color, |role| colors.color(role)),

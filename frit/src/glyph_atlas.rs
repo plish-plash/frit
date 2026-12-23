@@ -342,6 +342,7 @@ impl GlyphAtlas {
     /// pixel horizontally, and at a whole pixel vertically. The backgrounds of code and the lines under links come
     /// before the glyphs, and the lines through deleted text after them.
     ///
+    /// `text` is what `layout` was made from: fonts have no glyph for its tabs, so nothing is drawn for them.
     /// `color` gives the color of a role, or of the text (`None`). With `visible`, the top and the bottom of what can
     /// be seen, lines outside it are skipped.
     #[allow(clippy::too_many_arguments, reason = "the two callers name each one")]
@@ -350,6 +351,7 @@ impl GlyphAtlas {
         gpu: Gpu,
         config: &TextureConfig,
         layout: &Layout<TextBrush>,
+        text: &str,
         origin: (f32, f32),
         visible: Option<(f32, f32)>,
         color: impl Fn(Option<ColorRole>) -> Rgba,
@@ -373,7 +375,9 @@ impl GlyphAtlas {
             }
             over.extend(decorations.over);
         }
+        let has_tabs = text.contains('\t');
         for line in layout.lines().filter(&is_visible) {
+            let mut tabs = has_tabs.then(|| tab_glyphs(&line, text));
             for item in line.items() {
                 let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
                     continue;
@@ -398,6 +402,9 @@ impl GlyphAtlas {
                     skew: synthesis.skew().unwrap_or(0.0).to_bits(),
                 };
                 for glyph in glyph_run.positioned_glyphs() {
+                    if tabs.as_mut().and_then(Iterator::next) == Some(true) {
+                        continue;
+                    }
                     let (left, subpixel) = subpixel_position(origin.0 + glyph.x);
                     let y = (origin.1 + glyph.y).round() as i32;
                     let key = GlyphKey {
@@ -446,6 +453,15 @@ impl GlyphAtlas {
             self.place_solid(gpu, config, snap(rect, origin), color(role), &mut draw);
         }
     }
+}
+
+/// Whether each glyph of `line` is a tab's, in the order of its glyph runs.
+fn tab_glyphs(line: &Line<TextBrush>, text: &str) -> impl Iterator<Item = bool> {
+    line.runs().flat_map(|run| run.visual_clusters()).flat_map(|cluster| {
+        // Text shortened with an ellipsis is as `text` up to that.
+        let is_tab = text.get(cluster.text_range()) == Some("\t");
+        cluster.glyphs().map(move |_| is_tab)
+    })
 }
 
 /// A solid rectangle of a line of text, relative to the corner of its layout, and the role it is colored in, or `None`
@@ -608,6 +624,46 @@ mod tests {
     fn plain_text_has_no_solid_rectangles() {
         let text = [("plain ", SpanStyle::default()), ("bold", SpanStyle::weight(600))];
         assert_eq!(decorations(&text, None), [Decorations::default()]);
+    }
+
+    #[test]
+    fn only_the_glyphs_of_tabs_are_left_out() {
+        let plain = SpanStyle::default();
+        let bold = SpanStyle::weight(600);
+        let font = Font {
+            size: 16.0,
+            line_height: 20.0,
+            weight: 400,
+            code: false,
+        };
+        // Inter has no Hebrew, so those are missing glyphs too.
+        for (spans, tabs) in [
+            (
+                vec![("\ta fi\t", plain), ("\tb\n\t", bold), ("c\td", SpanStyle::code())],
+                5,
+            ),
+            (vec![("\u{5d0}\t\u{5d1} a\t", plain), ("b\u{5d2}\t\u{5d3}", bold)], 3),
+        ] {
+            let mut layout = TextLayout::new("");
+            layout.set_rich_text(spans);
+            layout.layout(Theme::light().font_system(), font, ScaleFactor::new(1.0), None);
+            let (mut left_out, mut missing) = (0, 0);
+            for line in layout.parley().lines() {
+                let glyphs = line.items().flat_map(|item| match item {
+                    PositionedLayoutItem::GlyphRun(run) => run.positioned_glyphs().map(|glyph| glyph.id).collect(),
+                    PositionedLayoutItem::InlineBox(_) => Vec::new(),
+                });
+                let glyphs: Vec<_> = glyphs.collect();
+                let is_tab: Vec<_> = tab_glyphs(&line, layout.text()).collect();
+                assert_eq!(glyphs.len(), is_tab.len());
+                assert!(glyphs.iter().zip(&is_tab).all(|(glyph, is_tab)| !is_tab || *glyph == 0));
+                left_out += is_tab.iter().filter(|is_tab| **is_tab).count();
+                missing += glyphs.iter().filter(|glyph| **glyph == 0).count();
+            }
+            assert_eq!(left_out, tabs);
+            let hebrew = layout.text().chars().filter(|c| *c > '\u{500}').count();
+            assert_eq!(missing, tabs + hebrew);
+        }
     }
 
     #[test]

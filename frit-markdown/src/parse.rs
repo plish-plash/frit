@@ -15,9 +15,6 @@ const STRONG: u16 = 600;
 /// out, which goes through the tree recursively, can take.
 const MAX_DEPTH: usize = 10;
 
-/// How many columns apart the tab stops of code are.
-const TAB_WIDTH: usize = 4;
-
 /// A part of a text, one below the other.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Block {
@@ -68,7 +65,7 @@ pub(crate) fn parse(text: &str) -> Vec<Block> {
         table: None,
     };
     if let Some(front_matter) = front_matter {
-        reader.add(Block::Code(expand_tabs(front_matter)));
+        reader.add(Block::Code(front_matter.to_string()));
     }
     let options = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     for event in Parser::new_ext(without_lone_marker(text), options) {
@@ -265,7 +262,7 @@ impl Reader {
             }
             TagEnd::CodeBlock => {
                 if let Some(code) = self.code.take() {
-                    self.add(Block::Code(expand_tabs(code.strip_suffix('\n').unwrap_or(&code))));
+                    self.add(Block::Code(code.strip_suffix('\n').unwrap_or(&code).to_string()));
                 }
             }
             TagEnd::HtmlBlock => {
@@ -350,26 +347,6 @@ impl Reader {
     }
 }
 
-/// `code` with spaces up to the next tab stop in place of each tab, for which `frit` has no glyph.
-fn expand_tabs(code: &str) -> String {
-    let mut expanded = String::with_capacity(code.len());
-    let mut column = 0;
-    for c in code.chars() {
-        match c {
-            '\t' => {
-                let width = TAB_WIDTH - column % TAB_WIDTH;
-                expanded.extend(std::iter::repeat_n(' ', width));
-                column += width;
-            }
-            _ => {
-                expanded.push(c);
-                column = if c == '\n' { 0 } else { column + 1 };
-            }
-        }
-    }
-    expanded
-}
-
 fn heading_level(level: pulldown_cmark::HeadingLevel) -> HeadingLevel {
     use pulldown_cmark::HeadingLevel as Level;
     match level {
@@ -431,7 +408,7 @@ impl Inline {
         );
     }
     fn push_styled(&mut self, text: &str, style: SpanStyle) {
-        // See `expand_tabs`.
+        // As in a browser, where any space between words is one space.
         let text = &text.replace('\t', " ");
         if text.is_empty() {
             return;

@@ -148,7 +148,7 @@ fn blocks() {
     );
     // One that hasn't ended is code already.
     assert_eq!(parse("```\na"), [code("a")]);
-    assert_eq!(parse("```\n\ta\nbc\td\n```"), [code("    a\nbc  d")]);
+    assert_eq!(parse("```\n\ta\nbc\td\n```"), [code("\ta\nbc\td")]);
 }
 
 #[test]

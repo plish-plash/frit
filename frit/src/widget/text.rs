@@ -421,6 +421,9 @@ fn drive<R>(
 /// there is no space for that, it scrolls, with a scrollbar inside its frame: with the wheel, and to follow the caret,
 /// which Page Up and Page Down then move by a page. It asks the scroll areas around it to follow the caret too.
 ///
+/// A tab in the text is a gap about one character wide for now, rather than reaching to a tab stop as in a label: the
+/// text layout library's editor has no tab stops yet (<https://github.com/linebender/parley/pull/934>).
+///
 /// Screen readers see the text as one run per line, with the caret and selection, and can move them.
 ///
 /// A password field, from [`TextField::password_builder`], shows a mask character (•) for each character, and its
@@ -1395,7 +1398,7 @@ impl<K: TextKind> Widget for TextField<K> {
             fill(renderer, *rect, selection);
         }
         if let Some(layout) = self.layout_ref() {
-            renderer.draw_layout(layout, (left, top), foreground);
+            renderer.draw_layout(layout, self.editor.raw_text(), (left, top), foreground);
         }
         for (rect, _) in highlights.iter().filter(|(_, underline)| *underline) {
             fill(renderer, *rect, foreground);

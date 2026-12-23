@@ -126,6 +126,9 @@ pub struct TextLine {
 /// with [`GuiRenderer::draw_text`](crate::render::GuiRenderer::draw_text). A host draws it without a widget with a
 /// [`TextAtlas`](crate::render::TextAtlas).
 ///
+/// A tab reaches to the next tab stop: every 4 characters in code, and every 8 spaces in other text, from the start of
+/// the line, however it is wrapped or aligned.
+///
 /// Sizes are physical pixels: the font's logical sizes are scaled when the text is shaped.
 pub struct TextLayout {
     text: String,
@@ -388,6 +391,10 @@ pub(crate) fn line_extent(metrics: &LineMetrics, is_rtl: bool) -> (f32, f32) {
     (left, left + metrics.advance - metrics.hanging_advance)
 }
 
+/// How many spaces apart the tab stops of text are, and those of code.
+const TAB_WIDTH: f32 = 8.0;
+const CODE_TAB_WIDTH: f32 = 4.0;
+
 /// What shortened text ends in.
 const ELLIPSIS: &str = "…";
 
@@ -413,12 +420,78 @@ pub(crate) fn typeface(font_system: &FontSystem, code: bool, weight: u16) -> [St
     }
 }
 
-/// Shapes `text`, with `spans` styled, in the font and scale of `shaped`, into `layout`.
+/// Shapes `text`, with `spans` styled, in the font and scale of `shaped`, into `layout`, with its tabs reaching to tab
+/// stops.
 fn build(
     font_system: &FontSystem,
     shaped: Shaped,
     text: &str,
     spans: &[(Range<usize>, SpanStyle)],
+    layout: &mut Layout<TextBrush>,
+) {
+    shape(font_system, shaped, text, spans, &[], layout);
+    if text.contains('\t') {
+        // Parley has no tab stops (https://github.com/linebender/parley/pull/934 would add them), so the text is shaped
+        // to learn where each tab starts, and again with space after each.
+        layout.break_all_lines(None);
+        let tabs = tab_spacing(font_system, shaped, text, spans, layout);
+        shape(font_system, shaped, text, spans, &tabs, layout);
+    }
+}
+
+/// The space to add after each tab of `text`, in logical pixels, for the next character to be at a tab stop. `layout`
+/// is the text without that space, in lines that only newlines break.
+fn tab_spacing(
+    font_system: &FontSystem,
+    shaped: Shaped,
+    text: &str,
+    spans: &[(Range<usize>, SpanStyle)],
+    layout: &Layout<TextBrush>,
+) -> Vec<(Range<usize>, f32)> {
+    let space = |code: bool| {
+        let font = Font { code, ..shaped.font };
+        let mut layout = Layout::new();
+        shape(font_system, Shaped { font, ..shaped }, " ", &[], &[], &mut layout);
+        layout.break_all_lines(None);
+        Cluster::from_byte_index(&layout, 0).map_or(0.0, |space| space.advance())
+    };
+    let spaces = [space(false), space(true)];
+    let mut tabs = Vec::new();
+    // How far the text goes along its line.
+    let mut x = 0.0;
+    let mut cluster = Cluster::from_byte_index(layout, 0);
+    while let Some(current) = cluster {
+        let range = current.text_range();
+        if current.is_hard_line_break() {
+            x = 0.0;
+        } else if text.get(range.clone()) == Some("\t") {
+            // The spans are in order, one after the other.
+            let span = spans.get(spans.partition_point(|(span, _)| span.end <= range.start));
+            let code = shaped.font.code || span.is_some_and(|(_, style)| style.code);
+            let space = spaces[usize::from(code)];
+            let interval = space * if code { CODE_TAB_WIDTH } else { TAB_WIDTH };
+            let mut stop = ((x / interval).floor() + 1.0) * interval;
+            // One too close to be seen as a gap, or that the text has just reached, is skipped.
+            if stop - x < space / 2.0 {
+                stop += interval;
+            }
+            tabs.push((range, (stop - x - current.advance()) / shaped.scale.get()));
+            x = stop;
+        } else {
+            x += current.advance();
+        }
+        cluster = current.next_logical();
+    }
+    tabs
+}
+
+/// Shapes `text` as [`build`] does, with space added after each of `tabs`, in logical pixels.
+fn shape(
+    font_system: &FontSystem,
+    shaped: Shaped,
+    text: &str,
+    spans: &[(Range<usize>, SpanStyle)],
+    tabs: &[(Range<usize>, f32)],
     layout: &mut Layout<TextBrush>,
 ) {
     let Shaped { font, scale } = shaped;
@@ -458,6 +531,10 @@ fn build(
             code: style.code,
         };
         builder.push(StyleProperty::Brush(brush), range.clone());
+    }
+    for (tab, space) in tabs {
+        // In a cursive script such as Arabic, parley adds none, and the tab stays as wide as the glyph it lacks.
+        builder.push(StyleProperty::LetterSpacing(*space), tab.clone());
     }
     builder.build_into(layout, text);
 }
@@ -527,6 +604,66 @@ mod tests {
         let mixed = width(FONT, &[("one ", plain), ("iiii", SpanStyle::code()), ("x", plain)]);
         let around = width(FONT, &[("one ", plain), ("x", plain)]);
         assert!((mixed - around - code).abs() < 0.5, "{mixed} {around} {code}");
+    }
+
+    /// Where the character at each byte in `indices` starts along its line, in spaces of `font`.
+    fn columns(font: Font, spans: &[(&str, SpanStyle)], scale: f32, indices: &[usize]) -> Vec<f32> {
+        let space = width(font, &[("i i", SpanStyle::default())]) - 2.0 * width(font, &[("i", SpanStyle::default())]);
+        let mut layout = TextLayout::new("");
+        layout.set_rich_text(spans.iter().copied());
+        layout.layout(Theme::light().font_system(), font, ScaleFactor::new(scale), None);
+        let x = |index: &usize| {
+            let cursor = Cursor::from_byte_index(layout.parley(), *index, Affinity::Downstream);
+            cursor.geometry(layout.parley(), 1.0).x0 as f32
+        };
+        let columns = indices.iter().map(|index| x(index) / (space * scale));
+        columns.map(|column| (column * 10.0).round() / 10.0).collect()
+    }
+
+    #[test]
+    fn tabs_reach_tab_stops() {
+        let code_font = Font { code: true, ..FONT };
+        let plain = SpanStyle::default();
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            // From the start of each line, and to the next stop from one.
+            let text = "\ta\tb\nabc\td\nabcd\te\t\tf";
+            let indices: Vec<usize> = ["a\tb", "b\n", "d\n", "e\t", "f"]
+                .map(|found| text.rfind(found).unwrap())
+                .to_vec();
+            assert_eq!(
+                columns(code_font, &[(text, plain)], scale, &indices),
+                [4.0, 8.0, 4.0, 8.0, 16.0]
+            );
+            assert_eq!(columns(FONT, &[("\ta\tb", plain)], scale, &[1, 3]), [8.0, 16.0]);
+        }
+        // A span of code has the stops of code.
+        let spans = [("i ", plain), ("\ta", SpanStyle::code())];
+        let code_space = width(code_font, &[("aaaa", plain)]) / 4.0;
+        let mut layout = TextLayout::new("");
+        layout.set_rich_text(spans);
+        layout.layout(Theme::light().font_system(), FONT, ScaleFactor::new(1.0), None);
+        assert!((layout.range_rects(3..4)[0].min.x - 4.0 * code_space).abs() < 0.1);
+    }
+
+    #[test]
+    fn wrapping_keeps_the_width_of_tabs() {
+        let mut layout = TextLayout::new("one two three four\tfive");
+        let mut five = |width| {
+            layout.layout(Theme::light().font_system(), FONT, ScaleFactor::new(1.0), width);
+            (layout.range_rects(13..18)[0].max.x, layout.range_rects(19..23)[0])
+        };
+        let (four_end, on_one_line) = five(None);
+        let gap = on_one_line.min.x - four_end;
+        assert!(gap > 0.0);
+        let (four_end, wrapped) = five(Some(110));
+        assert!(wrapped.min.y > 0.0);
+        assert!((wrapped.min.x - four_end - gap).abs() < 0.1);
+        // Text that is shortened has its tabs too.
+        layout.set_overflow(TextOverflow::Ellipsis);
+        layout.set_text("a\tbcdefghijklmnop");
+        layout.layout(Theme::light().font_system(), FONT, ScaleFactor::new(1.0), Some(100));
+        assert!(layout.is_shortened());
+        assert!(layout.range_rects(2..3)[0].min.x > 20.0);
     }
 
     #[test]

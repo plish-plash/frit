@@ -139,6 +139,7 @@ impl TextAtlas {
             gpu,
             &self.config,
             text.parley(),
+            text.text(),
             (origin.x, origin.y),
             None,
             color,
