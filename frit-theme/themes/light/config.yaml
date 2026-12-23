@@ -12,6 +12,8 @@ colors:
   accent: "#528aae"
   selection: "#c1e6ff"
   separator: "#d9d9d9"
+  link: "#336a8c"
+  code.background: "#f0f0f0"
 metrics:
   grid: 4
   spacing.related: 8

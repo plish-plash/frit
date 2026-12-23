@@ -6,6 +6,8 @@ use super::*;
 fn setting_what_is_shown_changes_nothing() {
     let mut gui = test_gui();
     let label = Label::builder("Name").color(ColorRole::FOREGROUND_DIM).build(&mut gui);
+    let link = || ["See ".into(), Span::link("the guide", 1), Span::code("frit")];
+    let paragraph = Paragraph::builder(link()).build(&mut gui, |_, _| {});
     let field = TextField::builder("Name").text("Ada").build(&mut gui, |_, _| {});
     let check_box = Button::checkbox_builder("On").toggled(true).build(&mut gui, |_, _| {});
     let content = Label::builder("Window").build(&mut gui);
@@ -48,6 +50,7 @@ fn setting_what_is_shown_changes_nothing() {
         &mut gui,
         &[
             label.into(),
+            paragraph.into(),
             field.into(),
             check_box.into(),
             content_button.into(),
@@ -73,6 +76,7 @@ fn setting_what_is_shown_changes_nothing() {
 
     label.set_text(&mut gui, "Name");
     label.set_color(&mut gui, Some(ColorRole::FOREGROUND_DIM));
+    paragraph.set_spans(&mut gui, link());
     field.set_text(&mut gui, "Ada");
     check_box.set_toggled(&mut gui, true);
     content_button.set_selected(&mut gui, false);

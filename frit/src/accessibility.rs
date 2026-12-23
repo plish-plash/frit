@@ -52,7 +52,8 @@ pub struct AccessibilityContext<'a> {
     node: NodeId,
     area: &'a Area,
     offset: PhysicalVector,
-    children: Vec<(AccessId, AccessNode)>,
+    /// The nodes the widget added, each with where it goes among the node's children, or `None` for last.
+    children: Vec<(AccessId, AccessNode, Option<usize>)>,
 }
 
 impl AccessibilityContext<'_> {
@@ -73,7 +74,7 @@ impl AccessibilityContext<'_> {
         let slot = self.node.data().as_ffi() & 0xffff_ffff;
         AccessId(slot | (((index as u64 + 1) * 2) << 32))
     }
-    /// The index of a child added with [`add_child`](Self::add_child), from its id, or `None` if the id isn't one of a
+    /// The index of a child added with [`add_child`](Self::add_child), counting only those, from its id, or `None` if the id isn't one of a
     /// child added this way. Widgets use it to find which of their children an action is for.
     pub fn child_index(id: AccessId) -> Option<usize> {
         let high = id.0 >> 32;
@@ -82,9 +83,31 @@ impl AccessibilityContext<'_> {
     /// Adds `node` as the next child of the widget's node, after the nodes of its children in the tree, and returns
     /// its id.
     pub fn add_child(&mut self, node: AccessNode) -> AccessId {
+        self.push(node, None)
+    }
+    /// Adds `node` as [`add_child`](Self::add_child) does, but as the `index`th child of the widget's node, before the
+    /// children that are there by then: those of the widget's children in the tree that are shown, and what was added
+    /// before. A paragraph puts its text between its links with it.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `index` is greater than the number of children by then, once the widget returns.
+    pub fn insert_child(&mut self, index: usize, node: AccessNode) -> AccessId {
+        self.push(node, Some(index))
+    }
+    fn push(&mut self, node: AccessNode, index: Option<usize>) -> AccessId {
         let id = self.child_id(self.children.len());
-        self.children.push((id, node));
+        self.children.push((id, node, index));
         id
+    }
+}
+
+/// The text that a node of the kinds that show text adds to the name of what it is inside.
+fn label_text(node: &AccessNode) -> Option<&str> {
+    match node.role() {
+        Role::Label => node.value(),
+        Role::Link => node.label(),
+        _ => None,
     }
 }
 
@@ -208,14 +231,13 @@ impl Gui {
         {
             access.push_labelled_by(access_id(*label));
         }
+        // The text in each child, in the order of the children.
         let mut text = Vec::new();
         let child_region = Gui::child_region(node, region);
         for child in self.children.get(id).into_iter().flatten() {
             if let Some((child_id, child_text)) = self.access_node(*child, child_region, nodes) {
                 access.push_child(child_id);
-                if !child_text.is_empty() {
-                    text.push(child_text);
-                }
+                text.push(child_text);
             }
         }
         if let Some(widget) = node.widget.as_ref() {
@@ -234,9 +256,15 @@ impl Gui {
                 access.set_disabled();
                 access.clear_actions();
             }
-            for (child_id, child) in context.children {
-                access.push_child(child_id);
-                nodes.push((child_id, child));
+            if !context.children.is_empty() {
+                let mut children = access.children().to_vec();
+                for (child_id, child, index) in context.children {
+                    let index = index.unwrap_or(children.len());
+                    children.insert(index, child_id);
+                    text.insert(index, label_text(&child).unwrap_or_default().to_string());
+                    nodes.push((child_id, child));
+                }
+                access.set_children(children);
             }
         }
         if self.tables.context_menus.contains_key(id) && self.is_enabled(id) {
@@ -244,12 +272,16 @@ impl Gui {
         }
         if access.is_hidden() {
             text.clear();
-        } else if access.role() == Role::Label
-            && let Some(value) = access.value()
-        {
+        } else if let Some(value) = label_text(&access) {
             text.insert(0, value.to_string());
         }
-        let text = text.join(" ");
+        // The parts of a paragraph have their own spaces.
+        let text = if access.role() == Role::Paragraph {
+            text.concat()
+        } else {
+            text.retain(|text| !text.is_empty());
+            text.join(" ")
+        };
         if access.label().is_none() && named_by_content(access.role()) && !text.is_empty() {
             access.set_label(text.clone());
         }

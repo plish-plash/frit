@@ -5,8 +5,8 @@ use std::ops::Range;
 use euclid::{Box2D, point2};
 use frit_theme::TextBrush;
 use parley::{
-    Alignment, AlignmentOptions, Cluster, FontFeatures, FontStyle, FontWeight, Layout, LineHeight, OverflowWrap,
-    StyleProperty,
+    Affinity, Alignment, AlignmentOptions, Cluster, Cursor, FontFeatures, FontStyle, FontWeight, Layout, LineHeight,
+    LineMetrics, OverflowWrap, Selection, StyleProperty,
 };
 
 use crate::{ColorRole, Font, FontSystem, Physical, PhysicalSize, ScaleFactor, ToPhysical};
@@ -55,11 +55,15 @@ pub struct SpanStyle {
     pub weight: Option<u16>,
     /// Italic. A theme without italic fonts gets slanted glyphs.
     pub italic: bool,
-    /// The color role the span is drawn in, instead of the text's color.
+    /// The color role the span is drawn in, instead of the text's color. Text in [`ColorRole::LINK`] is underlined.
     pub color: Option<ColorRole>,
     /// Code, such as a command or a name in a program: drawn in the theme's code fonts, at the size and weight of the
-    /// text around it. For text that is all code, use [`FontRole::CODE`](crate::FontRole::CODE).
+    /// text around it, with [`ColorRole::CODE_BACKGROUND`] behind it. For text that is all code, use
+    /// [`FontRole::CODE`](crate::FontRole::CODE).
     pub code: bool,
+    /// Text that was deleted or no longer applies, with a line through it. Don't rely on the line alone where it
+    /// matters: assistive technology doesn't read it.
+    pub strikethrough: bool,
 }
 
 impl SpanStyle {
@@ -81,6 +85,13 @@ impl SpanStyle {
     pub fn code() -> Self {
         SpanStyle {
             code: true,
+            ..Default::default()
+        }
+    }
+    /// Text with a line through it.
+    pub fn strikethrough() -> Self {
+        SpanStyle {
+            strikethrough: true,
             ..Default::default()
         }
     }
@@ -331,10 +342,7 @@ impl TextLayout {
         let layout = self.shown();
         layout.lines().map(|line| {
             let metrics = line.metrics();
-            // The spaces a line ends in are on its left in right-to-left text.
-            let spaces_before = if layout.is_rtl() { metrics.hanging_advance } else { 0.0 };
-            let left = metrics.inline_min_coord + metrics.offset + spaces_before;
-            let right = left + metrics.advance - metrics.hanging_advance;
+            let (left, right) = line_extent(metrics, layout.is_rtl());
             TextLine {
                 rect: Box2D::new(
                     point2(left, metrics.block_min_coord),
@@ -343,6 +351,23 @@ impl TextLayout {
                 baseline: metrics.baseline,
             }
         })
+    }
+    /// Where the text in `range`, in bytes, is shown at the last [`layout`](Self::layout): the parts of the lines it is
+    /// on, from the top, as high as the lines, without the spaces that lines end in. A line of text in both directions
+    /// can have several. Empty for text that takes no room, and for text cut off by an ellipsis.
+    pub fn range_rects(&self, range: Range<usize>) -> Vec<Box2D<f32, Physical>> {
+        let layout = self.shown();
+        let anchor = Cursor::from_byte_index(layout, range.start, Affinity::Downstream);
+        let focus = Cursor::from_byte_index(layout, range.end, Affinity::Upstream);
+        let lines: Vec<TextLine> = self.lines().collect();
+        (Selection::new(anchor, focus).geometry(layout).into_iter())
+            .filter_map(|(rect, line)| {
+                let line = lines.get(line)?.rect;
+                let min = (rect.x0 as f32).max(line.min.x);
+                let max = (rect.x1 as f32).min(line.max.x);
+                (max > min).then(|| Box2D::new(point2(min, line.min.y), point2(max, line.max.y)))
+            })
+            .collect()
     }
     /// The height of a line in the font the text was last laid out in, in physical pixels.
     pub fn line_height(&self) -> i32 {
@@ -354,6 +379,13 @@ impl TextLayout {
     pub(crate) fn parley(&self) -> &Layout<TextBrush> {
         self.shown()
     }
+}
+
+/// The left and the right of a line's text, without the spaces it ends in, which are on its left in right-to-left text.
+pub(crate) fn line_extent(metrics: &LineMetrics, is_rtl: bool) -> (f32, f32) {
+    let spaces_before = if is_rtl { metrics.hanging_advance } else { 0.0 };
+    let left = metrics.inline_min_coord + metrics.offset + spaces_before;
+    (left, left + metrics.advance - metrics.hanging_advance)
 }
 
 /// What shortened text ends in.
@@ -410,10 +442,22 @@ fn build(
             for property in typeface(font_system, true, style.weight.unwrap_or(font.weight)) {
                 builder.push(property, range.clone());
             }
+            // Every line is as high as the text's own font makes it. The code font's line, with its letters at the same
+            // height, would reach a little past that, and make the lines with code higher than the others.
+            builder.push(StyleProperty::LineHeight(LineHeight::Absolute(0.0)), range.clone());
         }
-        if let Some(color) = style.color {
-            builder.push(StyleProperty::Brush(Some(color)), range.clone());
+        if style.strikethrough {
+            builder.push(StyleProperty::Strikethrough(true), range.clone());
         }
+        // A link isn't told by its color alone.
+        if style.color == Some(ColorRole::LINK) {
+            builder.push(StyleProperty::Underline(true), range.clone());
+        }
+        let brush = TextBrush {
+            color: style.color,
+            code: style.code,
+        };
+        builder.push(StyleProperty::Brush(brush), range.clone());
     }
     builder.build_into(layout, text);
 }
@@ -483,6 +527,49 @@ mod tests {
         let mixed = width(FONT, &[("one ", plain), ("iiii", SpanStyle::code()), ("x", plain)]);
         let around = width(FONT, &[("one ", plain), ("x", plain)]);
         assert!((mixed - around - code).abs() < 0.5, "{mixed} {around} {code}");
+    }
+
+    #[test]
+    fn code_leaves_lines_as_high_as_they_are() {
+        let plain = SpanStyle::default();
+        let code = SpanStyle::code();
+        for scale in [1.0, 1.25, 1.5, 2.0] {
+            for size in [12.0, 14.0, 16.0, 20.0] {
+                let font = Font {
+                    size,
+                    line_height: size + 6.0,
+                    ..FONT
+                };
+                // With code in a line, alone in one, and in none.
+                let spans = [("run ", plain), ("cargo\ndoc", code), ("\nplain", plain)];
+                let lay_out = |spans: &[(&str, SpanStyle)]| {
+                    let mut layout = TextLayout::new("");
+                    layout.set_rich_text(spans.iter().copied());
+                    layout.layout(Theme::light().font_system(), font, ScaleFactor::new(scale), None);
+                    let lines = layout
+                        .lines()
+                        .map(|line| (line.rect.min.y, line.rect.max.y, line.baseline));
+                    lines.collect::<Vec<_>>()
+                };
+                let without = lay_out(&spans.map(|(text, _)| (text, plain)));
+                assert_eq!(lay_out(&spans), without, "{size} at {scale}");
+            }
+        }
+    }
+
+    #[test]
+    fn ranges_are_found_on_each_line() {
+        let mut layout = TextLayout::new("one two three");
+        layout.layout(Theme::light().font_system(), FONT, ScaleFactor::new(1.0), Some(70));
+        let lines: Vec<TextLine> = layout.lines().collect();
+        assert_eq!(lines.len(), 2);
+        let rects = layout.range_rects(4..13);
+        assert_eq!(rects.len(), 2);
+        assert!(rects[0].min.x > 0.0);
+        // Up to the last letter, without the space after it.
+        assert_eq!(rects[0].max, lines[0].rect.max);
+        assert_eq!(rects[1], lines[1].rect);
+        assert_eq!(layout.range_rects(4..4), []);
     }
 
     #[test]

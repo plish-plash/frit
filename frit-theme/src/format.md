@@ -58,6 +58,8 @@ A theme must define these roles, or roles they fall back to. Apps can use roles 
 | `accent` | The theme's accent. The built-in themes draw focus and the default button in it. |
 | `selection` | The background of selected text. |
 | `separator` | Separators. |
+| `link` | Links inside text, which frit underlines: readable on the backgrounds, the surfaces and `code.background`. On a highlight, such as a selected list row, frit draws the foreground instead. |
+| `code.background` | Behind code inside other text, such as a command in a sentence. Text should be readable on it. It isn't drawn on a highlight. |
 
 | Font role | Used for |
 |---|---|

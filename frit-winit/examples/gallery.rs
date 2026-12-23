@@ -337,7 +337,33 @@ fn text_page(gui: &mut Gui, status: Status) -> NodeId {
         .child(zoom)
         .build(gui);
     let lines = GroupBox::builder("Several Lines").grow().child(row).build(gui);
-    page().child(top).child(lines).build(gui)
+
+    // A paragraph is text with links in it, each standing for a value of the app's own: here, what the status shows.
+    let help = Paragraph::builder([
+        "Text can have ".into(),
+        ("weights", SpanStyle::weight(600)).into(),
+        ", ".into(),
+        ("italics", SpanStyle::italic()).into(),
+        ", ".into(),
+        ("corrections", SpanStyle::strikethrough()).into(),
+        " and code, such as ".into(),
+        Span::code("cargo doc --open"),
+        ", which shows ".into(),
+        Span::link("frit's documentation", "the documentation"),
+        ". Press Tab to go through the links, such as this one to ".into(),
+        Span::rich_link(
+            [
+                ("the source of ", SpanStyle::default()),
+                ("Paragraph", SpanStyle::code()),
+            ],
+            "the source",
+        ),
+        ", which goes on to the next line where the window is narrow, and Enter to open one.".into(),
+    ])
+    .build(gui, move |mut context, target| {
+        status.set_text(context.gui(), &format!("This would open {target}."));
+    });
+    page().child(top).child(lines).child(help).build(gui)
 }
 
 /// The Sun, a planet or a moon.

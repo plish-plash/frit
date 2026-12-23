@@ -56,14 +56,14 @@ Depth is a convention for how the edges of controls are drawn. It suggests a sli
 | (white, black) | | Highlights | Shadows |
 | 1 | App background | Raised fills | Inset fills (fields, tracks, pressed controls); buttons' borders; the active window's title bar |
 | 2 | Subtle background | The window, panels, popups, an inactive window's title bar and the active tab | The same |
-| 3 | Element background | Inset fills | The highlight inside an inset control |
+| 3 | Element background | Inset fills; the background of code | The highlight inside an inset control; the background of code |
 | 4 | Hovered element | Hovered list rows and steppers; the active window's title bar | Hovered list rows, steppers and title bar buttons; raised fills |
 | 5 | Pressed or selected element | The selection and the progress bar, in blue; pressed steppers; a hovered splitter | The same; pressed title bar buttons; hovered raised fills |
 | 6 | Subtle borders | Containers' lines and separators; the shadow inside an inset control; a pressed splitter; the active title bar's hovered buttons | Containers' lines and separators; a pressed splitter; raised controls' highlights |
 | 7 | Borders of controls | Buttons' borders; the active title bar's pressed buttons | Hovered raised controls' highlights |
 | 8 | Strong borders | Fields' frames, the active window's frame, grip lines and the progress bar's border; buttons' shadows and hovered borders | Fields' frames, the active window's frame, grip lines and the progress bar's border |
 | 10 | Solid color | The accent (the focus ring) in blue, and drop targets in green | |
-| 11 | Low-contrast text | Dim text, and an inactive window's title and title bar icons | The same; the accent and drop targets |
+| 11 | Low-contrast text | Dim text, and an inactive window's title and title bar icons; links, in blue | The same; the accent and drop targets |
 | 12 | High-contrast text | Text | Text |
 
 - **Contrast is checked with APCA** (DESIGN.md, Color and contrast), by tests in `frit-theme`. Where a role's step falls short, it takes the first step that meets it: the accent is step 10 in the light theme and 11 in the dark, since APCA rates light on dark lower than dark on light.

@@ -249,8 +249,8 @@ impl WidgetId<Label> {
             label.set_color(role);
         }
     }
-    /// Replaces the text with spans that each have a style of their own: a weight, italic or a color role. The rest of
-    /// the text has the label's font role and color. Requests layout, as [`set_text`](Self::set_text) does. Does nothing
+    /// Replaces the text with spans that each have a style of their own, such as a weight or code. The rest of the text
+    /// has the label's font role and color. For text with links, use a [`Paragraph`]. Requests layout, as [`set_text`](Self::set_text) does. Does nothing
     /// if the label has been deleted.
     pub fn set_rich_text<'s>(&self, gui: &mut Gui, spans: impl IntoIterator<Item = (&'s str, SpanStyle)>) {
         if let Some(label) = gui.get_widget_mut(*self) {

@@ -15,9 +15,14 @@ use parley::{
 
 use crate::ColorRole;
 
-/// The brush of text laid out with a [`FontSystem`]: the color role of a span, or `None` for the color the text is
-/// drawn in (such as the foreground).
-pub type TextBrush = Option<ColorRole>;
+/// The brush of text laid out with a [`FontSystem`]: what a span is drawn with, besides its font.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct TextBrush {
+    /// The color role of the span, or `None` for the color the text is drawn in (such as the foreground).
+    pub color: Option<ColorRole>,
+    /// Whether [`ColorRole::CODE_BACKGROUND`] is drawn behind the span.
+    pub code: bool,
+}
 
 /// Access to the fonts installed on the system, through fontconfig on Linux, DirectWrite on Windows and Core Text on
 /// macOS.

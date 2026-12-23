@@ -388,6 +388,14 @@ impl ColorRole {
     pub const FOREGROUND_DIM: ColorRole = ColorRole("foreground.dim");
     /// Separators: thin lines between groups of widgets.
     pub const SEPARATOR: ColorRole = ColorRole("separator");
+    /// Links inside text. It should be readable on the theme's backgrounds, surfaces and
+    /// [`CODE_BACKGROUND`](Self::CODE_BACKGROUND); on a highlight, such as a selected row, the foreground is drawn
+    /// instead. Text in this color is always underlined, so that a link isn't told by its color alone, and nothing but
+    /// a link should be in it.
+    pub const LINK: ColorRole = ColorRole("link");
+    /// Behind code inside other text, such as a command in a sentence. The text's colors should be readable on it. It
+    /// isn't drawn on a highlight.
+    pub const CODE_BACKGROUND: ColorRole = ColorRole("code.background");
     /// The color roles every theme must define.
     pub const BUILT_IN: &[ColorRole] = &[
         Self::BACKGROUND,
@@ -395,6 +403,8 @@ impl ColorRole {
         Self::ACCENT,
         Self::SELECTION,
         Self::SEPARATOR,
+        Self::LINK,
+        Self::CODE_BACKGROUND,
     ];
 }
 

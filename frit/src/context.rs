@@ -174,8 +174,8 @@ impl<'r, 'a> DrawContext<'r, 'a> {
         self.renderer.foreground = color;
     }
     /// Says that the widget's children are drawn on a highlight, such as a hovered menu item or a selected row, where
-    /// text in [`ColorRole::FOREGROUND_DIM`] is drawn in the foreground instead: the dim color is only readable on the
-    /// theme's ordinary backgrounds. It applies until the widget's children are drawn.
+    /// text in [`ColorRole::FOREGROUND_DIM`] and [`ColorRole::LINK`] is drawn in the foreground instead: these colors
+    /// are only readable on the theme's ordinary backgrounds. It applies until the widget's children are drawn.
     pub fn set_highlighted(&mut self, highlighted: bool) {
         self.renderer.highlighted = highlighted;
     }

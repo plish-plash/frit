@@ -542,8 +542,8 @@ impl<'a> GuiRenderer<'a> {
         self.foreground
     }
     /// The color to draw text of the color role `role` in here: the theme's color, faded inside a disabled control as
-    /// the foreground is. On a highlight, [`ColorRole::FOREGROUND_DIM`] is the foreground instead, since dimmed text
-    /// may not be readable there.
+    /// the foreground is. On a highlight, [`ColorRole::FOREGROUND_DIM`] and [`ColorRole::LINK`] are the foreground
+    /// instead, since they may not be readable there, and [`ColorRole::CODE_BACKGROUND`] is transparent.
     ///
     /// # Panics
     ///
@@ -813,8 +813,13 @@ struct TextColors {
 
 impl TextColors {
     fn color(&self, role: ColorRole) -> Rgba {
-        if self.highlighted && role == ColorRole::FOREGROUND_DIM {
-            return self.foreground;
+        if self.highlighted {
+            // These are only readable, or only show, on the theme's backgrounds.
+            match role {
+                ColorRole::FOREGROUND_DIM | ColorRole::LINK => return self.foreground,
+                ColorRole::CODE_BACKGROUND => return Rgba::NONE,
+                _ => {}
+            }
         }
         let color = crate::theme::role_color(&self.theme, role);
         if self.disabled {

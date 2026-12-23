@@ -92,6 +92,8 @@ themes:
         # Radix Colors' selected background.
         selection: blue step 5
         separator: gray step 6
+        link: blue step 11
+        code.background: gray step 3
       # Sizes in logical pixels, multiples of the 4-pixel grid. A text field is 28 tall: its inset frame's border (2
       # at the top and bottom, 1 at the sides), its padding, and a 20-pixel line of body text.
       metrics: &metrics
@@ -438,6 +440,8 @@ themes:
         accent: blue step 11
         selection: blue step 5
         separator: gray step 6
+        link: blue step 11
+        code.background: gray step 3
       metrics: *metrics
       fonts: *fonts
       surfaces:

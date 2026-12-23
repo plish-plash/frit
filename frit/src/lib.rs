@@ -946,13 +946,15 @@ impl Gui {
         renderer.input_cover = input_cover;
         if indicators.focus == Some(id) {
             let node = &nodes[id];
-            let (role, rect) = node
+            let (role, rects) = node
                 .widget
                 .as_ref()
-                .map_or((VisualRole::FOCUS, node.area.border_rect()), |widget| {
-                    (widget.focus_role(), widget.focus_rect(&node.area, &renderer.theme))
+                .map_or((VisualRole::FOCUS, vec![node.area.border_rect()]), |widget| {
+                    (widget.focus_role(), widget.focus_rects(&node.area, &renderer.theme))
                 });
-            renderer.draw_visual(role, VisualState::default(), rect);
+            for rect in rects {
+                renderer.draw_visual(role, VisualState::default(), rect);
+            }
         }
         // The drop ring has the shape of the focus indicator, and a node without a widget, such as a panel, is square.
         if indicators.drop_target == Some(id) {

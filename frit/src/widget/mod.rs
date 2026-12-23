@@ -12,6 +12,7 @@ mod list_core;
 mod menu;
 mod more;
 mod outline;
+mod paragraph;
 mod picture;
 mod popover_button;
 mod progress;
@@ -30,8 +31,8 @@ mod tree;
 
 pub use self::{
     action_bar::*, breadcrumbs::*, builder::*, button::*, dropdown::*, form::*, group::*, label::*, list::*, more::*,
-    picture::*, popover_button::*, progress::*, scroll::*, segmented::*, slider::*, spin::*, split::*, splitter::*,
-    table::*, tabs::*, text::*, titlebar::*, tree::*,
+    paragraph::*, picture::*, popover_button::*, progress::*, scroll::*, segmented::*, slider::*, spin::*, split::*,
+    splitter::*, table::*, tabs::*, text::*, titlebar::*, tree::*,
 };
 pub(crate) use self::{exclusive::*, menu::*};
 use crate::*;
@@ -236,6 +237,11 @@ pub trait Widget: Upcast + 'static {
     /// so that the indicator follows its shape.
     fn focus_rect(&self, area: &Area, theme: &Theme) -> PhysicalRect {
         area.border_rect()
+    }
+    /// For a widget in several places, such as a link that goes on to the next line, where the theme draws a focus
+    /// indicator around each, in the same coordinates as `area`. The default is [`focus_rect`](Self::focus_rect) alone.
+    fn focus_rects(&self, area: &Area, theme: &Theme) -> Vec<PhysicalRect> {
+        vec![self.focus_rect(area, theme)]
     }
     /// What the widget is for borders and padding (DESIGN.md, Surfaces and borders): content, a region with a frame of
     /// its own that merges with the borders it reaches, a line that divides its container, or a container made of

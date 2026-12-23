@@ -1282,8 +1282,8 @@ mod tests {
     }
 
     /// The built-in themes meet APCA's contrast levels (DESIGN.md, Color and contrast): Lc 90 for text on the
-    /// background and Lc 75 on everything else it is drawn on, Lc 60 for dim text on the background, Lc 45 for the
-    /// focus indicator on what it surrounds, and Lc 15 for a field's frame on the background.
+    /// background and Lc 75 on everything else it is drawn on, Lc 60 for dim text and links on the background, Lc 45
+    /// for the focus indicator on what it surrounds, and Lc 15 for a field's frame on the background.
     #[test]
     fn built_in_themes_meet_contrast_levels() {
         for (name, theme) in [("light", Theme::light()), ("dark", Theme::dark())] {
@@ -1299,6 +1299,11 @@ mod tests {
             check("text", color(ColorRole::FOREGROUND), background, 90.0);
             text(color(ColorRole::SELECTION), "the selection");
             check("dim text", color(ColorRole::FOREGROUND_DIM), background, 60.0);
+            let code = color(ColorRole::CODE_BACKGROUND);
+            text(code, "code's background");
+            for (on, what) in [(background, "the background"), (code, "code's background")] {
+                check(&format!("a link on {what}"), color(ColorRole::LINK), on, 60.0);
+            }
             for on in [background, color(ColorRole::SELECTION)] {
                 check("the focus", focus, on, 45.0);
             }

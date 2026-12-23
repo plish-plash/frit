@@ -9,11 +9,12 @@ use crate::{
 };
 
 /// A rectangle of a text that a [`TextAtlas`] placed: a region of the atlas's texture, to be multiplied by a color.
-/// Most are a glyph each, but draw them all alike, whatever they show.
+/// Most are a glyph each. Others are solid: the background of code, and the lines under links and through deleted text.
+/// Draw them all alike, in the order they are given, whatever they show.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct TextQuad {
-    /// The rectangle to fill, in physical pixels. It has the size of [`uv`](Self::uv), so drawn there, each texel is a
-    /// pixel, and the text is sharp.
+    /// The rectangle to fill, in physical pixels. A glyph's has the size of [`uv`](Self::uv), so drawn there, each texel
+    /// is a pixel, and the text is sharp. A solid one stretches a few white texels.
     pub rect: Box2D<i32, Physical>,
     /// The region of the texture to draw, in texels. Divide it by the texture's size once all the text of the frame is
     /// placed, or in the shader (`textureDimensions`), since the texture may grow until then.
@@ -116,7 +117,9 @@ impl TextAtlas {
     /// ([`TextLayout::layout`]). Call this outside a render pass.
     ///
     /// `color` gives the color of the text (`None`), and that of each span with a
-    /// [color role](crate::SpanStyle::color), which means what the host wants it to here.
+    /// [color role](crate::SpanStyle::color), which means what the host wants it to here. Spans of
+    /// [code](crate::SpanStyle::code) are drawn on a rectangle in [`ColorRole::CODE_BACKGROUND`]: return another color
+    /// for it than for the text, or [`Rgba::NONE`] to leave it out.
     ///
     /// Glyphs are placed at quarters of a pixel horizontally and whole pixels vertically, to be sharp. Text that moves
     /// slowly therefore moves in small steps; to move it smoothly, place it at the same `origin` in each frame and move

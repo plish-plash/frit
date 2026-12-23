@@ -21,6 +21,7 @@ mod group;
 mod input;
 mod list;
 mod more;
+mod paragraph;
 mod picture;
 mod popover;
 mod popup;

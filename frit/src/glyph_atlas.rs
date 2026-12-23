@@ -10,11 +10,12 @@ use etagere::{AllocId, AtlasAllocator, size2};
 use euclid::{Box2D, point2};
 use frit_theme::TextBrush;
 use frit_wgpu::{Gpu, Texture, TextureConfig, TextureRect, TextureSize, wgpu};
-use parley::{Layout, PositionedLayoutItem};
+use parley::{Layout, Line, PositionedLayoutItem};
 
 use crate::{
-    Physical, Rgba,
+    ColorRole, Physical, Rgba,
     glyph::{GlyphImage, GlyphRequest, Rasterizer, SUBPIXEL_STEPS},
+    text_layout::line_extent,
 };
 
 /// What identifies a rasterized glyph.
@@ -50,6 +51,8 @@ pub(crate) enum AtlasKey {
         width: u32,
         height: u32,
     },
+    /// White texels, for solid rectangles.
+    White,
 }
 
 /// Where a glyph's image is: its rectangle in the atlas, and its offset from the glyph's origin.
@@ -61,7 +64,8 @@ pub(crate) struct AtlasGlyph {
     pub color: bool,
 }
 
-/// A glyph of a text, placed: the region of the atlas to draw, where, and the color to multiply it by.
+/// A glyph of a text, or a line or background of it, placed: the region of the atlas to draw, where, and the color to
+/// multiply it by.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct PlacedGlyph {
     pub rect: Box2D<i32, Physical>,
@@ -301,12 +305,45 @@ impl GlyphAtlas {
             keep
         });
     }
+    /// The region of a few white texels, to stretch over a rectangle: smaller than what is white, so that sampling at
+    /// its edges reads only white. `None` if there is no room for them.
+    fn white(&mut self, gpu: Gpu, config: &TextureConfig) -> Option<TextureRect> {
+        const SIZE: u32 = 4;
+        let glyph = self.get(gpu, config, AtlasKey::White, |_| {
+            Some(GlyphImage {
+                left: 0,
+                top: 0,
+                width: SIZE,
+                height: SIZE,
+                color: false,
+                data: vec![255; (SIZE * SIZE * 4) as usize],
+            })
+        })?;
+        Some(glyph.uv.inner_box(euclid::SideOffsets2D::new_all_same(1)))
+    }
+    /// Passes `rect`, filled with `color`, to `draw`, with the texture it is in, unless nothing of it would be seen.
+    fn place_solid(
+        &mut self,
+        gpu: Gpu,
+        config: &TextureConfig,
+        rect: Box2D<i32, Physical>,
+        color: Rgba,
+        draw: &mut impl FnMut(&Texture, PlacedGlyph),
+    ) {
+        if rect.is_empty() || color.a <= 0.0 {
+            return;
+        }
+        if let Some(uv) = self.white(gpu, config) {
+            draw(&self.texture, PlacedGlyph { rect, uv, color });
+        }
+    }
     /// Places the glyphs of a parley layout whose top left corner is at `origin`, rasterizing those that aren't in the
     /// atlas yet, and passes each to `draw`, with the texture it is in. A glyph is placed at the nearest quarter of a
-    /// pixel horizontally, and at a whole pixel vertically.
+    /// pixel horizontally, and at a whole pixel vertically. The backgrounds of code and the lines under links come
+    /// before the glyphs, and the lines through deleted text after them.
     ///
-    /// `color` gives the color of a span's brush. With `visible`, the top and the bottom of what can be seen, lines
-    /// outside it are skipped.
+    /// `color` gives the color of a role, or of the text (`None`). With `visible`, the top and the bottom of what can
+    /// be seen, lines outside it are skipped.
     #[allow(clippy::too_many_arguments, reason = "the two callers name each one")]
     pub fn place(
         &mut self,
@@ -315,24 +352,33 @@ impl GlyphAtlas {
         layout: &Layout<TextBrush>,
         origin: (f32, f32),
         visible: Option<(f32, f32)>,
-        color: impl Fn(TextBrush) -> Rgba,
+        color: impl Fn(Option<ColorRole>) -> Rgba,
         mut draw: impl FnMut(&Texture, PlacedGlyph),
     ) {
-        for line in layout.lines() {
+        let is_visible = |line: &Line<TextBrush>| {
             let metrics = line.metrics();
-            if let Some((visible_top, visible_bottom)) = visible {
+            visible.is_none_or(|(visible_top, visible_bottom)| {
                 // Glyphs can reach outside their line box, by up to a line.
                 let top = origin.1 + metrics.block_min_coord - metrics.line_height;
                 let bottom = origin.1 + metrics.block_max_coord + metrics.line_height;
-                if bottom < visible_top || top > visible_bottom {
-                    continue;
-                }
+                bottom >= visible_top && top <= visible_bottom
+            })
+        };
+        let mut over = Vec::new();
+        // First, what is under the glyphs of every line, since a line's glyphs can reach into the next.
+        for line in layout.lines().filter(&is_visible) {
+            let decorations = Decorations::of(&line, layout.is_rtl());
+            for (rect, role) in decorations.under {
+                self.place_solid(gpu, config, snap(rect, origin), color(role), &mut draw);
             }
+            over.extend(decorations.over);
+        }
+        for line in layout.lines().filter(&is_visible) {
             for item in line.items() {
                 let PositionedLayoutItem::GlyphRun(glyph_run) = item else {
                     continue;
                 };
-                let color = color(glyph_run.style().brush);
+                let color = color(glyph_run.style().brush.color);
                 let run = glyph_run.run();
                 let font = run.font();
                 let synthesis = run.synthesis();
@@ -396,7 +442,93 @@ impl GlyphAtlas {
                 }
             }
         }
+        for (rect, role) in over {
+            self.place_solid(gpu, config, snap(rect, origin), color(role), &mut draw);
+        }
     }
+}
+
+/// A solid rectangle of a line of text, relative to the corner of its layout, and the role it is colored in, or `None`
+/// for the color of the text.
+type Solid = (Box2D<f32, Physical>, Option<ColorRole>);
+
+/// The solid rectangles of a line of text.
+#[derive(Debug, Default, PartialEq)]
+struct Decorations {
+    /// The backgrounds of code, then the lines under links.
+    under: Vec<Solid>,
+    /// The lines through deleted text.
+    over: Vec<Solid>,
+}
+
+impl Decorations {
+    /// How far the background of code reaches past it on each side, for each pixel of the font's size: about two pixels
+    /// in body text, half the space between two words.
+    const CODE_MARGIN: f32 = 0.14;
+
+    fn of(line: &Line<TextBrush>, is_rtl: bool) -> Self {
+        let metrics = line.metrics();
+        let (line_left, line_right) = line_extent(metrics, is_rtl);
+        let mut font_size: f32 = 0.0;
+        let (mut backgrounds, mut underlines, mut over) = (Vec::new(), Vec::new(), Vec::new());
+        for item in line.items() {
+            let PositionedLayoutItem::GlyphRun(run) = item else {
+                continue;
+            };
+            let brush = run.style().brush;
+            let font = run.run().font_metrics();
+            let baseline = run.baseline();
+            // The spaces a line ends in aren't part of what is seen.
+            let left = run.offset().max(line_left);
+            let right = (run.offset() + run.advance()).min(line_right);
+            if left >= right {
+                continue;
+            }
+            let add = |solids: &mut Vec<Solid>, top: f32, bottom: f32, role| {
+                // What one span is made of, such as a link with code in it, gets one line, at one height.
+                if let Some((last, last_role)) = solids.last_mut()
+                    && *last_role == role
+                    && (last.max.x - left).abs() < 0.01
+                {
+                    last.max.x = right;
+                } else {
+                    solids.push((Box2D::new(point2(left, top), point2(right, bottom)), role));
+                }
+            };
+            if brush.code {
+                font_size = font_size.max(run.run().font_size());
+                let top = (baseline - font.ascent).max(metrics.block_min_coord);
+                let bottom = (baseline + font.descent).min(metrics.block_max_coord);
+                add(&mut backgrounds, top, bottom, Some(ColorRole::CODE_BACKGROUND));
+            }
+            if run.style().underline.is_some() {
+                let top = baseline - font.underline_offset;
+                add(&mut underlines, top, top + font.underline_size, brush.color);
+            }
+            if run.style().strikethrough.is_some() {
+                let top = baseline - font.strikethrough_offset;
+                add(&mut over, top, top + font.strikethrough_size, brush.color);
+            }
+        }
+        for (rect, _) in &mut backgrounds {
+            let margin = Self::CODE_MARGIN * font_size;
+            *rect = rect.inflate(margin, 0.0);
+        }
+        let mut under = backgrounds;
+        under.append(&mut underlines);
+        Decorations { under, over }
+    }
+}
+
+/// `rect`, in a layout at `origin`, as whole pixels: at least one, so that a thin line shows.
+fn snap(rect: Box2D<f32, Physical>, origin: (f32, f32)) -> Box2D<i32, Physical> {
+    let (left, right) = ((origin.0 + rect.min.x).round(), (origin.0 + rect.max.x).round());
+    let top = (origin.1 + rect.min.y).round();
+    let height = rect.height().round().max(1.0);
+    Box2D::new(
+        point2(left as i32, top as i32),
+        point2(right as i32, (top + height) as i32),
+    )
 }
 
 /// The pixel that a glyph at `x` starts in, and which of the [`SUBPIXEL_STEPS`] in it is the nearest.
@@ -414,6 +546,7 @@ fn subpixel_position(x: f32) -> (i32, u8) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Font, ScaleFactor, SpanStyle, TextLayout, Theme};
 
     #[test]
     fn packer_grows_without_overlaps() {
@@ -454,5 +587,74 @@ mod tests {
         assert_eq!(subpixel_position(3.3), (3, 1));
         assert_eq!(subpixel_position(3.9), (4, 0));
         assert_eq!(subpixel_position(-0.5), (-1, 2));
+    }
+
+    /// The solid rectangles of a text's lines, in a 16-pixel font with lines 20 pixels high.
+    fn decorations(spans: &[(&str, SpanStyle)], width: Option<i32>) -> Vec<Decorations> {
+        let font = Font {
+            size: 16.0,
+            line_height: 20.0,
+            weight: 400,
+            code: false,
+        };
+        let mut layout = TextLayout::new("");
+        layout.set_rich_text(spans.iter().copied());
+        layout.layout(Theme::light().font_system(), font, ScaleFactor::new(1.0), width);
+        let layout = layout.parley();
+        layout.lines().map(|line| Decorations::of(&line, false)).collect()
+    }
+
+    #[test]
+    fn plain_text_has_no_solid_rectangles() {
+        let text = [("plain ", SpanStyle::default()), ("bold", SpanStyle::weight(600))];
+        assert_eq!(decorations(&text, None), [Decorations::default()]);
+    }
+
+    #[test]
+    fn code_has_a_background() {
+        let lines = decorations(&[("run ", SpanStyle::default()), ("cargo", SpanStyle::code())], None);
+        let [(rect, role)] = lines[0].under[..] else {
+            panic!("{lines:?}")
+        };
+        assert_eq!(role, Some(ColorRole::CODE_BACKGROUND));
+        assert!(rect.min.y >= 0.0 && rect.max.y <= 20.0, "{rect:?}");
+        // Five characters of 0.6 em, and the margins.
+        assert!((rect.width() - (5.0 * 9.6 + 2.0 * 2.24)).abs() < 0.1, "{rect:?}");
+    }
+
+    #[test]
+    fn a_link_has_one_line_under_it() {
+        let link = SpanStyle::color(ColorRole::LINK);
+        let code = SpanStyle { code: true, ..link };
+        let lines = decorations(&[("the ", link), ("frit", code), (" guide", link)], None);
+        let under: Vec<_> = lines[0].under.iter().map(|(_, role)| role.unwrap()).collect();
+        assert_eq!(under, [ColorRole::CODE_BACKGROUND, ColorRole::LINK]);
+        let (rect, _) = lines[0].under[1];
+        assert_eq!(rect.min.x, 0.0);
+        assert!(rect.min.y > 14.0 && rect.max.y <= 20.0, "{rect:?}");
+    }
+
+    #[test]
+    fn lines_under_wrapped_text_leave_out_the_space_at_the_end() {
+        let link = SpanStyle::color(ColorRole::LINK);
+        let lines = decorations(&[("wide wide", link)], Some(50));
+        assert_eq!(lines.len(), 2);
+        let width = |line: &Decorations| line.under[0].0.width();
+        assert_eq!(width(&lines[0]), width(&lines[1]));
+    }
+
+    #[test]
+    fn deleted_text_has_a_line_through_it() {
+        let lines = decorations(&[("gone", SpanStyle::strikethrough())], None);
+        assert!(lines[0].under.is_empty());
+        let (rect, role) = lines[0].over[0];
+        assert_eq!(role, None);
+        assert!(rect.min.y > 5.0 && rect.max.y < 14.0, "{rect:?}");
+    }
+
+    #[test]
+    fn thin_lines_are_a_pixel() {
+        let rect = Box2D::new(point2(0.4, 3.4), point2(9.6, 3.7));
+        assert_eq!(snap(rect, (1.0, 2.0)), Box2D::new(point2(1, 5), point2(11, 6)));
     }
 }

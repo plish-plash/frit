@@ -53,7 +53,7 @@ Most methods get a **context** besides their own arguments: what the widget can 
 
 The other methods are optional, each for one concern, and their defaults suit a widget that doesn't take part in it:
 
-- **Focus:** `focusable`, `focus_changed`, and how the theme shows the focus (`focus_role`, `focus_rect`, `shows_focus_for_descendants`). See [Input](#input).
+- **Focus:** `focusable`, `focus_changed`, and how the theme shows the focus (`focus_role`, `focus_rect`, `focus_rects`, `shows_focus_for_descendants`). See [Input](#input).
 - **Scrolling:** `scroll_offset` for a widget that scrolls its children, `wheel`, and revealing a part of a widget (`reveal_rect`, `scroll_to_reveal`).
 - **Accessibility:** `accessibility` describes the widget, and `accessibility_action` performs what assistive technology asks.
 - **Text input:** `text_input_area`, for a widget that takes text, so that shortcuts stay out of typing and the host enables the input method, and `text_input_purpose`, which tells the input method whether the text is a password.
@@ -230,6 +230,14 @@ Widgets don't call application code directly. They queue an event, and the host 
 - **Controls in use** aren't changed under the user. A field with the focus keeps what is typed, even if the state differs because the handler trimmed or refused it, and shows the state when it loses the focus, or if the state changes other than by typing. A spin box keeps what isn't committed yet, and a slider stays under the pointer until it is released. An app that refuses some text should keep it in its state, beside the last text it could use, or it is lost when the field loses the focus.
 - **Rows of lists and cells** are built from their items (Long lists), so a list follows the state as a whole, with `update_items` in a function of its node.
 
+### Paragraphs and links
+A `Paragraph<L>` (`paragraph.rs`) is text with links in it. Its text is a list of `Span<L>`s: styled text, or a link that stands for a value of the app's type `L`, which the paragraph's handler gets when the link is opened. Frit doesn't know what a link leads to, and opens nothing itself.
+
+- **Clicks and the cursor** are the paragraph's, which knows where its text is (`TextLayout::range_rects`). A link opens if it is pressed and released without the pointer moving far enough for a drag. The rest of the text lets the pointer through, to a list's row for example.
+- **Focus and assistive technology** work on nodes, so each link is also a crate-private child of the paragraph, over all of it, that doesn't take the pointer. So Tab stops at the links in the order of the text, and disabling works as everywhere. A link that goes on to the next line has a focus indicator around each part (`Widget::focus_rects`).
+- **The accessibility tree** has the text between the links as nodes too, put among them in order (`AccessibilityContext::insert_child`), so that a link is read in its sentence.
+- **Replacing the text** (`set_spans`) keeps the links' nodes, by their order, so a focused link keeps the focus while text is added at the end.
+
 ### Commands and action bars
 Frit has no menu bar (DESIGN.md, principle 12). Actions are commands, offered where their objects are.
 
@@ -257,6 +265,7 @@ Action bars have no background or border: they are a row of buttons, spaced like
 - Quads are batched into one instanced pipeline, with a new draw call each time the texture changes. A quad is a texture multiplied by a color (or a solid color), or a template from the theme's atlas whose four channels are painted in four colors. Text is laid out with parley, and its glyphs are drawn as quads from a glyph atlas that frit fills itself, rasterizing outlines, color glyphs (COLR) and bitmap glyphs (CBDT, sbix) with skrifa and zeno.
 - The glyph atlas evicts what the current frame doesn't draw when it is full, and then grows: the texture is copied into one twice as large, in which every glyph keeps its texels. At the device's limit, the GUI's starts over with a new texture, and quads recorded earlier in the frame keep the old one.
 - A host draws text without a widget with a `TextAtlas` (`text_atlas.rs`), which it owns: `place` gives it a `TextLayout`'s glyphs as `TextQuad`s, to draw with its own pipeline, in its own order. It shares the glyph atlas's code with the GUI, but all the text of its frame is in one texture, and glyphs beyond the device's limit are left out.
+- The background of code spans and the lines under links and through deleted text are solid quads that sample a few white texels in the glyph atlas, so they are drawn with the text, and a host's `TextAtlas` needs nothing for them.
 - Scroll areas clip and offset their subtree. Clip regions nest: each one is intersected with its parent's and with the render target.
 - The target format may be sRGB or not: on a target that isn't, the quad shader encodes sRGB, for text as for everything else.
 
@@ -511,3 +520,8 @@ The step-by-step guide is the `custom_widget` example ([source](frit-winit/examp
 | All of a `TextAtlas`'s text in a frame is in one texture, whose regions are given in texels. The texture grows by being copied, and at the device's limit, glyphs are left out. | A host can then batch its quads without looking at which texture each is in, and a region stays right when the texture grows after it was given out. A frame's text only reaches the limit by mistake. |
 | Code is a font role (`font.code`) and a kind of span (`SpanStyle::code`), named for what the text is, and the theme lists the fonts for it apart from its others. | An app shouldn't choose a typeface, and "code" also covers what a theme may add, such as a background. A span only changes the family, so that code in a heading has the heading's size. Themes must have both the role and a font, since code quietly drawn in the text font is hard to notice. |
 | The built-in themes use JetBrains Mono for code, in its version without ligatures and one weight. | It is as large as Inter at the same size: Adwaita Mono and Iosevka have shorter lowercase letters, and files several times as large. It is under the same license. Code shows the characters it is made of, so frit turns ligatures off in any theme's code font. |
+| Links are in a widget of their own, `Paragraph`, rather than in labels. | A label names a control or shows a status, takes no input, and is inside buttons and rows, where a link would be a control inside a control. A paragraph has a type for what its links lead to and a handler, which a label has no use for. |
+| A link leads to a value of the app's type, not to an address. | Many links lead somewhere in the app: a page of its help, a unit in a game. An app with web links uses a string, and decides whether to open it. |
+| Text in the `link` color is always underlined, and there is no style for underlining other text. | A link told by its color alone is missed by people who don't see the difference, and underlined text that isn't a link is clicked in vain. |
+| Code inside other text has a background (`code.background`), and text that is all code doesn't. | A short command in a sentence is found at a glance, and it is clear where it starts and ends, spaces included. A field or a label of code has nothing to be told apart from. |
+| Code spans have no line height of their own. | Fonts put their letters at different heights in a line, so a line with code would be a little higher than the others. |
