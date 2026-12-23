@@ -248,10 +248,7 @@ impl Widget for Viewport {
     }
     fn wheel(&mut self, delta: WheelDelta, context: &mut InputContext) -> bool {
         let area = context.area();
-        let pixels = match delta {
-            WheelDelta::Lines(lines) => lines * ScrollArea::LINE_HEIGHT.to_physical(area.scale),
-            WheelDelta::Pixels(pixels) => pixels,
-        };
+        let pixels = delta.pixels(area.scale);
         let range = (area.children_size - area.content_rect.size).max(PhysicalSize::zero());
         let mut scrolled = false;
         for (delta, range, vertical) in [(pixels.x, range.width, false), (pixels.y, range.height, true)] {

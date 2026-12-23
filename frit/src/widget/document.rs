@@ -8,7 +8,7 @@ use crate::{
 };
 
 /// How often a selection is extended, scrolling to where it goes, while the pointer is held outside the view.
-const HOLD_INTERVAL: Duration = Duration::from_millis(50);
+pub(super) const HOLD_INTERVAL: Duration = Duration::from_millis(50);
 
 /// Something to read, whose text the user can select and copy: a message, a page of help, an answer in a conversation.
 ///

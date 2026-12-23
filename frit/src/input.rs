@@ -84,6 +84,17 @@ pub enum WheelDelta {
     Pixels(Vector2D<f32, Physical>),
 }
 
+impl WheelDelta {
+    /// How far to scroll, in physical pixels at `scale`: a line is [`ScrollArea::LINE_HEIGHT`], so that everything
+    /// scrolls as fast.
+    pub fn pixels(self, scale: ScaleFactor) -> Vector2D<f32, Physical> {
+        match self {
+            WheelDelta::Lines(lines) => lines * ScrollArea::LINE_HEIGHT.to_physical(scale),
+            WheelDelta::Pixels(pixels) => pixels,
+        }
+    }
+}
+
 /// An input event passed to [`Gui::handle_input`], generic over the host's keyboard and mouse button events.
 pub enum InputEvent<Keyboard, MouseButton> {
     /// A key was pressed, repeated or released.

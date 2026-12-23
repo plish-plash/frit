@@ -27,8 +27,9 @@ pub enum Framing {
     /// to the border, and that side of its frame merges with it, so the border is drawn once. Two regions side by side
     /// share one line. Its own padding pads its content, and its own edges are borders for what is inside it.
     Region,
-    /// A line that divides its container into sections, such as a separator or a splitter's divider: it extends over
-    /// its container's padding to the borders it reaches, and what is beside it is padded from it as from a border.
+    /// A line that divides its container into sections, such as a separator or a splitter's divider, or lies along its
+    /// edge, such as a multi-line text field's scrollbar: it extends over its container's padding to the borders it
+    /// reaches, and what is beside it is padded from it as from a border.
     Line,
     /// A container that passes the borders it reaches on to its children, as a plain container does: it extends to
     /// them and takes the padding on itself, so that its children meet them as if they were the container's own.

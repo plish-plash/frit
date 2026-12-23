@@ -46,12 +46,12 @@ impl Notes {
 }
 
 fn build_gui(gui: &mut Gui) -> NodeId {
+    // It fills its pane, and scrolls once the text doesn't fit.
     let source = TextField::builder("Markdown")
         .multi_line(3)
         .code()
         .build(gui, |mut context, text| context.app::<Notes>().set_text(text));
     source.follow(gui, |notes: &Notes| notes.text.clone());
-    let editor = ScrollArea::builder().child(source).vertical_scroll().build(gui);
 
     // Opening a link is up to the app. This one only says where it leads.
     let markdown = Markdown::builder("").build(gui, |mut context, address| {
@@ -61,7 +61,7 @@ fn build_gui(gui: &mut Gui) -> NodeId {
     // Its text can be selected as that of one document.
     let document = Document::builder("Preview").child(markdown).build(gui);
     let preview = ScrollArea::builder().child(document).vertical_scroll().build(gui);
-    let panes = Splitter::builder("Markdown", editor, preview)
+    let panes = Splitter::builder("Markdown", source, preview)
         .pane_width(380)
         .pane_height(200)
         .grow()

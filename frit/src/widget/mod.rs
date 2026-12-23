@@ -122,10 +122,19 @@ pub trait Widget: Upcast + 'static {
     /// at the end); if not, the event is offered to the node's parent.
     ///
     /// Called after [`input`](Self::input), on the topmost widget that consumed the wheel event, then on its ancestors.
-    /// Also called, with pixels, while a drag is held near the edge of a widget with a
-    /// [`scroll_offset`](Self::scroll_offset), if its children reach further that way. The default returns `false`.
+    /// Also called, with pixels, while a drag is held near the edge of a widget with
+    /// [`scrolled_content`](Self::scrolled_content), if that reaches further that way. The default returns `false`.
     fn wheel(&mut self, delta: WheelDelta, context: &mut InputContext) -> bool {
         false
+    }
+    /// For a widget that [`wheel`](Self::wheel) scrolls, where all of what it scrolls is now, in the coordinates of
+    /// `area`, whose content box shows a part of it.
+    ///
+    /// The default is the children of a widget with a [`scroll_offset`](Self::scroll_offset). A widget that scrolls
+    /// what it draws itself, as a text field does, returns where that is.
+    fn scrolled_content(&self, area: &Area) -> Option<PhysicalRect> {
+        let offset = self.scroll_offset(area)?;
+        Some(PhysicalRect::new(area.content_rect.origin + offset, area.children_size))
     }
     /// Describes the widget to assistive technology, by filling in `node`: its role, its name if it has one that
     /// can't be inferred, its state and the actions it supports. `Gui` has already set the bounds, the children, the

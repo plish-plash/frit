@@ -9,6 +9,7 @@ use parley::{
 use web_time::Instant;
 use zeroize::Zeroizing;
 
+use super::{document::HOLD_INTERVAL, scroll::ScrollState};
 use crate::{
     text_runs::{TextRun, position_in_runs, text_runs},
     *,
@@ -145,7 +146,25 @@ impl<K: TextKind> TextFieldBuilder<K> {
             field.secret = Some(Zeroizing::default());
         }
         field.set_text(&self.text);
+        let scroll = field.multi_line().then(|| field.scroll.clone());
         let id = self.node.name(&self.name).build_widget(gui, field);
+        if let Some(scroll) = scroll {
+            let scrollbar = NodeBuilder::new()
+                .visibility(Visibility::Collapsed)
+                .parent(id)
+                .build_widget(gui, Slider::new_scrollbar(true, scroll));
+            // Whether the text fits is known once the field is laid out. The field leaves room for the scrollbar
+            // itself, so showing it doesn't change that.
+            gui.set_after_layout(id, move |gui| {
+                let scrolls = gui.get_widget(id).is_some_and(|field| field.scrolls());
+                let visibility = if scrolls {
+                    Visibility::Visible
+                } else {
+                    Visibility::Collapsed
+                };
+                gui.set_visibility(scrollbar, visibility);
+            });
+        }
         // The context menu's commands are the field's own, deleted with it, and its keys run them, not the window.
         let commands = Edit::ALL.map(|edit| {
             let command = Command::builder(edit.name())
@@ -196,10 +215,21 @@ impl TextFieldBuilder<PlainText> {
     }
     /// Makes the field multi-line: Enter starts a new line (Shift+Enter in a field that is
     /// [submitted](Self::on_submit)), the text wraps to the field's width, and the field is at least `rows` lines tall
-    /// and grows with its text. Put it in a scroll area to limit its height; the scroll area
-    /// follows the caret.
+    /// and grows with its text.
+    ///
+    /// It grows only as far as there is space, and then scrolls: in a column, it gives way to what else is there
+    /// ([`Shrink::Squeeze`]). Limit it further with [`max_height`](Builder::max_height), as for the prompt of a chat, or
+    /// let it fill its space from the start with [`grow`](Builder::grow), as for an editor. It needs no scroll area:
+    /// inside one that scrolls vertically, it has all the space it asks for, so it grows with its text, and the scroll
+    /// area follows the caret.
     pub fn multi_line(mut self, rows: u32) -> Self {
         self.rows = Some(rows.max(1));
+        self.node = self.node.modify_style(|style| {
+            style.shrink = Shrink::Squeeze;
+            // For its scrollbar, at the end of the field.
+            style.direction = Direction::Row;
+            style.main_align = Align::End;
+        });
         self
     }
     /// Creates the text field, which calls `on_changed` with the new text whenever the user changes it.
@@ -387,8 +417,9 @@ fn drive<R>(
 ///   shortcuts](CommandBuilder::widget_shortcut), so they don't clash with the app's own Copy.
 ///   [`Gui::set_context_menu`] replaces the menu.
 ///
-/// A single-line field scrolls horizontally to follow the caret. A multi-line field grows with its text, and asks the
-/// scroll areas around it to follow the caret.
+/// A single-line field scrolls horizontally to follow the caret. A multi-line field grows with its text, and where
+/// there is no space for that, it scrolls, with a scrollbar inside its frame: with the wheel, and to follow the caret,
+/// which Page Up and Page Down then move by a page. It asks the scroll areas around it to follow the caret too.
 ///
 /// Screen readers see the text as one run per line, with the caret and selection, and can move them.
 ///
@@ -423,8 +454,15 @@ pub struct TextField<K: TextKind = PlainText> {
     caret_width: i32,
     /// How far a single-line field's text is scrolled to the left, in physical pixels.
     scroll_x: f32,
-    /// The width of the content box at the last layout.
+    /// The width of the content box at the last layout, less the scrollbar of a multi-line field that has one.
     view_width: f32,
+    /// How far a multi-line field's text is scrolled, shared with its scrollbar, with the heights of the text and of
+    /// the content box at the last layout.
+    scroll: Rc<ScrollState>,
+    /// Whether to scroll a multi-line field to the caret in the next layout: its text has changed.
+    follow: bool,
+    /// Where the pointer is while it is held above or below the text of a multi-line field, selecting it.
+    held: Option<PhysicalPoint>,
     focused: bool,
     /// Whether the window has the keyboard, so that the caret shows while the field has the focus.
     window_active: bool,
@@ -490,6 +528,9 @@ impl<K: TextKind> TextField<K> {
             caret_width: 1,
             scroll_x: 0.0,
             view_width: 0.0,
+            scroll: Rc::new(ScrollState::new()),
+            follow: false,
+            held: None,
             focused: false,
             window_active: true,
             caret_shown: true,
@@ -604,7 +645,10 @@ impl<K: TextKind> TextField<K> {
         self.redo.clear();
         self.last_edit = None;
         self.selection_chosen = false;
+        // The start of the text, unless the user is typing in the field.
         self.scroll_x = 0.0;
+        self.scroll.set_position(0.0, true);
+        self.follow = self.focused;
     }
     /// The text a single-line field can hold: line breaks become spaces.
     fn clean(&self, text: &str) -> Zeroizing<String> {
@@ -667,11 +711,13 @@ impl<K: TextKind> TextField<K> {
         }
     }
     fn restore(&mut self, snapshot: Snapshot) {
+        self.follow = true;
         self.set_editor_text(&snapshot.text);
         self.drive(|driver| driver.select_byte_range(snapshot.anchor, snapshot.focus));
     }
     /// Records the state before an edit of `kind`, unless it continues a run of edits of the same kind.
     fn begin_edit(&mut self, kind: EditKind) {
+        self.follow = true;
         if kind == EditKind::Other || self.last_edit != Some(kind) {
             self.undo.push(self.snapshot());
             if self.undo.len() > Self::UNDO_LIMIT {
@@ -823,6 +869,7 @@ impl<K: TextKind> TextField<K> {
         let shown_index = |index: usize| self.shown(text.get(..index.min(text.len())).unwrap_or(&text)).len();
         let cursor = cursor.map(|(start, end)| (shown_index(start), shown_index(end)));
         let shown = self.shown(&text);
+        self.follow = true;
         self.drive(|driver| driver.set_compose(&shown, cursor));
     }
     fn remove_preedit(&mut self) {
@@ -882,6 +929,9 @@ impl<K: TextKind> TextField<K> {
             Key::ArrowDown if plain && multi_line => {
                 motion(self, if shift { |d| d.select_down() } else { |d| d.move_down() })
             }
+            // Where the text fits, a scroll area around the field uses them.
+            Key::PageUp if plain && self.scrolls() => self.move_by_page(-1.0, shift),
+            Key::PageDown if plain && self.scrolls() => self.move_by_page(1.0, shift),
             Key::Home if plain || command => motion(
                 self,
                 match (command, shift) {
@@ -941,7 +991,7 @@ impl<K: TextKind> TextField<K> {
     /// The position of the text's top left corner, in layout coordinates, for a field whose content box is `content`.
     fn text_origin(&self, content: PhysicalRect) -> (f32, f32) {
         let top = if self.multi_line() {
-            content.min_y() as f32
+            (content.min_y() - self.scroll_y()) as f32
         } else {
             // A single line is centered vertically.
             content.min_y() as f32 + ((content.height() as f32 - self.line_height()) / 2.0).max(0.0)
@@ -973,14 +1023,78 @@ impl<K: TextKind> TextField<K> {
             ),
         )
     }
-    /// Scrolls a single-line field's text so that the caret is visible.
-    fn follow_caret(&mut self) {
-        if self.multi_line() {
-            return;
+    /// Whether a multi-line field's text didn't fit in it at the last layout.
+    fn scrolls(&self) -> bool {
+        self.scroll_range() > 0
+    }
+    /// How far a multi-line field's text can be scrolled, in physical pixels.
+    fn scroll_range(&self) -> i32 {
+        (self.scroll.content.get().height - self.scroll.view.get().height).max(0)
+    }
+    /// How far a multi-line field's text is scrolled, in physical pixels.
+    fn scroll_y(&self) -> i32 {
+        (self.scroll.position().y * self.scroll_range() as f64).round() as i32
+    }
+    /// Scrolls a multi-line field's text by `offset`, or as far as it goes.
+    fn scroll_to(&mut self, offset: f32) {
+        let range = self.scroll_range();
+        let position = if range > 0 { offset as f64 / range as f64 } else { 0.0 };
+        self.scroll.set_position(position, true);
+    }
+    /// The height of the text as laid out, in whole pixels.
+    fn text_height(&self) -> i32 {
+        self.layout_ref().map_or(0.0, |layout| layout.height()).ceil() as i32
+    }
+    /// The height of a multi-line field's text in lines `width` wide, or `limit` if it is taller. Often that is known
+    /// without breaking the text into lines, which takes long for a long text.
+    fn text_height_within(&mut self, width: Option<f32>, limit: Limit) -> i32 {
+        let hard_lines = self.editor.raw_text().bytes().filter(|byte| *byte == b'\n').count() + 1;
+        if let Limit::Max(limit) = limit
+            && hard_lines as f32 * self.line_height().floor() > limit as f32
+        {
+            return limit;
         }
+        self.editor.set_width(width);
+        self.drive(|_| ());
+        match limit {
+            Limit::Max(limit) => self.text_height().min(limit),
+            Limit::Unbounded => self.text_height(),
+        }
+    }
+    /// Moves the caret by as many lines as are shown, less one, down or up (`direction` is 1 or -1), and scrolls with
+    /// it. It extends the selection if `select`.
+    fn move_by_page(&mut self, direction: f32, select: bool) -> Outcome {
+        self.last_edit = None;
+        let line = self.line_height();
+        let page = direction * (self.scroll.view.get().height as f32 - line).max(line);
+        if let Some(caret) = self.caret() {
+            let (x, y) = (caret.x0 as f32, (caret.y0 + caret.y1) as f32 / 2.0 + page);
+            self.drive(|driver| match select {
+                true => driver.extend_selection_to_point(x, y),
+                false => driver.move_to_point(x, y),
+            });
+        }
+        self.scroll_to(self.scroll_y() as f32 + page);
+        Outcome {
+            consumed: true,
+            changed: false,
+        }
+    }
+    /// Scrolls the text so that the caret is visible.
+    fn follow_caret(&mut self) {
         let Some(caret) = self.caret() else {
             return;
         };
+        if self.multi_line() {
+            let (top, bottom) = (caret.y0 as f32, caret.y0 as f32 + self.line_height());
+            let (offset, view) = (self.scroll_y() as f32, self.scroll.view.get().height as f32);
+            if top < offset || bottom - top > view {
+                self.scroll_to(top.floor());
+            } else if bottom > offset + view {
+                self.scroll_to((bottom - view).ceil());
+            }
+            return;
+        }
         let x = caret.x0 as f32;
         let caret_width = self.caret_width.to_physical(self.scale) as f32;
         let text_width = self.layout_ref().map_or(0.0, |layout| layout.width().ceil());
@@ -1095,21 +1209,37 @@ impl<K: TextKind> Widget for TextField<K> {
             None => PhysicalSize::new(0, line_height.ceil() as i32),
             Some(rows) => {
                 let width = available_space.width.bound();
-                self.editor.set_width(width.map(|width| width as f32));
-                self.drive(|_| ());
-                let text_height = self.layout_ref().map_or(0.0, |layout| layout.height()).ceil() as i32;
+                let text_height = self.text_height_within(width.map(|width| width as f32), available_space.height);
                 let height = (rows as f32 * line_height).ceil() as i32;
                 PhysicalSize::new(width.unwrap_or(0), height.max(text_height))
             }
         }
     }
-    fn layout(&mut self, area: &Area, _context: &mut LayoutContext) {
-        self.view_width = area.content_rect.width() as f32;
-        if self.multi_line() {
-            self.editor.set_width(Some(self.view_width));
-            self.drive(|_| ());
+    fn layout(&mut self, area: &Area, context: &mut LayoutContext) {
+        let view = area.content_rect.size;
+        self.view_width = view.width as f32;
+        if !self.multi_line() {
+            self.follow_caret();
+            return;
         }
-        self.follow_caret();
+        // One more than fits, to tell a text that fits exactly from a taller one.
+        let limit = Limit::Max(view.height + 1);
+        if self.text_height_within(Some(self.view_width), limit) > view.height {
+            // The scrollbar is over the padding, so this leaves as much space beside it as beside the frame.
+            self.view_width = (view.width - ScrollState::bar_width(context)).max(1) as f32;
+        }
+        self.editor.set_width(Some(self.view_width));
+        self.drive(|_| ());
+        // The same line stays at the top when text is added below it.
+        let offset = self.scroll_y();
+        self.scroll.view.set(view);
+        self.scroll
+            .content
+            .set(PhysicalSize::new(view.width, self.text_height()));
+        self.scroll_to(offset as f32);
+        if std::mem::take(&mut self.follow) {
+            self.follow_caret();
+        }
     }
     fn input(&mut self, input: &GuiInput, context: &mut InputContext) -> InputAction {
         let area = context.area();
@@ -1186,6 +1316,9 @@ impl<K: TextKind> Widget for TextField<K> {
             InputKind::PointerMove if input.captured => {
                 let (x, y) = self.hit_point(input.pointer, area);
                 self.drive(|driver| driver.extend_selection_to_point(x, y));
+                let view = area.content_rect;
+                let outside = !(view.min_y()..view.max_y()).contains(&input.pointer.y);
+                self.held = (outside && self.scrolls()).then_some(input.pointer);
                 Outcome {
                     consumed: true,
                     changed: false,
@@ -1197,6 +1330,9 @@ impl<K: TextKind> Widget for TextField<K> {
             },
             _ => Outcome::default(),
         };
+        if matches!(input.event, InputKind::PointerUp { .. }) {
+            self.held = None;
+        }
         let moved = (self.selection(), self.editor.raw_compose().clone()) != before;
         // The selection becomes the primary selection once it is made: when a drag ends, rather than at every move.
         let selected = match &input.event {
@@ -1226,6 +1362,9 @@ impl<K: TextKind> Widget for TextField<K> {
                 self.caret_shown = true;
                 context.request_timer(CARET_BLINK / 2);
             }
+        }
+        if self.held.is_some() {
+            context.request_timer(HOLD_INTERVAL);
         }
         if outcome.consumed {
             InputAction::Block
@@ -1290,9 +1429,12 @@ impl<K: TextKind> Widget for TextField<K> {
         if !focused && let Some(on_focus_lost) = &self.on_focus_lost {
             context.queue(on_focus_lost, self.text());
         }
-        if !focused {
+        if focused {
+            self.follow_caret();
+        } else {
             self.remove_preedit();
             self.last_edit = None;
+            self.held = None;
         }
     }
     fn window_active_changed(&mut self, active: bool, context: &mut FocusContext) {
@@ -1303,7 +1445,33 @@ impl<K: TextKind> Widget for TextField<K> {
             context.request_timer(CARET_BLINK / 2);
         }
     }
+    fn wheel(&mut self, delta: WheelDelta, context: &mut InputContext) -> bool {
+        let pixels = delta.pixels(context.area().scale).y;
+        if !self.scrolls() || pixels == 0.0 {
+            return false;
+        }
+        // Positive deltas move the text toward its start.
+        let position = self.scroll.position().y - pixels as f64 / self.scroll_range() as f64;
+        self.scroll.set_position(position, true);
+        context.request_redraw();
+        true
+    }
+    fn scrolled_content(&self, area: &Area) -> Option<PhysicalRect> {
+        self.scrolls().then(|| {
+            let origin = area.content_rect.origin - PhysicalVector::new(0, self.scroll_y());
+            PhysicalRect::new(origin, self.scroll.content.get())
+        })
+    }
     fn timer(&mut self, context: &mut InputContext) {
+        // Held above or below the text, the pointer goes on selecting, faster the further away it is.
+        if let Some(pointer) = self.held {
+            let (x, y) = self.hit_point(pointer, context.area());
+            self.drive(|driver| driver.extend_selection_to_point(x, y));
+            self.follow_caret();
+            context.request_redraw();
+            context.request_timer(HOLD_INTERVAL);
+            return;
+        }
         if !(self.focused && self.window_active) {
             return;
         }
@@ -1341,7 +1509,8 @@ impl<K: TextKind> Widget for TextField<K> {
                 frame.max_y() - area.content_rect.max_y(),
                 0,
             );
-            caret.outer_rect(edges).intersection(&frame).unwrap_or(caret)
+            // The user can have scrolled the field away from the caret.
+            caret.outer_rect(edges).intersection(&frame).unwrap_or(frame)
         } else {
             area.border_rect()
         }
@@ -1366,6 +1535,11 @@ impl<K: TextKind> Widget for TextField<K> {
         node.set_value(self.shown(&self.current_text()));
         node.add_action(AccessAction::SetValue);
         node.add_action(AccessAction::SetTextSelection);
+        if self.scrolls() {
+            node.set_scroll_y(self.scroll_y() as f64);
+            node.set_scroll_y_min(0.0);
+            node.set_scroll_y_max(self.scroll_range() as f64);
+        }
         // One text run per line as shown, so that screen readers can read by character, word and line, and follow the
         // caret.
         let (left, top) = self.text_origin(context.area().content_rect);

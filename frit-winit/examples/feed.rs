@@ -211,6 +211,8 @@ fn build_gui(gui: &mut Gui) -> NodeId {
     let prompt = TextField::builder("Ask")
         // Enter sends the question, and Shift+Enter starts a new line in it.
         .multi_line(1)
+        // It grows with a long question, up to 8 lines, and then scrolls, so that it leaves room for the feed.
+        .max_height(40)
         .on_submit(move |mut context, question| {
             if question.is_empty() {
                 return;

@@ -571,8 +571,9 @@ impl Gui {
     fn edge_scroll_at(&self, under: Option<NodeId>) -> Option<(NodeId, Vector2D<f32, Physical>)> {
         std::iter::successors(under, |id| self.parents.get(*id).copied()).find_map(|id| {
             let area = &self.nodes[id].area;
-            let offset = self.nodes[id].widget.as_ref()?.scroll_offset(area)?;
+            let content = self.nodes[id].widget.as_ref()?.scrolled_content(area)?;
             let view = area.content_rect;
+            let offset = content.origin - view.origin;
             let point = self.pointer - self.region_of(id).offset;
             if !view.contains(point) || !self.is_enabled(id) {
                 return None;
@@ -595,7 +596,7 @@ impl Gui {
                     0.0
                 }
             };
-            let content = area.children_size;
+            let content = content.size;
             let speed = Vector2D::new(
                 axis(point.x, view.min_x(), view.max_x(), offset.x, content.width),
                 axis(point.y, view.min_y(), view.max_y(), offset.y, content.height),

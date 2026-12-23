@@ -39,6 +39,7 @@ mod split;
 mod splitter;
 mod table;
 mod text;
+mod text_scroll;
 mod timer;
 mod titlebar;
 mod tooltip;

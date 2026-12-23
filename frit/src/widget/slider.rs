@@ -90,7 +90,8 @@ impl Slider {
         }
         rect
     }
-    /// The length of the handle along the track. It is at least [`MetricRole::CONTROL_HEIGHT`] in `theme`.
+    /// The length of the handle along the track. It is at least [`MetricRole::CONTROL_HEIGHT`] in `theme`, unless the
+    /// track is shorter, as beside a text field one line tall.
     fn handle_size(&self, area: &Area, theme: &Theme) -> i32 {
         let track = self.track_rect(area, theme).size;
         let track = if self.vertical { track.height } else { track.width };
@@ -103,7 +104,9 @@ impl Slider {
             };
             (view as f32 / content.max(1) as f32).min(1.0)
         });
-        ((visible * track as f32) as i32).max(control_height(theme, area.scale))
+        ((visible * track as f32) as i32)
+            .max(control_height(theme, area.scale))
+            .min(track)
     }
 
     /// Whether the value runs against the track's direction: a vertical slider has its minimum at the bottom. A
@@ -338,6 +341,14 @@ impl Builder for SliderBuilder {
 }
 
 impl Widget for Slider {
+    fn framing(&self) -> Framing {
+        // A scrollbar is along the edge of what it scrolls.
+        if self.scroll.is_some() {
+            Framing::Line
+        } else {
+            Framing::Content
+        }
+    }
     fn theme_changed(&mut self, _theme: &Theme) {
         if let Some(shown_value) = &mut self.shown_value {
             shown_value.text.invalidate();
