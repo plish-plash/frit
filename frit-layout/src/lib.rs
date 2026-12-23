@@ -453,10 +453,10 @@ pub enum Layout {
     /// Children fill a grid in order, row by row, with the [`Columns`] given (or column by column, if
     /// [`Style::direction`] is a column direction, in which case the "columns" run down the page).
     ///
-    /// With [`Columns::Fixed`], [`Columns::Equal`] or [`Columns::Custom`], each row is as tall as its tallest child, as
-    /// in a table or a form; with [`Columns::Fill`], every row is as tall as the tallest child, as every column is as
-    /// wide as the widest. Columns are placed like the children of a [`Layout::Box`]: with [`Columns::Fixed`], a column
-    /// grows if its first child has [`Style::grow`] set, and [`Style::main_align`] positions the columns if none grows.
+    /// Each row is as tall as its tallest child, as in a table or a form, but with [`Columns::Fill`], every row is as
+    /// tall as the tallest child, as every column is as wide as the widest. Columns are placed like the children of a
+    /// [`Layout::Box`]: with [`Columns::Fixed`] or [`Columns::Fitted`], a column grows if its first child has
+    /// [`Style::grow`] set, and [`Style::main_align`] positions the columns if none grows.
     /// Rows are packed at the start, and each child is placed within its row by the cross alignment. To position the
     /// whole grid, align the grid node in its parent.
     Grid(Columns),
@@ -484,6 +484,11 @@ pub enum Layout {
 pub enum Columns {
     /// This many columns, each as wide as its widest child. The number must not be zero.
     Fixed(usize),
+    /// This many columns, each as wide as its widest child, as with [`Fixed`](Self::Fixed), if they all fit. Otherwise
+    /// the widest are made narrower until they do, all to the same width, and their children are measured again in it.
+    /// So in a table of text, a column of numbers or names stays whole, and those of sentences share the rest and wrap.
+    /// Children that need more than that width overflow the grid. The number must not be zero.
+    Fitted(usize),
     /// This many columns that share the grid's width equally, whatever is in them, even if there are fewer children.
     /// Each child is measured in its column's width. The grid asks for no width itself, so what it is in gives it one,
     /// by stretching it, for example: the number of columns can then be chosen by that width, without the number

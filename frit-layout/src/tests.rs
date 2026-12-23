@@ -1140,6 +1140,77 @@ fn grid_uneven_columns_and_partial_last_row() {
     assert_eq!(tree.rect(children[4]), rect(0, 24, 20, 10));
 }
 
+/// Lays out a grid of two rows of `columns`, each of which is as wide as its first number and gets as narrow as its
+/// second, in `width` pixels, with a gap of 2. Returns where each column starts and its width.
+fn fitted_columns(columns: &[(i32, i32)], width: i32) -> Vec<(i32, i32)> {
+    let mut tree = Tree::default();
+    let mut children = Vec::new();
+    // The second row is narrower, so that the first gives the columns their widths.
+    for narrower in [0, 1] {
+        children
+            .extend((columns.iter()).map(|(natural, least)| {
+                tree.shrinking_leaf(Shrink::No, natural - narrower, (least - narrower).max(0))
+            }));
+    }
+    let grid = tree.container(
+        style(|s| {
+            s.layout = Layout::Grid(Columns::Fitted(columns.len()));
+            s.gap = 2;
+        }),
+        &children,
+    );
+    // In a column that doesn't stretch it, so that its size is its own.
+    let root = tree.container(
+        style(|s| {
+            s.direction = Direction::Column;
+            s.cross_align = Align::Start;
+        }),
+        &[grid],
+    );
+    tree.layout(root, width, 100);
+    let (rows, last) = children.split_at(columns.len());
+    let places: Vec<_> = rows.iter().map(|child| tree.rect(*child)).collect();
+    for (above, below) in places.iter().zip(last) {
+        assert_eq!(tree.rect(*below).min_x(), above.min_x());
+        assert_eq!(tree.rect(*below).width(), above.width());
+    }
+    assert_eq!(tree.rect(grid).width(), places.last().unwrap().max_x());
+    places.iter().map(|rect| (rect.min_x(), rect.width())).collect()
+}
+
+#[test]
+fn fitted_columns_that_fit_are_as_wide_as_their_children() {
+    let columns = [(10, 0), (50, 0), (30, 0)];
+    let natural = [(0, 10), (12, 50), (64, 30)];
+    assert_eq!(fitted_columns(&columns, 200), natural);
+    assert_eq!(fitted_columns(&columns, 94), natural);
+}
+
+#[test]
+fn the_widest_fitted_columns_give_way() {
+    let columns = [(10, 0), (50, 0), (30, 0)];
+    // The widest alone, while it is wider than the next.
+    assert_eq!(fitted_columns(&columns, 84), [(0, 10), (12, 40), (54, 30)]);
+    // Then both, to the same width but for an odd pixel.
+    assert_eq!(fitted_columns(&columns, 55), [(0, 10), (12, 21), (35, 20)]);
+    // Then all of them.
+    assert_eq!(fitted_columns(&columns, 19), [(0, 5), (7, 5), (14, 5)]);
+    assert_eq!(fitted_columns(&columns, 7), [(0, 1), (3, 1), (6, 1)]);
+    // One that needs more room than its share overflows.
+    assert_eq!(fitted_columns(&[(10, 0), (50, 45)], 40), [(0, 10), (12, 45)]);
+}
+
+#[test]
+fn a_fitted_column_grows() {
+    let mut tree = Tree::default();
+    let a = tree.leaf(10, 10);
+    let b = tree.leaf_with(style(|s| s.grow = true), 20, 10);
+    let root = tree.container(style(|s| s.layout = Layout::Grid(Columns::Fitted(2))), &[a, b]);
+    tree.layout(root, 100, 50);
+    assert_eq!(tree.rect(a), rect(0, 0, 10, 10));
+    assert_eq!(tree.rect(b), rect(10, 0, 90, 10));
+}
+
 #[test]
 fn grid_main_and_cross_align() {
     let mut tree = Tree::default();

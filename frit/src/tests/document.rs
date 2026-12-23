@@ -220,6 +220,32 @@ fn a_drag_from_a_link_selects() {
 }
 
 #[test]
+fn a_table_of_text_wraps_its_long_column() {
+    let mut gui = test_gui();
+    let long = "A sentence that is much too long to fit on one line beside a number.";
+    let cells = ["1", long, "200", "Short"].map(|content| text(&mut gui, content));
+    let grid = Gui::grid(Columns::Fitted(2))
+        .gap(MetricRole::SPACING_RELATED)
+        .max_width(200)
+        .children(cells.map(NodeId::from))
+        .build(&mut gui);
+    let document = document(&mut gui, &[grid]);
+    let rects = cells.map(|cell| gui.area(cell).unwrap().content_rect);
+    let line = gui.theme().font(FontRole::BODY).unwrap().line_height as i32;
+    // The numbers are on one line, and so in a column as wide as the longest.
+    assert_eq!(rects[2].height(), line);
+    let gap = metric(&gui, MetricRole::SPACING_RELATED);
+    assert_eq!(rects[1].min_x(), rects[2].max_x() + gap);
+    assert!(rects[1].height() > line);
+    assert!(gui.area(grid).unwrap().content_rect.width() <= 200);
+    assert_eq!(rects[3].min_y(), rects[1].max_y() + gap);
+    gui.set_focus(document);
+    send(&mut gui, command(Key::A));
+    let copied = format!("1\t{long}\n200\tShort");
+    assert_eq!(document.selected_text(&gui), Some(copied));
+}
+
+#[test]
 fn cells_are_copied_with_tabs() {
     let mut gui = test_gui();
     let cells = ["a", "b", "c", "d"].map(|content| text(&mut gui, content));
