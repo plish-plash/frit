@@ -33,8 +33,7 @@
 //! a button (OK, Save), use a check box instead.
 
 use frit::*;
-use frit_app::WindowOptions;
-use frit_winit::run;
+use frit_winit::{WindowOptions, run};
 
 // # 2. The widget's state
 //

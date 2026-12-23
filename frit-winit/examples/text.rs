@@ -21,8 +21,7 @@
 use std::path::{Path, PathBuf};
 
 use frit::*;
-use frit_app::WindowOptions;
-use frit_winit::run;
+use frit_winit::{WindowOptions, run};
 
 /// Text in several scripts, and symbols and emoji, most of which the built-in fonts lack.
 const SCRIPTS: &str = "Καλημέρα · Здравствуйте · こんにちは · 你好 · 안녕하세요 · مرحبا · नमस्ते · สวัสดี · ✓ ★ ♫ ∑ · 🎉🙂";

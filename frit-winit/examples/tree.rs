@@ -15,8 +15,7 @@
 use std::path::{Path, PathBuf};
 
 use frit::*;
-use frit_app::WindowOptions;
-use frit_winit::run;
+use frit_winit::{WindowOptions, run};
 
 /// The folders inside `path`, in order, or none if it can't be read.
 fn folders_in(path: &Path) -> Vec<PathBuf> {

@@ -18,8 +18,7 @@
 //!   the app's own as the fallback (shown here, since winit has no icon theme).
 
 use frit::*;
-use frit_app::WindowOptions;
-use frit_winit::run;
+use frit_winit::{WindowOptions, run};
 
 /// The app's own icon, named after the app so that it never takes the name of an icon in an icon theme.
 const STAR: IconRole = IconRole::new("icons-example-star");

@@ -1,7 +1,11 @@
 //! The API frit's desktop apps are written against, which the desktop backends implement: `frit-winit`, for simple
 //! cross-platform apps with one window, and `frit-wayland`, for apps that should feel native on Linux. An app picks
-//! its backend when it starts, by calling that backend's `run_app`, and otherwise names only this crate, so it can move
-//! from one backend to the other without being rewritten.
+//! its backend when it starts, by calling that backend's `run_app`, and can move from one backend to the other without
+//! being rewritten.
+//!
+//! Both backends re-export what apps use of this crate, so an app depends only on `frit` and its backend, and takes
+//! these types from there (`frit_winit::WindowOptions`). This crate itself is for libraries that work with either
+//! backend, and for writing another one.
 //!
 //! An app implements [`App`]. Its callbacks get an [`AppContext`], through which they open and close windows, reach
 //! each window's [`Gui`], and get a [`MessageSender`], with which other threads (and event handlers) send the app
@@ -434,7 +438,7 @@ pub fn theme_override(themes: Themes) -> Themes {
 /// Installs the logger every app gets, unless the program installed one first: warnings and errors on stderr, or
 /// whatever the `RUST_LOG` environment variable asks for (`RUST_LOG=info`, `RUST_LOG=frit=debug`). So frit's
 /// own messages, such as a layout overflowing, and the app's appear without setup. Backends call this when they start
-/// an app; a program that wants its own logger installs it before.
+/// an app; a program that logs something before that calls it first, and one that wants its own logger installs that.
 pub fn install_logger() {
     let env = env_logger::Env::default().default_filter_or("warn");
     // Fails only if a logger is already installed, which is then kept.

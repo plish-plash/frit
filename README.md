@@ -24,10 +24,10 @@ The reasoning behind each rule, and the visual guidelines every theme follows, a
 
 ## Getting started
 
-An app needs `frit`, the GUI itself, `frit-app`, and the backend that opens its windows: `frit-winit`, or `frit-wayland` for apps that should feel native on Linux.
+An app needs `frit`, the GUI itself, and the backend that opens its windows: `frit-winit`, or `frit-wayland` for apps that should feel native on Linux.
 
 ```sh
-cargo add frit frit-app frit-winit
+cargo add frit frit-winit
 ```
 
 Building `frit-wayland` needs the development files of libxkbcommon: `libxkbcommon-dev` on Debian and Ubuntu, `libxkbcommon-devel` on Fedora, `libxkbcommon` on Arch. `frit-winit` needs nothing installed to build. Frit needs Rust 1.96 or newer.
@@ -35,8 +35,8 @@ Building `frit-wayland` needs the development files of libxkbcommon: `libxkbcomm
 ## A small example
 
 ```rust
-use frit_app::WindowOptions;
 use frit::*;
+use frit_winit::WindowOptions;
 
 #[derive(Default)]
 struct Profile {
@@ -74,7 +74,7 @@ The window is sized to fit its content, follows the system's light or dark prefe
 |---|---|
 | `frit` | The widget tree, layout, input, focus, events, accessibility, rendering and the built-in widgets. Every app uses it, with a backend that gives it a window, and embedded hosts use it directly. |
 | `frit-theme` | Themes as data: typed roles, the theme file format, extensions, and the built-in light and dark themes. |
-| `frit-app` | The API desktop apps are written against, shared by both backends. |
+| `frit-app` | The API desktop apps are written against, shared by both backends, which re-export what apps use of it. |
 | `frit-winit` | The cross-platform backend, on winit: one window, with popups and dialogs inside it. |
 | `frit-wayland` | The native Linux backend: several windows, menus and dropdowns that extend past the window, dialogs and file dialogs, drag and drop with other apps, client-side decorations, the user's icon theme, and layer-shell and session-lock surfaces for panels and lock screens. |
 | `frit-color` | Linear and gamma-encoded color types with flexible deserialization, usable on their own. |

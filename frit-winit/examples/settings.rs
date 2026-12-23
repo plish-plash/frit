@@ -23,8 +23,7 @@
 //! and move the slider, and Space or Enter opens the dropdown and presses buttons.
 
 use frit::*;
-use frit_app::WindowOptions;
-use frit_winit::run;
+use frit_winit::{WindowOptions, run};
 
 /// The color of a message that something succeeded. It isn't a built-in role, so the app's theme extension defines it.
 const STATUS_OK: ColorRole = ColorRole::new("status.ok");

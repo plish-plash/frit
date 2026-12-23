@@ -8,8 +8,10 @@ use std::{
 };
 
 use frit::*;
-use frit_app::{App, AppContext, MessageSender, TimerId, WindowId};
-use frit_wayland::{Anchor, ExclusiveZone, Layer, LayerOptions, ShellApp, WaylandExt, WlOutput};
+use frit_wayland::{
+    Anchor, App, AppContext, ExclusiveZone, Layer, LayerOptions, MessageSender, ShellApp, TimerId, WaylandExt,
+    WindowId, WlOutput,
+};
 
 /// What the surfaces' handlers ask the app to do.
 enum Message {

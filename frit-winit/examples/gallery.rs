@@ -19,8 +19,7 @@
 use std::{cell::Cell, rc::Rc};
 
 use frit::*;
-use frit_app::WindowOptions;
-use frit_winit::run;
+use frit_winit::{WindowOptions, run};
 
 /// The label at the bottom of the window, which each handler changes. Handlers capture this id (it is `Copy`) and
 /// change the label through the `Gui` they are given.

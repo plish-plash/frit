@@ -6,7 +6,7 @@ use std::{
 };
 
 use frit::*;
-use frit_app::{App, AppContext, MessageSender, WindowId, WindowOptions};
+use frit_wayland::{App, AppContext, MessageSender, WindowId, WindowOptions};
 
 /// The files each window lists at first: this crate's folders and its own source files, so that dragging them out of
 /// the list drags real files.

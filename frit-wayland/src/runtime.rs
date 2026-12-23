@@ -1215,7 +1215,7 @@ impl<A: App> Wayland<A> {
     ///
     /// ```no_run,ignore-windows,ignore-apple
     /// # use frit::*;
-    /// # use frit_app::{App, AppContext};
+    /// # use frit_wayland::{App, AppContext};
     /// # use frit_wayland::*;
     /// # struct LockScreen;
     /// # impl App for LockScreen {

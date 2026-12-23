@@ -1,7 +1,7 @@
-//! An app written against `frit-app`'s [`App`] trait: a stopwatch whose worker thread ticks it with messages.
+//! An app that implements [`App`]: a stopwatch whose worker thread ticks it with messages.
 //!
 //! - [`App::start`] opens the window and starts the worker thread, which sends the app a message every tenth of a
-//!   second through a [`MessageSender`](frit_app::MessageSender).
+//!   second through a [`MessageSender`](frit_winit::MessageSender).
 //! - The buttons' handlers and [`App::message`] only change the app, which handlers reach as their state, with
 //!   [`EventContext::app`]. The time and the first button's label follow it.
 //! - [`App::unhandled_key`] quits on Escape, which no widget uses.
@@ -11,7 +11,7 @@
 use std::{thread, time::Duration};
 
 use frit::*;
-use frit_app::{App, AppContext, WindowId, WindowOptions};
+use frit_winit::{App, AppContext, WindowId, WindowOptions};
 
 /// A tenth of a second passed.
 struct Tick;

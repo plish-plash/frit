@@ -20,8 +20,7 @@
 use std::cmp::Ordering;
 
 use frit::*;
-use frit_app::WindowOptions;
-use frit_winit::run;
+use frit_winit::{WindowOptions, run};
 
 /// A file or a folder, with made-up details.
 #[derive(Clone, PartialEq)]

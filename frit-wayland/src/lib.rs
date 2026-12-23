@@ -1,6 +1,6 @@
-//! The native Linux desktop backend of frit, on Wayland: [`run_app`] runs an [`App`] written against `frit-app`,
-//! and [`run`] opens a window that shows a GUI, for apps without messages or windows of their own. The same app runs
-//! on `frit-winit` by calling its `run_app` instead.
+//! The native Linux desktop backend of frit, on Wayland: [`run_app`] runs an [`App`] written against the API it
+//! shares with `frit-winit`, and [`run`] opens a window that shows a GUI, for apps without messages or windows of their
+//! own. The same app runs on `frit-winit` by calling its `run_app` instead.
 //!
 //! It speaks Wayland directly (through smithay-client-toolkit, on a calloop event loop), so it can do what winit
 //! can't:
@@ -8,8 +8,7 @@
 //! - **Popups on surfaces of their own** (`xdg_popup`): menus and dropdown lists extend past their window, placed by
 //!   the compositor so that they stay on screen.
 //! - **Several windows** (`xdg_toplevel`), which belong to their parent window and can block it while they are open
-//!   ([`WindowOptions::parent`](frit_app::WindowOptions::parent), with `xdg-dialog-v1`). Without a size, a window fits
-//!   its GUI.
+//!   ([`WindowOptions::parent`], with `xdg-dialog-v1`). Without a size, a window fits its GUI.
 //! - **The clipboard and the primary selection** through `wl_data_device` and the primary selection protocol, as a
 //!   focused app should use them: selected text can be pasted with a middle click. Files go between it and file
 //!   managers, copied or cut (marked for GNOME's and other GTK file managers, and KDE's). A sandboxed app (Flatpak)
@@ -44,6 +43,9 @@
 //!
 //! On platforms without Wayland, the crate is empty.
 //!
+//! The types of the API apps are written against ([`App`], [`AppContext`], [`WindowOptions`], ...) are re-exported from
+//! `frit-app`, so an app needs only `frit` and this crate.
+//!
 //! The types for outputs and layer surfaces ([`WlOutput`], [`OutputInfo`], [`Layer`], [`Anchor`],
 //! [`KeyboardInteractivity`]) are re-exported from `wayland-client` and `smithay-client-toolkit`, so a release that
 //! moves to an incompatible version of one of those is a breaking release (see [`frit`], Versions).
@@ -51,7 +53,7 @@
 //! # Example
 //!
 //! ```no_run,ignore-windows,ignore-apple
-//! use frit_app::WindowOptions;
+//! use frit_wayland::WindowOptions;
 //! use frit::*;
 //!
 //! fn main() {
@@ -86,7 +88,10 @@ mod runtime;
 mod window;
 
 use frit::{FixedSize, Gui, LogicalSideOffsets, LogicalSize, NodeId, Themes};
-use frit_app::{App, AppContext, SingleWindow, WindowId, WindowOptions};
+use frit_app::SingleWindow;
+/// The API apps are written against, from `frit-app`: the same types in each backend, so apps don't need that
+/// crate.
+pub use frit_app::{App, AppContext, Capabilities, MessageSender, TimerId, WindowId, WindowOptions, install_logger};
 pub use smithay_client_toolkit::{
     output::OutputInfo,
     shell::wlr_layer::{Anchor, KeyboardInteractivity, Layer},
@@ -97,7 +102,7 @@ use crate::runtime::Hooks;
 pub use crate::runtime::Wayland;
 
 /// Runs `app` until it exits: until its last window closes, or a callback calls
-/// [`AppContext::exit`](frit_app::AppContext::exit) or an event handler [`Gui::request_exit`].
+/// [`AppContext::exit`] or an event handler [`Gui::request_exit`].
 ///
 /// Its windows are drawn with `themes`: one theme, such as [`Theme::light`](frit::Theme::light), or a light and a
 /// dark one, such as [`Themes::built_in`], which follow the desktop's preference and switch when it changes (light if
@@ -105,7 +110,7 @@ pub use crate::runtime::Wayland;
 ///
 /// Set `FRIT_THEME=light` or `FRIT_THEME=dark` to use only that theme of a pair ([`frit_app::theme_override`]).
 ///
-/// Unless the program installed a logger, the default one is installed ([`frit_app::install_logger`]). The
+/// Unless the program installed a logger, the default one is installed ([`install_logger`]). The
 /// `XDG_ACTIVATION_TOKEN` the app was started with, which activates its first window, is removed from the environment,
 /// so call this before starting threads that read the environment.
 ///
@@ -136,7 +141,7 @@ pub fn run<S: 'static>(
     run_app(themes, SingleWindow::new(options, state, build));
 }
 
-/// Runs a [`ShellApp`] until it calls [`AppContext::exit`](frit_app::AppContext::exit) or an event handler
+/// Runs a [`ShellApp`] until it calls [`AppContext::exit`] or an event handler
 /// [`Gui::request_exit`]. Unlike [`run_app`], the app doesn't exit when it has no window, since a notification server
 /// or a lock screen often has none. Otherwise as [`run_app`].
 pub fn run_shell<A: ShellApp>(themes: impl Into<Themes>, app: A) {

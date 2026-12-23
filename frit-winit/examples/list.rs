@@ -20,8 +20,7 @@
 //! The `table` example shows the other ways to lay out a list: a table with columns, and a grid.
 
 use frit::*;
-use frit_app::WindowOptions;
-use frit_winit::run;
+use frit_winit::{WindowOptions, run};
 
 /// What happens in the log, over and over.
 const EVENTS: [&str; 7] = [
