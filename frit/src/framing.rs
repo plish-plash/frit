@@ -17,6 +17,11 @@ pub enum Framing {
     /// Anything else, controls included: padded from the borders around it. The default.
     #[default]
     Content,
+    /// The heading of a section of text to read, such as a [`Paragraph`] built with
+    /// [`heading`](ParagraphBuilder::heading): content that starts a new section, so in a column it has at least
+    /// [`MetricRole::SPACING_SECTION`] above it, whatever the gap, unless it is the first thing in the column. The
+    /// title of a part of the interface, such as a group box's, isn't one.
+    Heading,
     /// Something with a frame of its own that holds content filling part of a window, such as a scroll area or a list
     /// view. Where it reaches the edge of a container whose edge is a border, it extends over the container's padding
     /// to the border, and that side of its frame merges with it, so the border is drawn once. Two regions side by side
@@ -43,6 +48,10 @@ impl Framing {
     /// Whether it passes borders on to its children.
     fn passes(self) -> bool {
         matches!(self, Framing::Transparent | Framing::Attached)
+    }
+    /// Whether it is spaced from the borders and regions around it, rather than meeting them.
+    fn is_content(self) -> bool {
+        matches!(self, Framing::Content | Framing::Heading)
     }
 }
 
@@ -212,7 +221,7 @@ impl Gui {
                     *side.get_mut(&mut entry.margin) -= edge.cross;
                     *side.get_mut(&mut entry.padding) += edge.pad;
                 }
-                Framing::Content => *side.get_mut(&mut entry.margin) += edge.extra,
+                Framing::Content | Framing::Heading => *side.get_mut(&mut entry.margin) += edge.extra,
             }
         }
         if open != Sides::NONE {
@@ -233,7 +242,9 @@ impl Gui {
                 let borders = Side::ALL.map(|side| edges[side as usize].map(|_| side.get(&padding)));
                 self.frame_children(node, borders, framing, context);
             }
-            Framing::Content | Framing::Line => self.frame_children(node, [None; 4], framing, context),
+            Framing::Content | Framing::Heading | Framing::Line => {
+                self.frame_children(node, [None; 4], framing, context)
+            }
         }
     }
     /// Adjusts the children of `node`, a container whose every side is a border, such as a popup or the window's
@@ -300,6 +311,7 @@ impl Gui {
         if matches!(style.layout, Layout::Box) && framing != Framing::Attached {
             let (start, end) = Side::along(horizontal);
             let pad = start.get(&context);
+            let section = (self.theme.metric(MetricRole::SPACING_SECTION)).map_or(0, |section| section.round() as i32);
             let beside = Edge {
                 cross: gap,
                 pad,
@@ -315,16 +327,27 @@ impl Gui {
                         _ if b == Framing::Region => self.open_side(after, start),
                         _ => {}
                     }
-                } else if a.is_line() && (b == Framing::Content || b.passes()) {
+                } else if a.is_line() && (b.is_content() || b.passes()) {
                     edges[index][start as usize] = Some(beside);
-                } else if b.is_line() && (a == Framing::Content || a.passes()) {
+                } else if b.is_line() && (a.is_content() || a.passes()) {
                     edges[index - 1][end as usize] = Some(beside);
-                } else if a == Framing::Attached && matches!(b, Framing::Content | Framing::Attached) {
+                } else if a == Framing::Attached && (b.is_content() || b == Framing::Attached) {
                     // Two regions with what is attached to them: the later one extends to the earlier one's line and
                     // shares it, and what is attached to it keeps the padding from it.
                     edges[index][start as usize] = Some(beside);
-                } else if b == Framing::Attached && a == Framing::Content {
+                } else if b == Framing::Attached && a.is_content() {
                     edges[index - 1][end as usize] = Some(beside);
+                }
+                // A heading starts a section: it has a section's space above it, or more if what is above it is a
+                // region or a line that content keeps further from.
+                if b == Framing::Heading && !horizontal {
+                    let edge = &mut edges[index][start as usize];
+                    let extra = edge.map_or(0, |edge| edge.extra).max(section - gap);
+                    *edge = Some(Edge {
+                        cross: 0,
+                        pad: 0,
+                        extra,
+                    });
                 }
             }
         }

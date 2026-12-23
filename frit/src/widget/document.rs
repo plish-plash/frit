@@ -725,7 +725,7 @@ fn side_by_side(gui: &Gui, previous: NodeId, node: NodeId) -> bool {
 /// # use frit::*;
 /// # fn example(gui: &mut Gui, open: fn(EventContext<Paragraph<&'static str>>, &'static str)) {
 /// let title = Paragraph::builder(["What's new".into()])
-///     .font(FontRole::HEADING)
+///     .heading(HeadingLevel::H1)
 ///     .build(gui, open);
 /// let body = Paragraph::builder(["Text can be selected. See ".into(), Span::link("the guide", "guide")])
 ///     .build(gui, open);

@@ -62,6 +62,40 @@ impl<L, S: Into<String>> From<(S, SpanStyle)> for Span<L> {
     }
 }
 
+/// How deep in a text the section is that a heading starts (see [`ParagraphBuilder::heading`]): the title of the whole
+/// text is an [`H1`](Self::H1), that of a section in it an [`H2`](Self::H2), that of a part of the section an
+/// [`H3`](Self::H3), and so on. Don't skip levels for a smaller font: users of assistive technology find their way
+/// through a text by them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum HeadingLevel {
+    /// The title of the text, in [`FontRole::TITLE`].
+    H1,
+    /// A section, in [`FontRole::HEADING`].
+    H2,
+    /// A part of a section, in [`FontRole::SUBHEADING`], as are the levels below it.
+    H3,
+    /// The fourth level.
+    H4,
+    /// The fifth level.
+    H5,
+    /// The sixth level.
+    H6,
+}
+
+impl HeadingLevel {
+    fn font(self) -> FontRole {
+        match self {
+            HeadingLevel::H1 => FontRole::TITLE,
+            HeadingLevel::H2 => FontRole::HEADING,
+            _ => FontRole::SUBHEADING,
+        }
+    }
+    /// From 1 to 6.
+    fn number(self) -> usize {
+        self as usize + 1
+    }
+}
+
 /// What a [`Link`] shares with its [`Paragraph`], which lays out its text.
 struct LinkText {
     /// The text of the link.
@@ -87,11 +121,15 @@ type LinkTexts = Rc<RefCell<Vec<LinkText>>>;
 /// In a [`Document`], the text can be selected and copied, together with that of the paragraphs around it. A drag that
 /// starts on a link selects too, rather than opening it.
 ///
+/// The heading of a section of the text is a paragraph too, built with [`heading`](ParagraphBuilder::heading), which
+/// spaces it from the section before. The title of a part of the interface, such as a panel, is a [`Label`].
+///
 /// Create one with [`Paragraph::builder`].
 pub struct Paragraph<L> {
     font_system: FontSystem,
     text: SelectableText,
     font: FontRole,
+    heading: Option<HeadingLevel>,
     color: Option<ColorRole>,
     /// The text that is shown, with the index of its link if it is one's.
     pieces: Vec<Piece>,
@@ -132,6 +170,7 @@ impl<L: Clone + 'static> Paragraph<L> {
             node: NodeBuilder::new().modify_style(|style| style.layout = Layout::Stack),
             spans: spans.into_iter().collect(),
             font: FontRole::BODY,
+            heading: None,
             color: None,
             align: TextAlign::Start,
         }
@@ -169,6 +208,12 @@ impl<L: Clone + 'static> Paragraph<L> {
     }
 }
 impl<L: Clone + 'static> Widget for Paragraph<L> {
+    fn framing(&self) -> Framing {
+        match self.heading {
+            Some(_) => Framing::Heading,
+            None => Framing::Content,
+        }
+    }
     fn theme_changed(&mut self, theme: &Theme) {
         self.font_system = theme.font_system().clone();
         self.text.invalidate();
@@ -243,7 +288,13 @@ impl<L: Clone + 'static> Widget for Paragraph<L> {
         Some(&self.text)
     }
     fn accessibility(&self, node: &mut accesskit::Node, context: &mut accessibility::AccessibilityContext) {
-        node.set_role(accesskit::Role::Paragraph);
+        match self.heading {
+            Some(level) => {
+                node.set_role(accesskit::Role::Heading);
+                node.set_level(level.number());
+            }
+            None => node.set_role(accesskit::Role::Paragraph),
+        }
         // The links are nodes already. The text before, between and after them goes in its place.
         let links = self.links.borrow();
         let mut start = 0;
@@ -470,15 +521,26 @@ pub struct ParagraphBuilder<L> {
     node: NodeBuilder,
     spans: Vec<Span<L>>,
     font: FontRole,
+    heading: Option<HeadingLevel>,
     color: Option<ColorRole>,
     align: TextAlign,
 }
 
 impl<L: Clone + 'static> ParagraphBuilder<L> {
     /// Sets the font role of the text, such as [`FontRole::SMALL`], which gives its size, line height and weight. The
-    /// default is [`FontRole::BODY`].
+    /// default is [`FontRole::BODY`]. A [heading](Self::heading) has the font of its level instead.
     pub fn font(mut self, font: FontRole) -> Self {
         self.font = font;
+        self
+    }
+    /// Makes it the heading of a section at `level`: what is below it in its column, up to the next heading of that
+    /// level or above. It has the font of its level, and assistive technology can go from one heading to the next.
+    ///
+    /// A heading starts something new, so it has more space above it than what else is in the column
+    /// ([`MetricRole::SPACING_SECTION`], if the column's gap is smaller), unless it comes first
+    /// ([`Framing::Heading`]).
+    pub fn heading(mut self, level: HeadingLevel) -> Self {
+        self.heading = Some(level);
         self
     }
     /// Draws the text in the color the theme gives `role`, instead of the foreground color. Links keep theirs.
@@ -502,7 +564,8 @@ impl<L: Clone + 'static> ParagraphBuilder<L> {
         let paragraph = Paragraph {
             font_system: gui.font_system().clone(),
             text: SelectableText::new(text),
-            font: self.font,
+            font: self.heading.map_or(self.font, HeadingLevel::font),
+            heading: self.heading,
             color: self.color,
             pieces: Vec::new(),
             links: LinkTexts::default(),

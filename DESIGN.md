@@ -174,6 +174,7 @@ Borders carry meaning, so they come only from **surfaces** and **lines** (separa
 ### Metrics
 - Every metric (padding, gaps, control sizes, line heights) is a multiple of a theme's **base grid unit**, so spacing stays consistent. Sizes in layout styles are in grid units, so app layouts keep to the grid too.
 - Apps space their layouts with **spacing roles**, named by what a space separates: `spacing.related` between controls that belong together, `spacing.unrelated` between separate controls such as the rows of a form, and `spacing.section` between sections of a window, each larger than the one before. The space around content is the container's: `window.padding` and `panel.padding` separate a window's or a panel's content from its border, from the lines in it and from the frames of the regions in it (see [Surfaces and borders](#surfaces-and-borders)).
+- **A heading in a text starts a section,** so it has the space of one (`spacing.section`) above it, more than between the paragraphs around it, unless it comes first. The app doesn't ask for it: saying that a paragraph is a heading is enough. The titles of parts of the interface, such as a group box's, aren't headings in this sense: they are the first thing in what they name, so they are spaced like anything else.
 - Controls that can sit in a row (buttons, text fields, dropdowns, spin boxes) share one **standard control height**, so they line up.
 
 ### Typography
@@ -184,6 +185,7 @@ A theme defines a short type scale, as font roles with a size, a line height and
 | `font.small` | Secondary text, captions, shortcut hints in menus. |
 | `font.body` | Labels, button labels, text fields, list rows, menu items. |
 | `font.heading` | Group box headings and section titles. |
+| `font.heading.sub` | The titles of the parts of a section, in text to read. Optional: `font.heading` without it. |
 | `font.title` | Dialog and page titles. |
 | `font.code` | Code, commands, diffs and paths, in the theme's code font, which is usually monospace. |
 

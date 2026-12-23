@@ -415,11 +415,13 @@ impl FontRole {
     pub const BODY: FontRole = FontRole("font.body");
     /// Section titles.
     pub const HEADING: FontRole = FontRole("font.heading");
+    /// The titles of the smaller parts of a section, in text to read. Falls back to [`HEADING`](Self::HEADING).
+    pub const SUBHEADING: FontRole = FontRole("font.heading.sub");
     /// Window and page titles.
     pub const TITLE: FontRole = FontRole("font.title");
     /// Code, commands, diffs and paths, in the theme's code fonts, which are usually monospace.
     pub const CODE: FontRole = FontRole("font.code");
-    /// The font roles every theme must define: the type scale.
+    /// The font roles every theme must define: the type scale. [`SUBHEADING`](Self::SUBHEADING) falls back to one.
     pub const BUILT_IN: &[FontRole] = &[Self::SMALL, Self::BODY, Self::HEADING, Self::TITLE, Self::CODE];
 }
 

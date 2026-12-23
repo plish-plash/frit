@@ -247,3 +247,64 @@ fn a_region_over_the_padding_is_not_clipped_when_something_overflows() {
     send(&mut gui, press());
     assert_eq!(list.selected_index(&gui), Some(0));
 }
+
+/// A heading of a text.
+fn heading(gui: &mut Gui, text: &str) -> NodeId {
+    let heading = Paragraph::builder([text.into()]).heading(HeadingLevel::H2);
+    heading.build(gui, |_, _: ()| {}).into()
+}
+/// How far `below` is from `above`.
+fn space_between(gui: &Gui, above: impl Into<NodeId>, below: impl Into<NodeId>) -> i32 {
+    let rect = |node: NodeId| gui.area(node).unwrap().border_rect();
+    rect(below.into()).min_y() - rect(above.into()).max_y()
+}
+
+#[test]
+fn a_heading_has_the_space_of_a_section_above_it_unless_it_comes_first() {
+    let mut gui = padded_gui();
+    let (title, section) = (heading(&mut gui, "Title"), heading(&mut gui, "Section"));
+    let [first, second, last] =
+        ["One", "Two", "Three"].map(|text| Paragraph::builder([text.into()]).build(&mut gui, |_, _: ()| {}));
+    let text = Document::builder("Text")
+        .gap(MetricRole::SPACING_RELATED)
+        .children([title, first.into(), second.into(), section, last.into()])
+        .build(&mut gui);
+    gui.set_root(text);
+    gui.layout();
+    let related = metric(&gui, MetricRole::SPACING_RELATED);
+    let space = metric(&gui, MetricRole::SPACING_SECTION);
+    assert!(space > related);
+    let top = gui.theme().metric_sides(MetricRole::WINDOW_PADDING).unwrap().sides[0] as i32;
+    assert_eq!(gui.area(title).unwrap().border_rect().min_y(), top);
+    assert_eq!(space_between(&gui, title, first), related);
+    assert_eq!(space_between(&gui, first, second), related);
+    assert_eq!(space_between(&gui, second, section), space);
+    assert_eq!(space_between(&gui, section, last), related);
+
+    // Once what is above it is gone, it comes first.
+    for node in [title, first.into(), second.into()] {
+        gui.set_visibility(node, Visibility::Collapsed);
+    }
+    gui.layout();
+    assert_eq!(gui.area(section).unwrap().border_rect().min_y(), top);
+}
+
+#[test]
+fn a_heading_keeps_the_larger_of_the_spaces_above_it() {
+    let mut gui = padded_gui();
+    let line = Separator::builder().build(&mut gui);
+    let below_line = heading(&mut gui, "Below a line");
+    let column = Gui::column().child(line).child(below_line).build(&mut gui);
+    // Beside a heading in a row, there is only the gap.
+    let (before, after) = (heading(&mut gui, "Before"), heading(&mut gui, "After"));
+    let row = Gui::row().child(before).child(after).build(&mut gui);
+    let root = Gui::column().child(column).child(row).build(&mut gui);
+    gui.set_root(root);
+    gui.layout();
+    let padding = gui.theme().metric_sides(MetricRole::WINDOW_PADDING).unwrap().sides[0] as i32;
+    let space = metric(&gui, MetricRole::SPACING_SECTION);
+    assert_eq!(space_between(&gui, line, below_line), padding.max(space));
+    let rect = |node| gui.area(node).unwrap().border_rect();
+    assert_eq!(rect(before).max_x(), rect(after).min_x());
+    assert_eq!(rect(before).min_y(), rect(after).min_y());
+}

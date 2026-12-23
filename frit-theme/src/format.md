@@ -66,6 +66,7 @@ A theme must define these roles, or roles they fall back to. Apps can use roles 
 | `font.small` | Secondary text, such as captions. |
 | `font.body` | Most text: labels, button labels, text fields. |
 | `font.heading` | Section titles. |
+| `font.heading.sub` | The titles of the smaller parts of a section, in text to read. A theme without it uses `font.heading`. |
 | `font.title` | Window and page titles. |
 | `font.code` | Code, commands, diffs and paths. Set its `code`. |
 

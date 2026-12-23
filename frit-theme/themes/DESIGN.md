@@ -97,6 +97,7 @@ Code is in **JetBrains Mono**, in one weight, without ligatures. Its lowercase l
 | `font.small` | 12 / 16 | Regular |
 | `font.body` | 14 / 20 | Regular |
 | `font.heading` | 16 / 24 | Semibold |
+| `font.heading.sub` | 14 / 20 | Semibold |
 | `font.title` | 20 / 28 | Semibold |
 | `font.code` | 14 / 20 | Regular, JetBrains Mono |
 

@@ -248,3 +248,33 @@ fn a_paragraph_names_what_it_is_in() {
     let name = row.unwrap().1.label().unwrap();
     assert_eq!(name, "See the guide or the examples of frit. Hint");
 }
+
+#[test]
+fn a_heading_has_the_font_and_the_name_of_its_level() {
+    let mut gui = test_gui();
+    let mut heading = |level| {
+        Paragraph::builder(spans())
+            .font(FontRole::SMALL)
+            .heading(level)
+            .build(&mut gui, |_, _| {})
+    };
+    let levels = [HeadingLevel::H1, HeadingLevel::H2, HeadingLevel::H3, HeadingLevel::H6];
+    let headings = levels.map(&mut heading);
+    column_gui(&mut gui, &headings.map(NodeId::from));
+    let fonts = [
+        FontRole::TITLE,
+        FontRole::HEADING,
+        FontRole::SUBHEADING,
+        FontRole::SUBHEADING,
+    ];
+    let update = gui.accessibility_tree();
+    for ((heading, font), level) in headings.into_iter().zip(fonts).zip([1, 2, 3, 6]) {
+        let height = gui.area(heading).unwrap().content_rect.height();
+        assert_eq!(height as f32, gui.theme().font(font).unwrap().line_height);
+        let id = access_id(heading.into());
+        let node = &update.nodes.iter().find(|(node, _)| *node == id).unwrap().1;
+        assert_eq!((node.role(), node.level()), (Role::Heading, Some(level)));
+        // Assistive technology lists headings by name.
+        assert_eq!(node.label(), Some("See the guide or the examples of frit."));
+    }
+}

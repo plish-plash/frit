@@ -143,6 +143,7 @@ fn named_by_content(role: Role) -> bool {
             | Role::TreeItem
             | Role::Row
             | Role::GridCell
+            | Role::Heading
     )
 }
 
@@ -314,8 +315,8 @@ impl Gui {
         } else if let Some(value) = label_text(&access) {
             text.insert(0, value.to_string());
         }
-        // The parts of a paragraph have their own spaces.
-        let text = if access.role() == Role::Paragraph {
+        // The parts of a paragraph have their own spaces, and so do those of one that is a heading.
+        let text = if matches!(access.role(), Role::Paragraph | Role::Heading) {
             text.concat()
         } else {
             text.retain(|text| !text.is_empty());

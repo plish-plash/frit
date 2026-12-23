@@ -46,6 +46,7 @@ fonts:
   font.small: { size: 12, line_height: 16 }
   font.body: { size: 14, line_height: 20 }
   font.heading: { size: 16, line_height: 24, weight: 600 }
+  font.heading.sub: { size: 14, line_height: 20, weight: 600 }
   font.title: { size: 20, line_height: 28, weight: 600 }
   font.code: { size: 14, line_height: 20, code: true }
 surfaces:

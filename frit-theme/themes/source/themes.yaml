@@ -138,6 +138,8 @@ themes:
         font.small: { size: 12, line_height: 16 }
         font.body: { size: 14, line_height: 20 }
         font.heading: { size: 16, line_height: 24, weight: 600 }
+        # As large as the text below it, and told from it by its weight.
+        font.heading.sub: { size: 14, line_height: 20, weight: 600 }
         font.title: { size: 20, line_height: 28, weight: 600 }
         font.code: { size: 14, line_height: 20, code: true }
       # Containers: drawn behind their content, with their border in layout. Panels, popups and the window's frame are
