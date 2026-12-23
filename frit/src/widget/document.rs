@@ -20,7 +20,7 @@ const HOLD_INTERVAL: Duration = Duration::from_millis(50);
 ///
 /// Labels in it aren't selected, since they name things rather than say something, and its controls and links work as
 /// they do elsewhere. Use a document of its own for each thing that is read on its own, such as each message of a
-/// conversation: a selection stays in one document.
+/// conversation in a [`Feed`]: a selection stays in one document.
 ///
 /// It is one stop for Tab, before the links and controls in it. Its selection shows while it has the keyboard focus.
 /// Create one with [`Document::builder`].

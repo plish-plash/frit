@@ -13,6 +13,7 @@ mod document;
 mod drag;
 mod enabled;
 mod events;
+mod feed;
 mod file_dialog;
 mod focus;
 mod follow;

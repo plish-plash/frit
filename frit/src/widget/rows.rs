@@ -5,7 +5,13 @@
 //! when items are inserted, removed or replaced. Rows are arranged in lines: one to a line, or as many cells as fit in
 //! a grid.
 
-use std::{cell::Cell, collections::BTreeMap, ops::Range, rc::Rc};
+use std::{
+    cell::Cell,
+    collections::{BTreeMap, HashMap, VecDeque},
+    hash::Hash,
+    ops::Range,
+    rc::Rc,
+};
 
 use crate::*;
 
@@ -15,6 +21,8 @@ pub(super) type BuildRowAt<'a> = &'a dyn Fn(&mut Gui, usize, Rc<Cell<usize>>) ->
 
 /// The fewest items whose rows are built, where there are as many, so that a short list has all of its rows.
 const MIN_BUILT: usize = 64;
+/// The same for a feed, whose items are usually much taller than a list's rows.
+const MIN_BUILT_IN_FEED: usize = 16;
 
 /// Items removed from a list at once, by index: sorted ranges, none touching another.
 pub(super) struct Removal {
@@ -120,6 +128,29 @@ pub(super) fn nearest(moved: &[Option<usize>], index: usize) -> Option<usize> {
     after.or_else(|| before.iter().rev().flatten().next()).copied()
 }
 
+/// How `new` items follow from the `old` ones, by their keys: the new index of each old item, or `None` for those that
+/// are gone, and whether the item at each new index was there and is different now. Of items with the same key, the
+/// first is taken to be the first that was there before.
+pub(super) fn match_items<T: PartialEq, K: Eq + Hash + ?Sized>(
+    old: &[T],
+    new: &[T],
+    key: impl Fn(&T) -> &K,
+) -> (Vec<Option<usize>>, Vec<bool>) {
+    let mut places: HashMap<&K, VecDeque<usize>> = HashMap::with_capacity(new.len());
+    for (index, item) in new.iter().enumerate() {
+        places.entry(key(item)).or_default().push_back(index);
+    }
+    let mut changed = vec![false; new.len()];
+    let moved = (old.iter())
+        .map(|old| {
+            let index = places.get_mut(key(old))?.pop_front()?;
+            changed[index] = *old != new[index];
+            Some(index)
+        })
+        .collect();
+    (moved, changed)
+}
+
 /// What stays where it is in the view while the content around it changes, or heights that were estimated get known.
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum Anchor {
@@ -135,6 +166,8 @@ enum Anchor {
 struct BuiltRow {
     node: NodeId,
     index: Rc<Cell<usize>>,
+    /// Its top below the view's and its height, when [`update`] last had nothing left to do.
+    placed: Option<(i32, i32)>,
 }
 
 /// The rows of a list: which are built, how tall each line is, and where the list is scrolled to.
@@ -144,6 +177,10 @@ pub(super) struct Rows {
     cell_width: Option<i32>,
     /// Whether a list scrolled to its end stays there when items are added, as a log does.
     follows_end: bool,
+    /// Whether they are a feed's items: the user reads them rather than selecting them.
+    feed: bool,
+    /// The fewest items whose rows are built, where there are as many.
+    min_built: usize,
     /// How many items are in a line.
     columns: usize,
     /// The height of each line that has been laid out, in physical pixels. It may be from before the list's width
@@ -151,6 +188,8 @@ pub(super) struct Rows {
     heights: Vec<Option<i32>>,
     /// The height of the lines that haven't been laid out: the mean of those that have.
     estimate: i32,
+    /// The gap between lines that aren't a grid's.
+    gap_role: Option<MetricRole>,
     /// The gap between lines and the padding above the first, in physical pixels.
     gap: i32,
     padding: i32,
@@ -178,6 +217,13 @@ pub(super) struct Rows {
     /// The item scrolled to last, until the list is scrolled otherwise: it stays in view if the view gets smaller, as
     /// when a window gets less room than it asked for.
     revealed: Option<usize>,
+    /// Whether to go to the end in the next [`update`], whatever has the focus.
+    to_end: bool,
+    /// What had the focus when the user or the app last went to the end of a feed, which is followed even if the item
+    /// with that grows.
+    released: Option<NodeId>,
+    /// What had the focus when [`update`] last had nothing left to do.
+    settled_focus: Option<NodeId>,
     /// How far the content scrolled, the scroll position and the height of the view, when [`update`] last had nothing
     /// left to do.
     range: i32,
@@ -195,9 +241,12 @@ impl Rows {
             len: 0,
             cell_width,
             follows_end,
+            feed: false,
+            min_built: MIN_BUILT,
             columns: 1,
             heights: Vec::new(),
             estimate: 0,
+            gap_role: None,
             gap: 0,
             padding: 0,
             scale: None,
@@ -212,10 +261,24 @@ impl Rows {
             kept: None,
             reveal: None,
             revealed: None,
+            to_end: false,
+            released: None,
+            settled_focus: None,
             range: 0,
             settled_at: 0.0,
             settled_view: 0,
             changed: true,
+        }
+    }
+    /// No rows, for a feed's items, `gap` apart. With `follows_end`, it starts at its end and stays there while the
+    /// user doesn't scroll away from it.
+    pub fn for_feed(follows_end: bool, gap: MetricRole) -> Self {
+        Rows {
+            feed: true,
+            min_built: MIN_BUILT_IN_FEED,
+            window_len: MIN_BUILT_IN_FEED,
+            gap_role: Some(gap),
+            ..Rows::new(None, follows_end)
         }
     }
     /// The row of the item at `index`, if it is built.
@@ -250,6 +313,17 @@ impl Rows {
     /// Scrolls to the item at `index` in the next [`update`].
     pub fn reveal(&mut self, index: usize) {
         self.reveal = Some(index);
+    }
+    /// Scrolls to the end in the next [`update`].
+    pub fn go_to_end(&mut self) {
+        self.anchor = Some(Anchor::End);
+        (self.reveal, self.revealed) = (None, None);
+        self.to_end = true;
+    }
+    /// Forgets where the content is scrolled to, for other items: it starts at its start, or its end if it follows it.
+    pub fn start_over(&mut self) {
+        self.anchor = Some(if self.follows_end { Anchor::End } else { Anchor::Start });
+        self.to_end = self.follows_end;
     }
     /// Where the line of the item at `index` is, as its top and bottom below the top of the first line, known or
     /// estimated.
@@ -338,7 +412,11 @@ impl Rows {
             view < self.settled_view && top < y + self.settled_view && bottom > y
         });
         let follows_end = self.follows_end && clicked.is_none();
-        self.anchor = Some(if self.len == 0 || self.range <= 0 || position <= 0.0 {
+        // A feed that fits in the view is at its end.
+        let fits = self.len == 0 || self.range <= 0;
+        self.anchor = Some(if fits && self.feed && self.follows_end {
+            Anchor::End
+        } else if fits || position <= 0.0 {
             Anchor::Start
         } else if position >= 1.0 && follows_end {
             Anchor::End
@@ -400,10 +478,10 @@ impl Rows {
         }
         self.at_least_min(items(view, view))
     }
-    /// `window` made at least [`MIN_BUILT`] items long, if there are as many.
+    /// `window` made at least `min_built` items long, if there are as many.
     fn at_least_min(&self, window: Range<usize>) -> Range<usize> {
-        let end = window.end.max(window.start + MIN_BUILT).min(self.len);
-        let start = window.start.min(end.saturating_sub(MIN_BUILT));
+        let end = window.end.max(window.start + self.min_built).min(self.len);
+        let start = window.start.min(end.saturating_sub(self.min_built));
         start..end
     }
     /// The lines to build: those of the window and of `pinned` items.
@@ -457,7 +535,7 @@ impl Rows {
             self.window = self.window.start + count..self.window.end + count;
         } else if index < self.window.end || was_at_end {
             // Inserting many items before the next layout builds no more rows than scrolling does.
-            let most = self.window.start + self.window_len.max(MIN_BUILT);
+            let most = self.window.start + self.window_len.max(self.min_built);
             self.window.end = (self.window.end + count).min(most.max(self.window.end));
         }
         self.changed = true;
@@ -656,7 +734,14 @@ pub(super) fn arrange(gui: &mut Gui, rows: &SharedRows, content: NodeId, build: 
         if !rows.borrow().rows.contains_key(&index) {
             let shared = Rc::new(Cell::new(index));
             let node = build(gui, index, shared.clone());
-            rows.borrow_mut().rows.insert(index, BuiltRow { node, index: shared });
+            rows.borrow_mut().rows.insert(
+                index,
+                BuiltRow {
+                    node,
+                    index: shared,
+                    placed: None,
+                },
+            );
             changed = true;
         }
     }
@@ -758,7 +843,8 @@ pub(super) fn arrange(gui: &mut Gui, rows: &SharedRows, content: NodeId, build: 
 }
 
 /// The items whose rows stay built out of view: the one the keyboard is at, which assistive technology has to find, and
-/// those with the focus or the pointer's capture in them, which deleting them would end.
+/// those with the focus or the pointer's capture in them, which deleting them would end. So do those beside the focus,
+/// so that Tab finds what is next in them.
 fn pinned(gui: &Gui, rows: &Rows, content: NodeId) -> Vec<usize> {
     let mut pinned: Vec<usize> = rows.current.into_iter().collect();
     for node in [gui.focused(), gui.pointer_capture()].into_iter().flatten() {
@@ -768,10 +854,25 @@ fn pinned(gui: &Gui, rows: &Rows, content: NodeId) -> Vec<usize> {
         // The rows are only looked through for a node that is in the content.
         if around.last().and_then(|top| gui.parent(*top)) == Some(content) {
             let row = rows.rows.iter().find(|(_, row)| around.contains(&row.node));
-            pinned.extend(row.map(|(index, _)| *index));
+            if let Some((index, _)) = row {
+                pinned.extend([index.saturating_sub(1), *index, index + 1]);
+            }
         }
     }
     pinned
+}
+
+/// The item in `content` that grew with the focus in it, since it was last in view, and how far the view's top is below
+/// its top then. Something in it was expanded, say, or its text is being selected as more is added.
+fn grown_with_focus(gui: &Gui, rows: &Rows, content: NodeId, view: i32) -> Option<Anchor> {
+    let focused = gui.focused().filter(|focused| rows.released != Some(*focused))?;
+    let around: Vec<NodeId> = std::iter::successors(Some(focused), |node| gui.parent(*node))
+        .take_while(|node| *node != content)
+        .collect();
+    let (index, row) = rows.rows.iter().find(|(_, row)| around.contains(&row.node))?;
+    let (top, height) = row.placed?;
+    let grew = gui.area(row.node)?.measured_size.height > height;
+    (grew && top < view && top + height > 0).then_some(Anchor::Item(*index, -top))
 }
 
 /// After a layout of `content`, which is in the scroll area that shares `scroll`: learns the heights of the rows laid
@@ -793,6 +894,14 @@ pub(super) fn update(gui: &mut Gui, rows: &SharedRows, scroll: &ScrollState, con
         let mut rows = rows.borrow_mut();
         if rows.anchor.is_none() && position != rows.settled_at {
             rows.revealed = None;
+            // The user went to the end to follow it, though the focus is still in an item. (If the focus moved too, the
+            // feed scrolled to show it.)
+            let stayed = gui.focused().filter(|focused| rows.settled_focus == Some(*focused));
+            rows.released = stayed.filter(|_| position >= 1.0);
+            if position >= 1.0 && rows.range > 0 {
+                // The very end, though the rows there may turn out taller than they were taken to be.
+                rows.anchor = Some(Anchor::End);
+            }
         } else if view < rows.settled_view {
             rows.reveal = rows.reveal.or(rows.revealed);
         }
@@ -803,10 +912,10 @@ pub(super) fn update(gui: &mut Gui, rows: &SharedRows, scroll: &ScrollState, con
         rows.keep_place(scroll);
         let metric = |role| (theme.metric(role).unwrap_or(0.0).round() as i32).to_physical(area.scale);
         rows.padding = area.content_rect.min_y() - area.border_rect().min_y();
-        rows.gap = if rows.cell_width.is_some() {
-            metric(MetricRole::GRID)
-        } else {
-            0
+        rows.gap = match rows.gap_role {
+            _ if rows.cell_width.is_some() => metric(MetricRole::GRID),
+            Some(role) => metric(role),
+            None => 0,
         };
         if rows.scale != Some(area.scale) {
             rows.scale = Some(area.scale);
@@ -829,7 +938,10 @@ pub(super) fn update(gui: &mut Gui, rows: &SharedRows, scroll: &ScrollState, con
             let columns = ((width + gap) / (cell + gap).max(1)).max(1) as usize;
             rows.set_columns(columns);
         }
-        let anchor = rows.anchor.unwrap_or(Anchor::Start);
+        let mut anchor = rows.anchor.unwrap_or(Anchor::Start);
+        if rows.feed && anchor == Anchor::End && !rows.to_end {
+            anchor = grown_with_focus(gui, &rows, content, view).unwrap_or(anchor);
+        }
         let offset = rows.offset(anchor, view);
         rows.window = rows.window_at(offset, view);
         rows.window_len = rows.window.len();
@@ -854,6 +966,21 @@ pub(super) fn update(gui: &mut Gui, rows: &SharedRows, scroll: &ScrollState, con
     };
     rows.kept = in_place.then_some(anchor);
     (rows.anchor, rows.changed) = (None, false);
+    if std::mem::take(&mut rows.to_end) {
+        rows.released = gui.focused();
+    }
+    rows.settled_focus = gui.focused();
+    if rows.feed {
+        let places: Vec<(i32, i32)> = (rows.rows.keys())
+            .map(|index| {
+                let (top, bottom) = rows.extent(*index);
+                (rows.padding + top - offset, bottom - top)
+            })
+            .collect();
+        for (row, place) in rows.rows.values_mut().zip(places) {
+            row.placed = Some(place);
+        }
+    }
     (rows.range, rows.settled_at, rows.settled_view) = (range, scroll.position().y, view);
     // The scroll areas around the list show the row too.
     if let Some(index) = rows.reveal.take() {

@@ -70,6 +70,7 @@ impl ScrollArea {
             horizontal: false,
             vertical: false,
             for_list: false,
+            unpadded: false,
         }
     }
 }
@@ -362,6 +363,8 @@ pub struct ScrollAreaBuilder {
     horizontal: bool,
     vertical: bool,
     for_list: bool,
+    /// Whether the content pads itself.
+    unpadded: bool,
 }
 
 impl ScrollAreaBuilder {
@@ -369,6 +372,12 @@ impl ScrollAreaBuilder {
     /// list inside it has the focus.
     pub(crate) fn for_list(mut self) -> Self {
         self.for_list = true;
+        self.unpadded = true;
+        self
+    }
+    /// Leaves the padding to the content, for a feed, which has to know where its items are.
+    pub(crate) fn unpadded(mut self) -> Self {
+        self.unpadded = true;
         self
     }
     /// Scrolls horizontally, with a scrollbar below the content.
@@ -395,7 +404,7 @@ impl ScrollAreaBuilder {
         let parent = self.node.take_parent();
         let mut content = self.node.take_children();
         // The content is padded inside the frame, in a column that scrolls with it. A list's rows fill it.
-        if !self.for_list {
+        if !self.unpadded {
             let padded = NodeBuilder::new()
                 .modify_style(|style| style.direction = Direction::Column)
                 .metric_style(MetricStyle::new().padding(MetricRole::PANEL_PADDING))

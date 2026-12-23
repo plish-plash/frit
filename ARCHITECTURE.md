@@ -107,6 +107,15 @@ A list view holds all of its items but has nodes only for the rows in view and s
 - **Grids** (`ListLayout::Grid`) have a container for each line, with as many equal columns (`Columns::Equal`) as fit at the app's least cell width. The columns ask for no width, since their number comes from the list's width: if they did, a list as wide as its content would get wider at every layout.
 - **Assistive technology** sees the built rows, each with its position and the list's size, so it can say which of how many an item is.
 
+### Feeds
+
+A `Feed` (`frit/src/widget/feed.rs`) shows a long series of items to read, such as the messages of a conversation. It builds only those near the view, with the same `Rows` as a list view, but shares nothing else with it: its items aren't selected, so clicks go to what is in them.
+
+- **Items that change:** the function that builds an item returns a `FeedItem`, which can say how to show a change in the widgets the item has (`on_change`). An answer that arrives word by word keeps its selected text, its focus and its widgets. An item that doesn't say how is built again.
+- **What is built:** as in a list, but at least 16 items rather than 64, since a message is often taller than the view. The items on either side of the one with the focus stay built too, so that Tab finds what is in them however far the feed is scrolled.
+- **The end:** a feed that follows it (`FeedBuilder::follow_end`) opens there, and counts as being there while its items fit in the view. `Rows` remembers where each built row was shown, so when the item with the focus grows, it can keep it there instead of following the end. It follows the end again once the user or the app goes there, though the focus is still in the item.
+- **Spacing:** the feed pads its items and spaces them itself, since `Rows` has to know where each one is. Each row is `Framing::Content`, so nothing in an item merges with the feed's frame or changes its spacing.
+
 ### Tables
 
 A table is a list view in another layout (`ListLayout::Table`): its items, selection, commands and long lists are the list's, and only what a row holds differs. `frit/src/widget/table.rs` has the rest, which knows nothing of the list, so that trees can use it too: the `Column`s an app describes, and a `TableState`, shared by the list view, the header and the rows.
@@ -540,3 +549,7 @@ The step-by-step guide is the `custom_widget` example ([source](frit-winit/examp
 | Text is selected only in a `Document`, which the app puts around what is read together. | The selection needs an owner, for the focus, the keys and the context menu, and an extent: one message rather than the whole conversation, and never the names of controls. An app that has to say what a document is also gives it a name. |
 | A selection in a document has no caret. It starts with the pointer or with Select All, and Shift and the arrow keys move its end. | A caret says that typing goes there. Without Shift, the arrow keys scroll, which is what a reader wants of them. |
 | A dialog's message and details are documents. | An error message is copied into a search or a bug report. |
+| Items to read are in a widget of their own, `Feed`, rather than in a list view without selection. | Most of what a list view has is about selecting: the keys, the selection action bar, dragging, activating, columns. Without it, every one of those methods would do nothing. In a feed, a click selects text or presses a button in the item, which a selectable row would compete with. |
+| A feed's item can change in the widgets it has (`FeedItem::on_change`), while a list's row is built again. | Text arrives in an item many times a second while the user reads it, selects in it and presses its buttons. A list's row shows its item and has nothing to lose. |
+| A selection stays in one item of a feed, whose text is in a `Document`. | The item has the focus, so it stays built, and the selection needs nothing from items that aren't. An app copies a whole conversation from its own data. |
+| In a feed at its end, an item that grows with the focus in it stays in place, and the end isn't followed until the user goes there again. | Expanding something near the end would move it away from the pointer, and text would move while the user selects it. |

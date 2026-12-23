@@ -94,6 +94,7 @@ cargo run -p frit-winit --example settings        # a preferences window, as an 
 cargo run -p frit-winit --example table           # a table of files, sorted and resized by its headings, or shown as rows or a grid, with a details pane that follows the window's shape
 cargo run -p frit-winit --example tree            # trees: folders read as they are expanded, and an outline to rearrange
 cargo run -p frit-winit --example list            # a log of 100,000 messages, which can be dragged into notes below it
+cargo run -p frit-winit --example feed            # a conversation of thousands of messages, with answers that arrive word by word
 cargo run -p frit-winit --example text            # a scroll area with long text; open or drop a text file to show it
 cargo run -p frit-winit --example icons           # the built-in icons on buttons, and pictures
 cargo run -p frit-winit --example messages        # a stopwatch ticked by messages from another thread

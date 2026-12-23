@@ -1,11 +1,4 @@
-use std::{
-    cell::Cell,
-    cmp::Ordering,
-    collections::{HashMap, VecDeque},
-    hash::Hash,
-    marker::PhantomData,
-    rc::Rc,
-};
+use std::{cell::Cell, cmp::Ordering, hash::Hash, marker::PhantomData, rc::Rc};
 
 use super::{
     list_core::{ListCore, ListCoreOptions, ListState, Notify},
@@ -72,7 +65,8 @@ type DragItems<T> = (CommandId, Rc<dyn Fn(&[&T]) -> DragData>);
 /// What an item accepts drops of, if anything.
 type ItemDropTarget<T> = Rc<dyn Fn(&T) -> Option<DropTarget>>;
 
-/// A list of items the user can select, scrolled vertically in a frame.
+/// A list of items the user can select, scrolled vertically in a frame. For items to read, such as the messages of a
+/// conversation, use a [`Feed`].
 ///
 /// Its rows are in a framed region (DESIGN.md, Surfaces and borders): where the list reaches the borders of the window,
 /// a panel or a splitter's pane, its frame extends to them and merges with theirs, so a list fills a sidebar with no
@@ -402,20 +396,7 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
         if *list.items == new_items {
             return;
         }
-        let mut places: HashMap<&K, VecDeque<usize>> = HashMap::with_capacity(new_items.len());
-        for (index, item) in new_items.iter().enumerate() {
-            places.entry(key(item)).or_default().push_back(index);
-        }
-        // Where the item at each index goes, and whether the one at each new index has a row to build again.
-        let mut changed = vec![false; new_items.len()];
-        let moved: Vec<Option<usize>> = (list.items.iter())
-            .map(|old| {
-                let index = places.get_mut(key(old))?.pop_front()?;
-                changed[index] = *old != new_items[index];
-                Some(index)
-            })
-            .collect();
-        drop(places);
+        let (moved, changed) = rows::match_items(&list.items, &new_items, key);
         let len = new_items.len();
         let Some(items) = self.items_mut(gui) else {
             return;

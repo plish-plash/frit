@@ -5,6 +5,7 @@ mod button;
 mod document;
 mod dropdown;
 mod exclusive;
+mod feed;
 mod form;
 mod group;
 mod label;
@@ -31,9 +32,9 @@ mod titlebar;
 mod tree;
 
 pub use self::{
-    action_bar::*, breadcrumbs::*, builder::*, button::*, document::*, dropdown::*, form::*, group::*, label::*,
-    list::*, more::*, paragraph::*, picture::*, popover_button::*, progress::*, scroll::*, segmented::*, slider::*,
-    spin::*, split::*, splitter::*, table::*, tabs::*, text::*, titlebar::*, tree::*,
+    action_bar::*, breadcrumbs::*, builder::*, button::*, document::*, dropdown::*, feed::*, form::*, group::*,
+    label::*, list::*, more::*, paragraph::*, picture::*, popover_button::*, progress::*, scroll::*, segmented::*,
+    slider::*, spin::*, split::*, splitter::*, table::*, tabs::*, text::*, titlebar::*, tree::*,
 };
 pub(crate) use self::{exclusive::*, menu::*};
 use crate::*;
