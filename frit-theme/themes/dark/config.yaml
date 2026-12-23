@@ -21,6 +21,7 @@ metrics:
   spacing.section: 16
   window.padding: 16
   panel.padding: 16
+  panel.padding.expander: [4, 16, 16, 16]
   control.height: 28
   button.min_width: 96
   button.padding: [0, 8]
@@ -30,6 +31,7 @@ metrics:
   tab.gap: 4
   spin.min_width: 96
   list.row_padding: [4, 16]
+  list.row_padding.expander: [4, 16, 4, 11]
   tree.indent: 16
   splitter.grab: 4
   scrollbar.width: 16

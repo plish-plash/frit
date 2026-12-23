@@ -483,6 +483,14 @@ impl MetricRole {
     pub const SPIN_BUTTON_WIDTH: MetricRole = MetricRole("spin.button_width");
     /// The space between a list view's row (or grid cell) and its content: side offsets.
     pub const LIST_ROW_PADDING: MetricRole = MetricRole("list.row_padding");
+    /// The space around the content of an [`Expander`](https://docs.rs/frit/latest/frit/struct.Expander.html), below its
+    /// heading: side offsets. Falls back to [`PANEL_PADDING`](Self::PANEL_PADDING), but the heading has space of its
+    /// own, so the content needs less above it.
+    pub const EXPANDER_PADDING: MetricRole = MetricRole("panel.padding.expander");
+    /// The space around the heading of an [`Expander`](https://docs.rs/frit/latest/frit/struct.Expander.html): side
+    /// offsets. Falls back to [`LIST_ROW_PADDING`](Self::LIST_ROW_PADDING), but the arrow's image has empty space around
+    /// the arrow, so the heading needs less before it.
+    pub const EXPANDER_HEADING_PADDING: MetricRole = MetricRole("list.row_padding.expander");
     /// How far an item of a tree view is indented from the item it is inside, which is also the width of the arrow
     /// before each item. About an icon's width.
     pub const TREE_INDENT: MetricRole = MetricRole("tree.indent");

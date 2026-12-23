@@ -150,33 +150,26 @@ fn build_entry(gui: &mut Gui, entry: &Rc<Entry>) -> FeedItem<Rc<Entry>> {
         }
         Kind::Answer { text, details_shown } => {
             let (document, paragraph) = document(gui, "Answer", text);
-            let toggle = Button::checkbox_builder("Show details")
-                .toggled(*details_shown)
-                .build(gui, {
-                    move |mut context, shown| {
-                        context.app::<Chat>().change(id, |kind| {
-                            if let Kind::Answer { details_shown, .. } = kind {
-                                *details_shown = shown;
-                            }
-                        });
-                    }
+            let output = Label::builder(DETAILS).font(FontRole::CODE).build(gui);
+            let status = Label::builder("Done").color(ColorRole::FOREGROUND_DIM).build(gui);
+            // The feed deletes items out of view, so whether the details are shown is kept in the entry.
+            let details = Expander::builder("Details")
+                .status(status)
+                .expanded(*details_shown)
+                .child(output)
+                .build(gui, move |mut context, shown| {
+                    context.app::<Chat>().change(id, |kind| {
+                        if let Kind::Answer { details_shown, .. } = kind {
+                            *details_shown = shown;
+                        }
+                    });
                 });
-            let details = Label::builder(DETAILS).font(FontRole::CODE).build(gui);
-            let visibility = |shown| {
-                if shown {
-                    Visibility::Visible
-                } else {
-                    Visibility::Collapsed
-                }
-            };
-            gui.set_visibility(details, visibility(*details_shown));
-            let node = column.child(document).child(toggle).child(details).build(gui);
+            let node = column.child(document).child(details).build(gui);
             // Words arrive many times a second. They are added to the paragraph there is.
             FeedItem::new(node).on_change(move |gui, entry: &Rc<Entry>| {
                 if let Kind::Answer { text, details_shown } = &entry.kind {
                     paragraph.set_spans(gui, [Span::from(&**text)]);
-                    toggle.set_toggled(gui, *details_shown);
-                    gui.set_visibility(details, visibility(*details_shown));
+                    details.set_expanded(gui, *details_shown);
                 }
             })
         }

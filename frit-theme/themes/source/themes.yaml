@@ -103,6 +103,8 @@ themes:
         spacing.section: 16
         window.padding: 16
         panel.padding: 16
+        # Less above the content, since the heading above it has space of its own.
+        panel.padding.expander: [4, 16, 16, 16]
         control.height: 28
         button.min_width: 96
         button.padding: [0, 8]
@@ -113,6 +115,9 @@ themes:
         spin.min_width: 96
         # The sides are `panel.padding`, so that a row's content lines up with the content around the list.
         list.row_padding: [4, 16]
+        # Less before the arrow, whose image has 5 pixels of empty space on that side, so that the arrow itself lines up
+        # with the content below it.
+        list.row_padding.expander: [4, 16, 4, 11]
         tree.indent: 16
         # How far to either side of its 1-pixel line a splitter's divider can be grabbed.
         splitter.grab: 4

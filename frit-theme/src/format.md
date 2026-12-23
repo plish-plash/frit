@@ -77,6 +77,7 @@ A theme must define these roles, or roles they fall back to. Apps can use roles 
 | `spacing.section` | The space between sections of a window or page, such as a title, a tab view and a row of buttons. |
 | `window.padding` | The space between a window's edge and its content, and around an inline dialog's content. |
 | `panel.padding` | The space between a region's frame, such as a panel's or a splitter's, or a popover's, and its content, and between content and a line or region beside it. Regions and lines that reach a frame or a window's edge extend over its padding. |
+| `panel.padding.expander` | Side offsets: the space around an expander's content, below its heading. A theme without it uses `panel.padding`. The heading above it has space of its own, so its top should be small enough that the content reads as the heading's. |
 | `control.height` | The height of buttons, text fields and dropdowns, the size of check boxes, the dropdown arrow and the handles of sliders, and the minimum length of a scrollbar's handle. |
 | `button.min_width` | The minimum width of a button. |
 | `button.padding` | Side offsets: the space around a button's or dropdown's label. |
@@ -88,6 +89,7 @@ A theme must define these roles, or roles they fall back to. Apps can use roles 
 | `spin.min_width` | The minimum width of a spin box, including its buttons. |
 | `spin.button_width` | The width of a spin box's up and down buttons. |
 | `list.row_padding` | Side offsets: the space between a list view's row (or grid cell) and its content. Its sides should match `panel.padding`, so that a row's content lines up with the content around the list. |
+| `list.row_padding.expander` | Side offsets: the space around an expander's heading. A theme without it uses `list.row_padding`. Its left side can be smaller by the empty space beside the arrow in the image of `arrow.right.small`, so that the arrow lines up with the content below it. |
 | `tree.indent` | How far an item of a tree view is indented from the item it is inside, which is also the width of the space for the arrow before each item. |
 | `splitter.grab` | How far to either side of a splitter's divider it can be grabbed, over the panes. The divider is a line `separator.width` thick, in the `separator` color, which would be hard to hit alone. |
 | `scrollbar.width` | The thickness of a scroll area's scrollbars, and the size of the empty square where two of them meet. |
@@ -97,7 +99,7 @@ A theme must define these roles, or roles they fall back to. Apps can use roles 
 | `titlebar.button_size` | The width and height of the buttons on a title bar frit draws. |
 | `window.resize_border` | How far outside the frame of a window that frit decorates the pointer can grab its edge to resize it. The border is invisible, and only floating windows have it. |
 
-All metrics except `button.padding`, `field.padding`, `segment.overlap`, `list.row_padding` and `titlebar.padding` must be one number. Minimum sizes are a floor: an app can make a widget larger, but not smaller.
+All metrics except `panel.padding.expander`, `button.padding`, `field.padding`, `segment.overlap`, `list.row_padding`, `list.row_padding.expander` and `titlebar.padding` must be one number. Minimum sizes are a floor: an app can make a widget larger, but not smaller.
 
 | Surface role | Used for |
 |---|---|

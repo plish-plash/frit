@@ -102,15 +102,12 @@ impl Dialog {
             .build(gui);
         let mut children = vec![text];
         if let Some(details) = &self.details {
-            let details = document(gui, "Details", details)
-                .visibility(Visibility::Collapsed)
+            let details = document(gui, "Details", details).build(gui);
+            let details = Expander::builder("Details")
                 .max_width(Self::MAX_WIDTH)
-                .build(gui);
-            let show = Button::checkbox_builder("Show details").build(gui, move |mut context, on| {
-                let visibility = if on { Visibility::Visible } else { Visibility::Collapsed };
-                context.gui().set_visibility(details, visibility);
-            });
-            children.extend([NodeId::from(show), details.into()]);
+                .child(details)
+                .build(gui, |_, _| {});
+            children.push(details.into());
         }
         let mut confirm = Button::builder(&self.confirm);
         if self.destructive {
@@ -189,7 +186,7 @@ impl<K> DialogBuilder<K> {
             kind: PhantomData,
         }
     }
-    /// Adds `details`, hidden until the user checks "Show details", such as the files an action affects or the text
+    /// Adds `details`, in a collapsed [`Expander`] below the message, such as the files an action affects or the text
     /// of an error.
     pub fn details(mut self, details: &str) -> Self {
         self.dialog.details = Some(details.to_string());

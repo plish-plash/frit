@@ -252,14 +252,14 @@ fn values(gui: &mut Gui, status: Status) -> WidgetId<GroupBox> {
             status.set_text(gui, "It is known how long it takes.");
         }
     });
-    let form = Form::builder()
-        .row(quantity)
-        .row(amount)
-        .row(progress)
-        .unlabeled(unknown)
+    let form = Form::builder().row(quantity).row(amount).row(progress).build(gui);
+    // What few people need is in an expander, which shows it when its heading is clicked.
+    let advanced = Expander::builder("Advanced").child(unknown).build(gui, |_, _| {});
+    GroupBox::builder("Values")
         .grow()
-        .build(gui);
-    GroupBox::builder("Values").grow().child(form).build(gui)
+        .child(form)
+        .child(advanced)
+        .build(gui)
 }
 
 fn text_page(gui: &mut Gui, status: Status) -> NodeId {

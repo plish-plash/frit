@@ -152,11 +152,12 @@ fn details_are_hidden_until_shown() {
     gui.layout();
     let root = gui.popups[0].node;
     let children = gui.children(root).to_vec();
-    let (show, details) = (children[1], children[2]);
-    let visible = |gui: &Gui| gui.nodes[details].style.visibility == Visibility::Visible;
-    assert!(!visible(&gui));
-    click(&mut gui, show);
-    assert!(visible(&gui));
+    let details = gui.widget_id::<Expander>(children[1]).unwrap();
+    assert_eq!(details.title(&gui), "Details");
+    assert!(!details.is_expanded(&gui));
+    let (heading, _) = gui.get_widget(details).unwrap().heading_and_content();
+    click(&mut gui, heading);
+    assert!(details.is_expanded(&gui));
     // A message box has only OK, which is the default.
     let ok = buttons(&gui, root);
     assert_eq!(ok.len(), 1);
