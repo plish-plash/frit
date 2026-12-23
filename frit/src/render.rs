@@ -489,6 +489,8 @@ pub struct GuiRenderer<'a> {
     pub(crate) timers: Vec<(crate::NodeId, web_time::Instant)>,
     /// Where icons are found: the GUI's icon provider, then the theme.
     pub(crate) icons: &'a mut IconLookup,
+    /// The widgets that get the focus back when the modal popups that are open close.
+    pub(crate) returns_focus: Vec<crate::NodeId>,
 }
 
 impl<'a> GuiRenderer<'a> {
@@ -521,6 +523,7 @@ impl<'a> GuiRenderer<'a> {
             scale,
             timers: Vec::new(),
             icons,
+            returns_focus: Vec::new(),
         }
     }
     /// The scale factor the GUI is drawn at. Themes and widgets convert their logical sizes with it.

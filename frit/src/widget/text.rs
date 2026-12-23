@@ -985,8 +985,8 @@ impl<K: TextKind> TextField<K> {
         self.scroll_x = self.scroll_x.clamp(0.0, max_scroll);
     }
     /// The rectangles to draw for the selection (`false`) and the underline of an input method's preedit (`true`), in
-    /// layout coordinates, for a field whose content box is `content`. The selection is only drawn while focused.
-    pub(crate) fn highlights(&self, content: PhysicalRect) -> Vec<(PhysicalRect, bool)> {
+    /// layout coordinates, for a field whose content box is `content`. The selection is only included if it is `shown`.
+    pub(crate) fn highlights(&self, content: PhysicalRect, shown: bool) -> Vec<(PhysicalRect, bool)> {
         let Some(layout) = self.layout_ref() else {
             return Vec::new();
         };
@@ -997,7 +997,7 @@ impl<K: TextKind> TextField<K> {
             PhysicalRect::new(min, (max - min).to_size())
         };
         let mut highlights = Vec::new();
-        if self.focused && self.has_selection() {
+        if shown && self.has_selection() {
             for (bounds, _) in self.editor.selection_geometry() {
                 highlights.push((rect(bounds.x0, bounds.y0, bounds.x1, bounds.y1), false));
             }
@@ -1149,7 +1149,7 @@ impl<K: TextKind> Widget for TextField<K> {
             } if input.pointer_over(area.background_rect) => {
                 self.remove_preedit();
                 self.last_edit = None;
-                let in_selection = (self.highlights(area.content_rect).iter())
+                let in_selection = (self.highlights(area.content_rect, self.focused).iter())
                     .any(|(rect, underline)| !underline && rect.contains(input.pointer));
                 if !in_selection {
                     let (x, y) = self.hit_point(input.pointer, area);
@@ -1228,13 +1228,15 @@ impl<K: TextKind> Widget for TextField<K> {
     fn draw(&mut self, context: &mut DrawContext) {
         self.drive(|_| ());
         let area = context.area();
+        // The field's context menu has the focus while it is open, and acts on what is selected.
+        let selection_shown = self.focused || context.gets_focus_back();
         let renderer = context.renderer();
         let foreground = renderer.foreground();
         let selection = renderer.color(ColorRole::SELECTION);
         let content = area.content_rect;
         let (left, top) = self.text_origin(content);
         renderer.push_scroll_area(content, PhysicalVector::zero());
-        let highlights = self.highlights(content);
+        let highlights = self.highlights(content, selection_shown);
         let fill = |renderer: &mut GuiRenderer, rect: PhysicalRect, color: Rgba| {
             renderer.draw_theme_quad(render::Quad {
                 rect: rect.to_box2d(),

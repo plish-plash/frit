@@ -22,7 +22,8 @@ const HOLD_INTERVAL: Duration = Duration::from_millis(50);
 /// they do elsewhere. Use a document of its own for each thing that is read on its own, such as each message of a
 /// conversation in a [`Feed`]: a selection stays in one document.
 ///
-/// It is one stop for Tab, before the links and controls in it. Its selection shows while it has the keyboard focus.
+/// It is one stop for Tab, before the links and controls in it. Its selection shows while it has the keyboard focus, or
+/// its context menu does.
 /// Create one with [`Document::builder`].
 pub struct Document {
     selection: Rc<DocumentSelection>,

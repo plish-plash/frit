@@ -1021,6 +1021,7 @@ impl Gui {
             }
         }
         let mut timers = Vec::new();
+        let returns_focus = self.returns_focus();
         for (target, size) in targets {
             let surface = target.map(|index| self.popups[index].node);
             let mut tops = Vec::new();
@@ -1047,6 +1048,7 @@ impl Gui {
                 &mut self.icons,
                 self.scale,
             );
+            renderer.returns_focus = returns_focus.clone();
             for top in tops {
                 Self::render_node(
                     top,

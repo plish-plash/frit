@@ -144,6 +144,12 @@ impl<'r, 'a> DrawContext<'r, 'a> {
     pub fn area(&self) -> &'r Area {
         self.area
     }
+    /// Whether the widget lost the focus to a modal popup, such as its context menu, and gets it back when that closes.
+    /// What it shows only while it has the focus should stay if the popup may be about it: what is selected in a text,
+    /// which its menu copies, but not a caret.
+    pub fn gets_focus_back(&self) -> bool {
+        self.renderer.returns_focus.contains(&self.node)
+    }
     /// The renderer, which draws quads and text and holds the theme.
     pub fn renderer(&mut self) -> &mut GuiRenderer<'a> {
         self.renderer

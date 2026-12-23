@@ -292,10 +292,14 @@ fn the_context_menu_copies() {
     send(&mut gui, secondary(true));
     send(&mut gui, secondary(false));
     assert_eq!(gui.popups.len(), 1);
+    // The selection still shows, though the menu has the focus.
+    assert_ne!(gui.focused(), Some(document.into()));
+    assert_eq!(gui.returns_focus(), [document.into()]);
     send(&mut gui, tap(Key::Enter));
     assert_eq!(gui.clipboard().text().as_deref(), Some("One"));
     assert_eq!(gui.popups.len(), 0);
     assert_eq!(gui.focused(), Some(document.into()));
+    assert_eq!(gui.returns_focus(), []);
 
     // Elsewhere, it is given up.
     let point = at(&gui, three, 1);

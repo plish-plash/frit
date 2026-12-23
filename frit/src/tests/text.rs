@@ -483,7 +483,7 @@ fn selection_highlights_only_selected_lines() {
     send(&mut gui, key(Modifiers::SHIFT, Key::End));
     let area = gui.area(field).unwrap().clone();
     let widget = gui.get_widget(field).unwrap();
-    let highlights = widget.highlights(area.content_rect);
+    let highlights = widget.highlights(area.content_rect, true);
     let line_height = widget.line_height();
     assert_eq!(highlights.len(), 1, "{highlights:?}");
     let (rect, underline) = highlights[0];

@@ -314,6 +314,11 @@ impl Gui {
         executor
     }
 
+    /// The widgets that get the focus back when the modal popups that are open close.
+    pub(crate) fn returns_focus(&self) -> Vec<NodeId> {
+        let modal = self.popups.iter().filter(|popup| popup.modal);
+        modal.filter_map(|popup| popup.prev_focus).collect()
+    }
     /// The index of the popup with `node`.
     pub(crate) fn popup_index(&self, node: NodeId) -> Option<usize> {
         self.popups.iter().position(|popup| popup.node == node)

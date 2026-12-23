@@ -113,7 +113,7 @@ impl SelectableText {
         self.shared.origin.set(area.content_rect.origin);
     }
     /// Draws the text where it was laid out, in the color of `role`, or the foreground color if that is `None`, and
-    /// what is selected on [`ColorRole::SELECTION`], if the document has the focus.
+    /// what is selected on [`ColorRole::SELECTION`], if the document has the focus or its context menu is open.
     pub fn draw(&self, context: &mut DrawContext, role: Option<ColorRole>) {
         let text = self.text();
         let origin = self.shared.origin.get();
@@ -121,7 +121,12 @@ impl SelectableText {
         let color = |renderer: &GuiRenderer| role.map_or(renderer.foreground(), |role| renderer.text_color(role));
         renderer.draw_text(&text, origin, color(renderer));
         let selected = self.shared.selected.borrow();
-        let Some(selected) = selected.as_ref().filter(|selected| selected.selection.focused.get()) else {
+        let Some(selected) = selected.as_ref().filter(|selected| {
+            let document = selected.selection.document.get();
+            // Its context menu has the focus while it is open, and copies what is selected.
+            let returns = document.is_some_and(|document| renderer.returns_focus.contains(&document.into()));
+            selected.selection.focused.get() || returns
+        }) else {
             return;
         };
         // Drawn again over the selection's color, in the colors that can be read on it.
@@ -386,7 +391,8 @@ pub(crate) struct Position {
 pub(crate) struct DocumentSelection {
     /// The document, once it is built.
     pub document: Cell<Option<WidgetId<Document>>>,
-    /// Whether the document has the keyboard focus. The selection shows only then.
+    /// Whether the document has the keyboard focus. The selection shows only then, and while a popup it gets the
+    /// focus back from is open.
     pub focused: Cell<bool>,
     /// Where the selection was started and where it was extended to. They are in the same place while nothing is
     /// selected, but the user clicked, so that it can be extended from there.
