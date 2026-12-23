@@ -1301,6 +1301,7 @@ dependencies = [
  "log",
  "parley",
  "serde",
+ "skrifa",
  "sys-locale",
 ]
 

@@ -22,6 +22,8 @@ log.workspace = true
 # No `system`: system fonts are only reachable with this crate's `system` feature (ARCHITECTURE.md, Theming).
 parley = { workspace = true, features = ["std"] }
 serde = { workspace = true, features = ["derive"] }
+# Only to check that font files are whole fonts.
+skrifa = { workspace = true, features = ["std"] }
 sys-locale.workspace = true
 # `fontconfig-dlopen`: fontconfig is loaded when the program runs, so building needs no fontconfig headers, and the
 # program still runs (without system fonts) where it isn't installed.

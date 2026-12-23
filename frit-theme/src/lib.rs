@@ -332,9 +332,9 @@ impl Theme {
     ///
     /// # Errors
     ///
-    /// Returns an error if a file is missing, `config.yaml` is invalid, a built-in role ([`ColorRole::BUILT_IN`],
-    /// [`VisualRole::BUILT_IN`]) is missing, an image isn't inside the atlas, an icon isn't a valid SVG, or the theme
-    /// names a system font. The error names the file and the problem.
+    /// Returns an error if a file is missing, a font file isn't a font, `config.yaml` is invalid, a built-in role
+    /// ([`ColorRole::BUILT_IN`], [`VisualRole::BUILT_IN`]) is missing, an image isn't inside the atlas, an icon isn't a
+    /// valid SVG, or the theme names a system font. The error names the file and the problem.
     pub fn load<S: AssetSource>(asset_source: &mut S) -> Result<Self, AssetError> {
         Self::load_with(asset_source, None)
     }
@@ -1581,6 +1581,42 @@ surfaces:
             let error = Theme::load(&mut source).err().unwrap();
             assert!(error.to_string().contains(message), "{error}");
         }
+    }
+
+    #[test]
+    fn a_file_that_is_not_a_font_is_named() {
+        let inter = BUILT_IN_FONTS[0].1;
+        for (data, message) in [
+            (
+                &b"<!DOCTYPE html><title>Not found</title>"[..],
+                "isn't a TTF or OTF font",
+            ),
+            (b"", "isn't a TTF or OTF font"),
+            (b"wOF2\0\x01\0\0", "web font"),
+            // Its names and characters come first, so only its last glyphs are missing.
+            (&inter[..inter.len() - 1000], "cut off"),
+            (&inter[..1000], "cut off"),
+        ] {
+            // Among good files too.
+            let mut source = MemorySource::new("test fonts")
+                .with("good.ttf", inter)
+                .with("bad.ttf", data);
+            for paths in [&["bad.ttf"][..], &["good.ttf", "bad.ttf"]] {
+                let error = FontSystem::with_font_assets(&mut source, paths.iter().copied()).err();
+                let error = error.unwrap().to_string();
+                assert!(error.contains("bad.ttf") && error.contains(message), "{error}");
+            }
+        }
+        // A theme's, with the same error.
+        let mut source = light_source("").with(BUILT_IN_FONTS[0].0, b"text".as_slice());
+        let error = Theme::load(&mut source).err().unwrap().to_string();
+        assert!(
+            error.contains(BUILT_IN_FONTS[0].0) && error.contains("isn't a TTF"),
+            "{error}"
+        );
+        // The same file twice is no error.
+        let mut source = MemorySource::new("test fonts").with("good.ttf", inter);
+        assert!(FontSystem::with_font_assets(&mut source, ["good.ttf", "good.ttf"]).is_ok());
     }
 
     #[cfg(feature = "system")]

@@ -3,6 +3,7 @@
 use std::{
     borrow::Cow,
     cell::{RefCell, RefMut},
+    io::{Error as IoError, ErrorKind},
     rc::Rc,
     sync::Arc,
 };
@@ -12,6 +13,7 @@ use parley::{
     FontContext, FontFamily, FontFamilyName, Language, LayoutContext,
     fontique::{Blob, Collection, CollectionOptions, GenericFamily, SourceCache},
 };
+use skrifa::raw::{FileRef, ReadError};
 
 use crate::ColorRole;
 
@@ -112,7 +114,7 @@ impl FontLoader {
             families.push(name.to_string());
         }
     }
-    /// Loads the font files at `paths` in `asset_source`, for `font_use`.
+    /// Loads the font files at `paths` in `asset_source`, for `font_use`. It is an error if one can't be used.
     pub fn load_assets<'a, S: AssetSource>(
         &mut self,
         font_use: FontUse,
@@ -121,7 +123,17 @@ impl FontLoader {
     ) -> Result<(), AssetError> {
         for path in paths {
             let data = frit_asset::load_bytes(asset_source, path)?;
+            let invalid = |message: &str| {
+                AssetError::with_path(&*asset_source, path, IoError::new(ErrorKind::InvalidData, message))
+            };
+            check_font_file(&data).map_err(invalid)?;
+            // Fonts without a name or a character map are left out.
             let families = self.collection.register_fonts(Blob::new(Arc::new(data)), None);
+            if families.is_empty() {
+                return Err(invalid(
+                    "the font has no family name, or no characters that can be used",
+                ));
+            }
             for (id, _) in families {
                 if let Some(name) = self.collection.family_name(id).map(str::to_string) {
                     self.add_family(font_use, &name);
@@ -172,6 +184,24 @@ impl FontLoader {
     }
 }
 
+/// Checks that `data` is a whole font file, or says what is wrong with it. The font collection only leaves out what it
+/// can't read, and doesn't notice missing glyphs.
+fn check_font_file(data: &[u8]) -> Result<(), &'static str> {
+    if data.starts_with(b"wOFF") || data.starts_with(b"wOF2") {
+        return Err("it is a web font (WOFF), which has to be converted to TTF or OTF");
+    }
+    let not_a_font = |_: ReadError| "it isn't a TTF or OTF font";
+    for font in FileRef::new(data).map_err(not_a_font)?.fonts() {
+        let font = font.map_err(not_a_font)?;
+        let whole = (font.table_directory().table_records().iter())
+            .all(|table| u64::from(table.offset()) + u64::from(table.length()) <= data.len() as u64);
+        if !whole {
+            return Err("the font is cut off: the file is shorter than it says");
+        }
+    }
+    Ok(())
+}
+
 struct Inner {
     fonts: RefCell<FontContext>,
     layout: RefCell<LayoutContext<TextBrush>>,
@@ -198,6 +228,11 @@ impl FontSystem {
     }
     /// Creates a font system with the fonts loaded from `paths` in `asset_source`. Text is drawn in the family of
     /// the first font, code included.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error, which names the file, if one is missing or can't be used as a font: it isn't a TTF or OTF
+    /// font (or a collection of them), or it is cut off.
     pub fn with_font_assets<'a, S: AssetSource>(
         asset_source: &mut S,
         paths: impl IntoIterator<Item = &'a str>,

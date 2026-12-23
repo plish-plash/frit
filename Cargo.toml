@@ -63,7 +63,7 @@ rfd = { version = "0.18", default-features = false }
 resvg = { version = "0.51", default-features = false }
 serde = "1.0"
 serde-saphyr = "3.0"
-# Reads glyph outlines, color glyphs and bitmaps for the glyph atlas. Uses the same read-fonts as parley.
+# Reads glyph outlines, color glyphs and bitmaps for the glyph atlas, and checks font files. Uses the same read-fonts as parley.
 skrifa = { version = "0.50", default-features = false }
 slotmap = "1.1"
 # frit-wayland speaks Wayland with these.

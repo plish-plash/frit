@@ -11,7 +11,7 @@ A theme is a directory (or a zip archive, or a subdirectory of either) holding:
 
 A theme gives colors and visuals to **roles**, named by what they are for, such as `accent` or `button.delete`. Names are dot-separated, from general to specific. A role the theme doesn't define falls back to the role named without its last part: `button.publish`, an app's own role, looks like `button` until a theme defines it.
 
-Loading fails if a file is missing, the theme has no fonts or none for code, a [system font](#fonts) is named but system fonts aren't enabled or the font isn't installed, a key is missing, unknown or has the wrong type, a [built-in role](#built-in-roles) is missing (after falling back), `texture_scale` isn't positive, an image's rectangle is empty or not inside the atlas, a nine-slice's insets are larger than its rectangle, an inner image isn't the size of its look's image, a [surface](#surface) isn't a solid color or a nine-slice whose insets are whole logical pixels, or an [icon](#icon) isn't a valid SVG.
+Loading fails if a file is missing, a font file isn't a font or is cut off, the theme has no fonts or none for code, a [system font](#fonts) is named but system fonts aren't enabled or the font isn't installed, a key is missing, unknown or has the wrong type, a [built-in role](#built-in-roles) is missing (after falling back), `texture_scale` isn't positive, an image's rectangle is empty or not inside the atlas, a nine-slice's insets are larger than its rectangle, an inner image isn't the size of its look's image, a [surface](#surface) isn't a solid color or a nine-slice whose insets are whole logical pixels, or an [icon](#icon) isn't a valid SVG.
 
 Keep this file in sync with the config structs in `frit-theme/src/lib.rs`.
 
@@ -22,7 +22,7 @@ All keys are required, except `font_files` and `system_fonts`, of which a theme 
 | Key | Type | Used for |
 |---|---|---|
 | `variant` | `light` or `dark` | Whether the theme is light (dark text on a light background) or dark. A light and dark pair of themes (`Themes`) lets an app follow the system's preference. |
-| `font_files` | list of paths | Font files (TTF or OTF) that the theme bundles. See [Fonts](#fonts). |
+| `font_files` | list of paths | Font files (TTF or OTF, not WOFF) that the theme bundles. See [Fonts](#fonts). |
 | `system_fonts` | list of family names | Font families installed on the system, such as `Noto Sans`, or generic families: `sans-serif`, `serif`, `monospace` or `system-ui`. Only with system fonts enabled. See [Fonts](#fonts). |
 | `code_font_files` | list of paths | Font files for code, usually monospace. See [Fonts](#fonts). |
 | `code_system_fonts` | list of family names | Families for code, as in `system_fonts`, such as `monospace`. |
