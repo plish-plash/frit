@@ -77,6 +77,7 @@ The window is sized to fit its content, follows the system's light or dark prefe
 | `frit-app` | The API desktop apps are written against, shared by both backends, which re-export what apps use of it. |
 | `frit-winit` | The cross-platform backend, on winit: one window, with popups and dialogs inside it. |
 | `frit-wayland` | The native Linux backend: several windows, menus and dropdowns that extend past the window, dialogs and file dialogs, drag and drop with other apps, client-side decorations, the user's icon theme, and layer-shell and session-lock surfaces for panels and lock screens. |
+| `frit-markdown` | A widget that shows Markdown, for messages, help and files, and for answers that arrive piece by piece. |
 | `frit-color` | Linear and gamma-encoded color types with flexible deserialization, usable on their own. |
 | `frit-layout`, `frit-wgpu`, `frit-asset` | Internal: the layout engine, GPU helpers and asset loading underneath. `frit` re-exports what apps and hosts need from them. |
 
@@ -100,6 +101,12 @@ cargo run -p frit-winit --example icons           # the built-in icons on button
 cargo run -p frit-winit --example messages        # a stopwatch ticked by messages from another thread
 cargo run -p frit-winit --example embed           # a host with its own loop and scene, embedding the GUI
 cargo run -p frit-winit --example custom_widget   # how to write a widget of your own, step by step
+```
+
+The widget for Markdown has an example of its own:
+
+```sh
+cargo run -p frit-markdown --example markdown   # an editor of Markdown, with what it shows beside it
 ```
 
 On Linux, the Wayland backend has examples of its own:

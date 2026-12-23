@@ -44,7 +44,7 @@ It also checks each crate on its own, since building the whole workspace can hid
 
 ```sh
 cargo check -p frit --all-targets    # for each crate you changed
-cargo check --target wasm32-unknown-unknown -p frit-color -p frit-layout -p frit-wgpu -p frit-asset -p frit-theme -p frit
+cargo check --target wasm32-unknown-unknown -p frit-color -p frit-layout -p frit-wgpu -p frit-asset -p frit-theme -p frit -p frit-markdown
 ```
 
 The unit tests need no GPU and no window. Add tests for what you change where they can cover it: most of `frit`'s are in `frit/src/tests`, and build a `Gui`, send it input and check what happened.

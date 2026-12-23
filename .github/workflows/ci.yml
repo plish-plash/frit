@@ -52,7 +52,7 @@ jobs:
       # Checking the whole workspace unifies features across crates, which can hide a crate that forgets to
       # enable a feature it uses. Check each crate separately so that each gets only its own features.
       - run: |
-          for crate in frit-color frit-layout frit-wgpu frit-asset frit-theme frit frit-app frit-winit frit-wayland frit-atlas; do
+          for crate in frit-color frit-layout frit-wgpu frit-asset frit-theme frit frit-markdown frit-app frit-winit frit-wayland frit-atlas; do
             echo "::group::$crate"
             cargo check -p "$crate" --all-targets
             echo "::endgroup::"
@@ -69,7 +69,7 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
       - uses: Swatinem/rust-cache@v2
-      - run: cargo check --target wasm32-unknown-unknown -p frit-color -p frit-layout -p frit-wgpu -p frit-asset -p frit-theme -p frit
+      - run: cargo check --target wasm32-unknown-unknown -p frit-color -p frit-layout -p frit-wgpu -p frit-asset -p frit-theme -p frit -p frit-markdown
 
   docs:
     name: Docs

@@ -1,0 +1,18 @@
+[package]
+name = "frit-markdown"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A widget that shows Markdown for the frit GUI library, for text that arrives piece by piece too"
+readme = "../README.md"
+keywords = ["gui", "markdown", "widgets", "frit"]
+categories = ["gui", "text-processing"]
+
+[dependencies]
+frit.workspace = true
+pulldown-cmark.workspace = true
+
+[dev-dependencies]
+frit-winit.workspace = true

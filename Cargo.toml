@@ -1,5 +1,5 @@
 [workspace]
-members = ["frit", "frit-asset", "frit-color", "frit-layout", "frit-theme", "frit-wgpu", "frit-app", "frit-wayland", "frit-winit", "tools/atlas"]
+members = ["frit", "frit-asset", "frit-color", "frit-layout", "frit-theme", "frit-wgpu", "frit-app", "frit-markdown", "frit-wayland", "frit-winit", "tools/atlas"]
 resolver = "3"
 
 [workspace.package]
@@ -16,6 +16,7 @@ frit = { path = "frit", version = "0.1.0" }
 frit-app = { path = "frit-app", version = "0.1.0" }
 frit-color = { path = "frit-color", version = "0.1.0" }
 frit-theme = { path = "frit-theme", version = "0.1.0" }
+frit-winit = { path = "frit-winit", version = "0.1.0" }
 # The internal crates, at exactly the version they are released with: they promise no stability, so a patch release of
 # one can change its API without breaking a `frit` that is already published.
 frit-asset = { path = "frit-asset", version = "=0.1.0" }
@@ -51,6 +52,8 @@ png = "0.18"
 # frit-wayland decodes the file URIs the file chooser portal answers with.
 percent-encoding = "2.3"
 pollster = "1.0"
+# frit-markdown parses Markdown with it.
+pulldown-cmark = { version = "0.13", default-features = false }
 # frit-wayland hands wgpu its Wayland surfaces with it.
 raw-window-handle = "0.6"
 # frit-winit shows each platform's file dialogs with it.
