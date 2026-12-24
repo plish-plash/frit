@@ -238,7 +238,7 @@ fn a_form_opens_where_its_command_was_run() {
     }
     let menu = top_popup(&gui);
     let at = gui.popup_anchor(menu).unwrap();
-    let item = gui.children(menu)[0];
+    let item = menu_items(&gui, menu)[0];
     click(&mut gui, item);
     assert_ne!(top_popup(&gui), menu);
     assert_eq!(gui.popup_anchor(top_popup(&gui)), Some(at));

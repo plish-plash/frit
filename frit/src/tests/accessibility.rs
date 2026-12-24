@@ -253,8 +253,8 @@ fn dropdown_expands_from_assistive_technology() {
     assert_eq!(node(&nodes, dropdown).is_expanded(), Some(true));
     let menu = node(&nodes, gui.popups[0].node);
     assert_eq!(menu.role(), Role::Menu);
-    let item = node(&nodes, gui.children[gui.popups[0].node][1]);
+    let item = node(&nodes, menu_items(&gui, gui.popups[0].node)[1]);
     assert_eq!((item.role(), item.label()), (Role::MenuItem, Some("Two")));
     // The focus moved into the menu.
-    assert_eq!(update.focus, access_id(gui.children[gui.popups[0].node][0]));
+    assert_eq!(update.focus, access_id(menu_items(&gui, gui.popups[0].node)[0]));
 }

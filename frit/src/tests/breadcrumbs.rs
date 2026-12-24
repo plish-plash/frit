@@ -79,10 +79,13 @@ fn items_after_the_first_are_dropped_and_listed_in_a_menu() {
     let more = gui.children(crumbs)[1];
     click(&mut gui, more);
     let menu = gui.popups[0].node;
-    let items: Vec<String> = gui.children(menu).iter().map(|item| label_text(&gui, *item)).collect();
+    let items: Vec<String> = menu_items(&gui, menu)
+        .iter()
+        .map(|item| label_text(&gui, *item))
+        .collect();
     let dropped = 8 - shown.len();
     assert_eq!(items, ["home", "ada", "projects", "frit", "frit-app"][..dropped]);
-    let home = gui.children(menu)[0];
+    let home = menu_items(&gui, menu)[0];
     click(&mut gui, home);
     assert!(gui.popups.is_empty());
     assert_eq!(*selected.borrow(), [1]);

@@ -47,7 +47,7 @@ fn right_click_at(gui: &mut Gui, point: PhysicalPoint) {
 fn open_menu(gui: &mut Gui) -> (NodeId, Vec<NodeId>) {
     let menu = gui.popups.last().expect("a menu is open").node;
     gui.layout();
-    (menu, gui.children(menu).to_vec())
+    (menu, menu_items(gui, menu))
 }
 
 /// A focusable button with a context menu of Cut and Copy, laid out.

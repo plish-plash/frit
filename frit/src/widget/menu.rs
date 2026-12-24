@@ -1,22 +1,19 @@
+use euclid::BoolVector2D;
+
+use super::scroll::{Viewport, ViewportKind};
 use crate::*;
 
-/// The container of a menu shown as a modal popup: a dropdown's options, a split button's commands,
-/// or what a row dropped. It closes the
-/// menu on a click outside it, Escape or the host dismissing it, and moves the focus between the items with the arrow
-/// keys.
+/// The container of a menu shown as a modal popup: a dropdown's options, a split button's commands, or what a row
+/// dropped. It closes the menu on a click outside it, Escape or the host dismissing it, and moves the focus between the
+/// items with the arrow keys. A menu taller than the space for it scrolls.
 pub(crate) struct PopupMenu {
+    /// The viewport the items are in.
+    items: NodeId,
     close: EventFn<(), PopupMenu>,
     move_focus: EventFn<bool, PopupMenu>,
 }
 
 impl PopupMenu {
-    /// A menu that raises `close` when it should close.
-    pub(crate) fn new(close: EventFn<(), PopupMenu>) -> Self {
-        PopupMenu {
-            close,
-            move_focus: EventFn::new(|mut context, forward| context.gui().move_focus(forward)),
-        }
-    }
     /// Creates a menu with an item for each of `commands`, which raises `close` when it should close, including after
     /// an item runs its command. Each item shows its command's icon, name and shortcut, and is enabled with it. If any
     /// command has an icon, the items without one leave its space, so that the names line up.
@@ -62,19 +59,32 @@ impl PopupMenu {
                             context.executor().queue_from(menu, &close, ());
                             context.executor().queue_activation(node);
                         });
-                    gui.add_child(menu, item);
+                    menu.add_item(gui, item);
                 }
                 WhenDropped::Unlisted => {}
             }
         }
         menu
     }
-    /// Creates a menu without items.
-    fn build(gui: &mut Gui, close: &EventFn<(), PopupMenu>) -> WidgetId<PopupMenu> {
+    /// Creates a menu without items, which raises `close` when it should close. Add them with
+    /// [`add_item`](WidgetId::add_item).
+    pub(crate) fn build(gui: &mut Gui, close: &EventFn<(), PopupMenu>) -> WidgetId<PopupMenu> {
+        // As high as its items, if there is space for that.
+        let vertical = BoolVector2D { x: false, y: true };
+        let (parts, _) = Viewport::build(gui, ViewportKind::Menu, vertical, vertical, Vec::new());
+        let items = parts[0];
         NodeBuilder::new()
             .surface(SurfaceRole::POPUP)
-            .modify_style(|style| style.direction = Direction::Column)
-            .build_widget(gui, PopupMenu::new(close.clone()))
+            .modify_style(|style| style.layout = Layout::Scroll)
+            .children(parts)
+            .build_widget(
+                gui,
+                PopupMenu {
+                    items,
+                    close: close.clone(),
+                    move_focus: EventFn::new(|mut context, forward| context.gui().move_focus(forward)),
+                },
+            )
     }
     /// Adds an item for `command` to `menu`.
     fn add_command(
@@ -89,7 +99,21 @@ impl PopupMenu {
             // The menu closes before the command runs, so the command can open a popup of its own.
             executor.queue_from(menu, &close, ());
         });
-        gui.add_child(menu, item);
+        menu.add_item(gui, item);
+    }
+}
+
+impl WidgetId<PopupMenu> {
+    /// Adds `item` at the end of the menu.
+    pub(crate) fn add_item(&self, gui: &mut Gui, item: impl Into<NodeId>) {
+        if let Some(items) = gui.get_widget(*self).map(|menu| menu.items) {
+            gui.add_child(items, item);
+        }
+    }
+    /// The menu's items, in order.
+    pub(crate) fn items(&self, gui: &Gui) -> Vec<NodeId> {
+        let menu = gui.get_widget(*self);
+        menu.map_or_else(Vec::new, |menu| gui.children(menu.items).to_vec())
     }
 }
 

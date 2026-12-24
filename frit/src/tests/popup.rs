@@ -274,7 +274,7 @@ fn host_gives_a_popup_a_surface() {
     // It fills its own surface, in that surface's coordinates.
     assert_eq!(gui.area(menu).unwrap().border_rect(), PhysicalRect::from_size(size));
     // Clicking the second item on the popup's surface selects it.
-    let item = gui.children(menu)[1];
+    let item = menu_items(&gui, menu)[1];
     let center = gui.area(item).unwrap().content_rect.center();
     for event in [InputEvent::MouseMotion(center), press(), release()] {
         let (executor, unhandled) = gui.handle_popup_input(menu, event);
@@ -413,9 +413,86 @@ fn a_dropdowns_items_line_up_with_the_selected_option() {
     let menu = gui.popups[0].node;
     let menu_area = gui.area(menu).unwrap();
     let border = menu_area.background_rect.min_x() - menu_area.border_rect().min_x();
-    let starts: Vec<i32> = (gui.children(menu).iter())
+    let starts: Vec<i32> = (menu_items(&gui, menu).iter())
         .map(|item| start(&gui, gui.widget_id(gui.children(*item)[0]).unwrap()))
         .collect();
     // The menu is at the button's edge, and its items are inside its border.
     assert_eq!(starts, [shown + border; 2]);
+}
+
+/// A dropdown of 100 options with the last one selected, laid out.
+fn long_dropdown(gui: &mut Gui) -> WidgetId<DropdownButton<i32>> {
+    let options = (0..100).map(|option| (option, format!("Option number {option}")));
+    let dropdown = DropdownButton::builder("Pick", options)
+        .selected_index(99)
+        .build(gui, |_, _| {});
+    column_gui(gui, &[dropdown.into()]);
+    dropdown
+}
+/// Whether all of the menu's item at `index` is in view, and none of its text is cut off.
+fn item_in_view(gui: &Gui, menu: NodeId, index: usize) -> bool {
+    let item = menu_items(gui, menu)[index];
+    let label = gui.widget_id::<Label>(gui.children(item)[0]).unwrap();
+    let shown = gui.shown_rect(item, menu).map(|rect| rect.size);
+    shown == Some(gui.area(item).unwrap().border_rect().size) && !gui.get_widget(label).unwrap().is_shortened()
+}
+
+#[test]
+fn a_menu_taller_than_the_window_scrolls() {
+    let mut gui = padded_gui();
+    let dropdown = long_dropdown(&mut gui);
+    click(&mut gui, dropdown);
+    gui.layout();
+    let menu = gui.popups[0].node;
+    let rect = gui.area(menu).unwrap().border_rect();
+    assert_eq!(rect.height(), 600);
+    // It opens at the selected option.
+    assert!(item_in_view(&gui, menu, 99) && !item_in_view(&gui, menu, 0));
+    // The arrow keys move the focus, and what gets it comes into view.
+    send(&mut gui, tap(Key::ArrowDown));
+    gui.layout();
+    assert_eq!(gui.focused(), Some(menu_items(&gui, menu)[0]));
+    assert!(item_in_view(&gui, menu, 0) && !item_in_view(&gui, menu, 99));
+    // The wheel scrolls it, and a click on what is in view then picks it.
+    send(&mut gui, InputEvent::MouseMotion(rect.center()));
+    send(&mut gui, wheel_down(100.0));
+    gui.layout();
+    assert!(item_in_view(&gui, menu, 99));
+    let last = gui.shown_rect(menu_items(&gui, menu)[98], menu).unwrap();
+    for event in [InputEvent::MouseMotion(last.center()), press(), release()] {
+        send(&mut gui, event);
+    }
+    assert_eq!(dropdown.value(&gui), Some(98));
+    assert!(gui.popups.is_empty());
+}
+
+#[test]
+fn a_menu_on_a_surface_too_small_for_it_scrolls() {
+    let mut gui = padded_gui();
+    gui.set_host_capabilities(HostCapabilities {
+        popup_surfaces: true,
+        ..Default::default()
+    });
+    let dropdown = long_dropdown(&mut gui);
+    click(&mut gui, dropdown);
+    let menu = gui.popups[0].node;
+    let [PopupEvent::Opened { placement, .. }] = popup_events(&mut gui)[..] else {
+        panic!("one popup opened");
+    };
+    // The host can't make it as high as it asks for.
+    let place = |gui: &mut Gui, width: i32| {
+        gui.place_popup(menu, PhysicalRect::from_size(PhysicalSize::new(width, 300)));
+        gui.layout();
+    };
+    assert!(placement.size.height > 300);
+    place(&mut gui, placement.size.width);
+    // Then it needs a scrollbar, and asks for the width for it, once.
+    let [PopupEvent::Moved { placement: wider, .. }] = popup_events(&mut gui)[..] else {
+        panic!("the popup moved");
+    };
+    let bar = metric(&gui, MetricRole::SCROLLBAR_WIDTH);
+    assert_eq!(wider.size, placement.size + PhysicalSize::new(bar, 0));
+    place(&mut gui, wider.size.width);
+    assert!(popup_events(&mut gui).is_empty());
+    assert!(item_in_view(&gui, menu, 99));
 }

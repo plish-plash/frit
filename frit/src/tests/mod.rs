@@ -233,6 +233,10 @@ pub(crate) fn click(gui: &mut Gui, node: impl Into<NodeId>) {
     send(gui, press());
     send(gui, release());
 }
+/// The items of the open menu `menu`, in order.
+pub(crate) fn menu_items(gui: &Gui, menu: NodeId) -> Vec<NodeId> {
+    gui.widget_id::<PopupMenu>(menu).unwrap().items(gui)
+}
 /// A press of `key` with `modifiers`.
 pub(crate) fn key(modifiers: Modifiers, key: Key) -> Event {
     InputEvent::Keyboard(Keyboard {

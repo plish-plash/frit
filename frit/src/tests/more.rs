@@ -22,7 +22,7 @@ fn shown(gui: &Gui, row: impl Into<NodeId>) -> Vec<String> {
 fn open_menu(gui: &mut Gui, row: impl Into<NodeId>) -> (Vec<String>, Vec<NodeId>) {
     let more = *gui.children(row.into()).last().unwrap();
     click(gui, more);
-    let items = gui.children(gui.popups.last().unwrap().node).to_vec();
+    let items = menu_items(gui, gui.popups.last().unwrap().node);
     (items.iter().map(|item| gui.name_or_text(*item)).collect(), items)
 }
 

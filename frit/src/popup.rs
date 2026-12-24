@@ -281,8 +281,20 @@ impl Gui {
         if let Some(index) = self.popup_index(popup.into())
             && self.popups[index].announced
         {
+            let resized = match self.popups[index].state {
+                PopupState::Placed(old) => old.size != rect.size,
+                _ => true,
+            };
             self.popups[index].state = PopupState::Placed(rect);
             self.needs_layout = true;
+            // In less space, what has the focus may be scrolled out of view, such as a dropdown's selected option.
+            if resized
+                && self.reveal.is_none()
+                && let Some(focused) = self.focused
+                && self.top_of(focused) == self.popups[index].node
+            {
+                self.reveal = Some((focused, None));
+            }
         }
     }
     /// Tells the GUI that the host won't give `popup` a surface of its own after all: it is drawn inside its parent
@@ -458,9 +470,19 @@ impl Gui {
             ..
         } = self.popups[index];
         let inline = state == PopupState::Inline;
-        let placement = self
+        let mut placement = self
             .measure_popup(node, anchor, inline, index, Some(prev))
             .unwrap_or(prev);
+        // On a surface that had to be less high, a menu has a scrollbar, and needs the width for it too.
+        if let PopupState::Placed(rect) = state
+            && rect.height() < placement.size.height
+        {
+            let limit = PhysicalSizeLimit::new(Limit::Unbounded, Limit::Max(rect.height()));
+            let mut context = LayoutContext::new(self.scale, self.theme.clone());
+            let units = self.units();
+            let size = measure(&mut self.nodes, &self.children, node, limit, units, &mut context);
+            placement.size.width = placement.size.width.max(size.width);
+        }
         let rect = match state {
             PopupState::Inline if matches!(anchor, Anchor::Center) => {
                 let bounds = self.surface_bounds(None);

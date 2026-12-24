@@ -246,7 +246,7 @@ fn a_toolbar_can_hold_a_split_button() {
     let arrow = gui.children(split)[1];
     click(&mut gui, arrow);
     let menu = gui.popups[0].node;
-    assert_eq!(gui.name(gui.children(menu)[0]), Some("Save As"));
+    assert_eq!(gui.name(menu_items(&gui, menu)[0]), Some("Save As"));
 }
 
 #[test]

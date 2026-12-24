@@ -619,7 +619,7 @@ fn dropdown_selects_an_option() {
     gui.layout();
     click(&mut gui, dropdown);
     let menu = gui.popups[0].node;
-    let second = gui.children[menu][1];
+    let second = menu_items(&gui, menu)[1];
     click(&mut gui, second);
     assert_eq!(selected.get(), Some((dropdown, 2)));
     assert_eq!(dropdown.value(&gui), Some(2));
@@ -680,7 +680,7 @@ fn dropdown_selection_set_from_code() {
     // The menu opens at the selected option, and the handler, which is for the user's choices, wasn't called.
     click(&mut gui, dropdown);
     let menu = gui.popups[0].node;
-    assert_eq!(gui.focused(), Some(gui.children[menu][1]));
+    assert_eq!(gui.focused(), Some(menu_items(&gui, menu)[1]));
     assert_eq!(calls.get(), 0);
 }
 
@@ -723,7 +723,7 @@ fn dropdown_options_change() {
     assert_eq!(shown(&gui), "HDMI");
     gui.layout();
     click(&mut gui, dropdown);
-    assert_eq!(gui.children(gui.popups[0].node).len(), 2);
+    assert_eq!(menu_items(&gui, gui.popups[0].node).len(), 2);
     assert_eq!(calls.get(), 0);
 }
 
@@ -734,7 +734,7 @@ fn a_menu_item_of_replaced_options_selects_nothing() {
     let dropdown = DropdownButton::builder("Choice", [(1, "One"), (2, "Two")]).build(&mut gui, |_, _| {});
     column_gui(&mut gui, &[dropdown.into()]);
     click(&mut gui, dropdown);
-    let second = gui.children(gui.popups[0].node)[1];
+    let second = menu_items(&gui, gui.popups[0].node)[1];
     let mut executor = EventExecutor::new();
     let change = EventFn::<()>::new(move |mut context, ()| dropdown.set_options(context.gui(), [(3, "Three")]));
     executor.queue(&change, ());

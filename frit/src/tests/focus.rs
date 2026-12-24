@@ -238,7 +238,7 @@ fn dropdown_from_the_keyboard() {
     // Enter opens the menu, with the focus on the selected option.
     send(&mut gui, tap(Key::Enter));
     let menu = gui.popups[0].node;
-    let items = gui.children[menu].clone();
+    let items = menu_items(&gui, menu);
     assert_eq!(focused(&gui), Some(items[1]));
     // Tab stays inside the menu.
     send(&mut gui, tap(Key::Tab));
@@ -255,7 +255,7 @@ fn dropdown_from_the_keyboard() {
     send(&mut gui, key_up(Key::Space));
     send(&mut gui, tap(Key::ArrowDown));
     let menu = gui.popups[0].node;
-    assert_eq!(focused(&gui), Some(gui.children[menu][2]));
+    assert_eq!(focused(&gui), Some(menu_items(&gui, menu)[2]));
     send(&mut gui, tap(Key::Enter));
     assert_eq!(selected.get(), Some(3));
     assert!(gui.popups.is_empty());

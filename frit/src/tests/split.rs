@@ -51,7 +51,7 @@ fn the_button_runs_the_command_and_the_arrow_lists_the_variations() {
     // Below the split button, one item for each variation.
     let split_area = gui.area(split).unwrap().border_rect();
     assert!(gui.area(menu).unwrap().border_rect().min_y() >= split_area.max_y());
-    let items = gui.children(menu).to_vec();
+    let items = menu_items(&gui, menu);
     assert_eq!(items.len(), 2);
     click(&mut gui, items[1]);
     assert_eq!(*log.borrow(), ["Save", "Export"]);
@@ -77,7 +77,7 @@ fn menu_items_are_enabled_with_their_commands() {
     click(&mut gui, arrow);
     let menu = gui.popups[0].node;
     gui.layout();
-    let items = gui.children(menu).to_vec();
+    let items = menu_items(&gui, menu);
     assert!(!gui.is_enabled(items[0]) && gui.is_enabled(items[1]));
     // The focus starts on the first item that can be used.
     assert_eq!(gui.focused(), Some(items[1]));
@@ -93,7 +93,7 @@ fn assistive_technology_hears_the_arrow_and_the_shortcuts() {
     click(&mut gui, arrow);
     let menu = gui.popups[0].node;
     gui.layout();
-    let items = gui.children(menu).to_vec();
+    let items = menu_items(&gui, menu);
     let update = gui.accessibility_tree();
     let node = |id: NodeId| &update.nodes.iter().find(|(node, _)| *node == access_id(id)).unwrap().1;
     let arrow = node(arrow);
@@ -136,7 +136,7 @@ fn a_command_role_colors_both_parts_but_not_the_menu() {
 
     // Menu items look the same whatever their command's role.
     click(&mut gui, arrow);
-    let item = gui.children(gui.popups[0].node)[0];
+    let item = menu_items(&gui, gui.popups[0].node)[0];
     assert_eq!(
         widget::<Button<MenuItem>>(&gui, item).visual_role(),
         VisualRole::BUTTON_FLAT
@@ -162,7 +162,7 @@ fn an_icon_only_command_shows_its_icon_alone_on_the_button_but_not_in_the_menu()
     // The menu item shows the icon and the name.
     let arrow = arrow(&gui, split);
     click(&mut gui, arrow);
-    let item = gui.children(gui.popups[0].node)[0];
+    let item = menu_items(&gui, gui.popups[0].node)[0];
     assert_eq!(button_content(&gui, item).len(), 2);
 }
 
@@ -227,7 +227,7 @@ fn click_with(gui: &mut Gui, files: &mut Files, node: NodeId) {
 
 /// The names of the items of the open menu.
 fn menu_names(gui: &Gui) -> Vec<String> {
-    let items = gui.children(gui.popups[0].node);
+    let items = menu_items(gui, gui.popups[0].node);
     items.iter().map(|item| gui.name_or_text(*item)).collect()
 }
 
@@ -247,7 +247,7 @@ fn variations_from_a_function_are_worked_out_as_the_menu_opens() {
     files.apps = vec!["Editor", "Viewer"];
     click_with(&mut gui, &mut files, arrow);
     assert_eq!(menu_names(&gui), ["Open in Editor", "Open in Viewer"]);
-    let item = gui.children(gui.popups[0].node)[1];
+    let item = menu_items(&gui, gui.popups[0].node)[1];
     click_with(&mut gui, &mut files, item);
     assert_eq!(files.opened, ["Viewer"]);
     assert!(gui.popups.is_empty());

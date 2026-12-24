@@ -40,12 +40,17 @@ impl<T: Clone + 'static> DropdownButton<T> {
         label
     }
     fn create_menu(gui: &mut Gui, dropdown: WidgetId<Self>) -> Option<WidgetId<PopupMenu>> {
-        let mut builder = NodeBuilder::new()
-            .surface(SurfaceRole::POPUP)
-            .modify_style(|style| style.direction = Direction::Column);
         let labels = gui.get_widget(dropdown)?.option_labels.clone();
+        let close = EventFn::new(move |mut context: EventContext<PopupMenu>, ()| {
+            let menu = context.widget();
+            let gui = context.gui();
+            dropdown.hide_menu(gui);
+            // If the dropdown was deleted, the menu is left.
+            gui.delete(menu);
+        });
+        let menu = PopupMenu::build(gui, &close);
         for (index, label) in labels.iter().enumerate() {
-            builder = builder.child(Button::menu_item_builder(label).build(gui, false, move |mut context| {
+            let item = Button::menu_item_builder(label).build(gui, false, move |mut context| {
                 let item = context.widget();
                 let gui = context.gui();
                 // An earlier handler may have changed the options, which closed the menu: the index is an old one.
@@ -59,18 +64,10 @@ impl<T: Clone + 'static> DropdownButton<T> {
                         context.executor().queue_from(dropdown, &event, value);
                     }
                 }
-            }));
+            });
+            menu.add_item(gui, item);
         }
-        Some(builder.build_widget(
-            gui,
-            PopupMenu::new(EventFn::new(move |mut context: EventContext<PopupMenu>, ()| {
-                let menu = context.widget();
-                let gui = context.gui();
-                dropdown.hide_menu(gui);
-                // If the dropdown was deleted, the menu is left.
-                gui.delete(menu);
-            })),
-        ))
+        Some(menu)
     }
 
     /// A builder for a dropdown named `name` with `options`, each an option and the label it is shown with, and the
@@ -176,8 +173,10 @@ impl<T: Clone + 'static> DropdownButtonBuilder<T> {
                 dropdown.menu = Some(menu.into());
                 // The menu has the focus; start at the selected option.
                 let selected = dropdown.selected_index;
-                if let Some(item) = gui.children(menu).get(selected).copied() {
+                if let Some(item) = menu.items(gui).get(selected).copied() {
                     gui.set_focus(item);
+                    // Also when it was opened with the pointer, which doesn't scroll to the focus.
+                    gui.reveal(item);
                 }
             }
         });

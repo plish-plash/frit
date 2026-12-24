@@ -205,3 +205,38 @@ fn details_are_hidden_until_shown() {
     assert_eq!(dialog.label(), Some("Couldn't Save"));
     assert!(dialog.is_modal());
 }
+
+#[test]
+fn long_details_scroll() {
+    // With the theme's own grid unit, which the most height of the details is in.
+    let mut gui = Gui::new(Rc::new(Theme::light()));
+    let lines: Vec<String> = (0..100).map(|line| format!("File {line}")).collect();
+    Dialog::confirmation_builder("Delete 100 Files", "This can't be undone.", "Delete")
+        .details(&lines.join("\n"))
+        .show(&mut gui, |_, _| {});
+    let mut heights = Vec::new();
+    // Also in a window with less height than the details may take, which are squeezed there.
+    for height in [600, 300] {
+        gui.set_root_area(PhysicalRect::from_size(PhysicalSize::new(800, height)));
+        gui.layout();
+        let root = gui.popups[0].node;
+        let details = gui.widget_id::<Expander>(gui.children(root)[1]).unwrap();
+        details.set_expanded(&mut gui, true);
+        gui.layout();
+        let dialog = gui.area(root).unwrap();
+        assert!(dialog.border_rect().height() <= height);
+        for button in buttons(&gui, root) {
+            assert!(
+                dialog
+                    .content_rect
+                    .contains_rect(&gui.area(button).unwrap().border_rect())
+            );
+        }
+        let (_, content) = gui.get_widget(details).unwrap().heading_and_content();
+        let area = gui.widget_id::<ScrollArea>(gui.children(content)[0]).unwrap();
+        heights.push(gui.area(area).unwrap().border_rect().height());
+        // Its frame merges with the expander's.
+        assert!(open_sides(&gui, area).left && open_sides(&gui, area).bottom);
+    }
+    assert!(heights[1] > 0 && heights[1] < heights[0], "{heights:?}");
+}

@@ -69,6 +69,10 @@ impl Dialog {
     /// The longest a line of the dialog's text is, in grid units: 100 units are 400 pixels in the built-in themes.
     pub(crate) const MAX_WIDTH: i32 = 100;
 
+    /// The most height the details take with their heading, in grid units, before they scroll: 240 pixels in the
+    /// built-in themes. They can be of any length, and the buttons are below them.
+    const MAX_DETAILS_HEIGHT: i32 = 60;
+
     /// A builder for a message box titled `title`, which tells the user `message` and has an OK button.
     pub fn message_builder(title: &str, message: &str) -> DialogBuilder<MessageBox> {
         DialogBuilder::new(title, message, "OK", false)
@@ -111,8 +115,17 @@ impl Dialog {
         let mut children = vec![text];
         if let Some(details) = &self.details {
             let details = document(gui, "Details", details).build(gui);
+            // They scroll within the expander, which is squeezed in a small window.
+            let details = ScrollArea::builder()
+                .vertical_scroll()
+                .fit_height(true)
+                .grow()
+                .child(details)
+                .build(gui);
             let details = Expander::builder("Details")
                 .max_width(Self::MAX_WIDTH)
+                .max_height(Self::MAX_DETAILS_HEIGHT)
+                .shrink(Shrink::Squeeze)
                 .child(details)
                 .build(gui, |_, _| {});
             children.push(details.into());
@@ -204,8 +217,8 @@ impl<K> DialogBuilder<K> {
             kind: PhantomData,
         }
     }
-    /// Adds `details`, in a collapsed [`Expander`] below the message, such as the files an action affects or the text
-    /// of an error.
+    /// Adds `details` in a collapsed [`Expander`] below the message, such as the files an action affects or the text of
+    /// an error. They can be of any length: long ones scroll.
     pub fn details(mut self, details: &str) -> Self {
         self.dialog.details = Some(details.to_string());
         self

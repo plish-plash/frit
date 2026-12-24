@@ -1,6 +1,6 @@
 use std::{cell::Cell, rc::Rc};
 
-use euclid::Vector2D;
+use euclid::{BoolVector2D, Vector2D};
 
 use crate::*;
 
@@ -91,13 +91,23 @@ impl Widget for ScrollArea {
     fn draw(&mut self, _context: &mut DrawContext) {}
 }
 
-/// The viewport of a [`ScrollArea`], inside its frame: it offsets and clips the content, and takes the wheel and the
-/// scrolling keys.
+/// The viewport of a [`ScrollArea`], inside its frame, or of a menu: it offsets and clips the content, and takes the
+/// wheel and the scrolling keys.
 pub(crate) struct Viewport {
     scroll: Rc<ScrollState>,
-    /// The viewport of a list view: not focusable itself (the list inside it is), and the focus indicator goes around
-    /// it while the list has the focus.
-    for_list: bool,
+    kind: ViewportKind,
+}
+
+/// What a [`Viewport`] scrolls.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ViewportKind {
+    /// Any content.
+    Area,
+    /// The rows of a list view: not focusable itself (the list inside it is), and the focus indicator goes around it
+    /// while the list has the focus.
+    List,
+    /// The items of a menu, which have the focus. The keys are the menu's, and move it.
+    Menu,
 }
 
 impl Viewport {
@@ -107,8 +117,45 @@ impl Viewport {
     pub(crate) fn new(scroll: Rc<ScrollState>) -> Self {
         Viewport {
             scroll,
-            for_list: false,
+            kind: ViewportKind::Area,
         }
+    }
+}
+impl Viewport {
+    /// Builds a viewport that shows `content` in a column and scrolls along the axes in `overflow`, offering the
+    /// content its own size first along those in `fits` ([`Style::overflow_fits`]). Returns it and then its scrollbars,
+    /// which are the children for a node with [`Layout::Scroll`], and the state they share.
+    pub(crate) fn build(
+        gui: &mut Gui,
+        kind: ViewportKind,
+        overflow: BoolVector2D,
+        fits: BoolVector2D,
+        content: Vec<NodeId>,
+    ) -> (Vec<NodeId>, Rc<ScrollState>) {
+        let scroll = Rc::new(ScrollState::new());
+        let viewport = NodeBuilder::new()
+            .modify_style(|style| {
+                style.direction = Direction::Column;
+                style.overflow = overflow;
+                style.overflow_fits = fits;
+                style.grow = true;
+            })
+            .children(content)
+            .build_widget(
+                gui,
+                Viewport {
+                    scroll: scroll.clone(),
+                    kind,
+                },
+            );
+        let mut parts = vec![viewport.into()];
+        for (scrolls, vertical) in [(overflow.y, true), (overflow.x, false)] {
+            if scrolls {
+                let scrollbar = Slider::new_scrollbar(vertical, scroll.clone());
+                parts.push(NodeBuilder::new().build_widget(gui, scrollbar).into());
+            }
+        }
+        (parts, scroll)
     }
 }
 impl Widget for Viewport {
@@ -119,6 +166,7 @@ impl Widget for Viewport {
     fn input(&mut self, input: &GuiInput, context: &mut InputContext) -> InputAction {
         let area = context.area();
         if input.focus_within
+            && self.kind != ViewportKind::Menu
             && let Some(key) = input.event.key()
         {
             return if self.scroll_by_key(key, area) {
@@ -141,10 +189,10 @@ impl Widget for Viewport {
     }
     fn focusable(&self) -> bool {
         let (view, content) = (self.scroll.view.get(), self.scroll.content.get());
-        !self.for_list && (content.width > view.width || content.height > view.height)
+        self.kind == ViewportKind::Area && (content.width > view.width || content.height > view.height)
     }
     fn shows_focus_for_descendants(&self) -> bool {
-        self.for_list
+        self.kind == ViewportKind::List
     }
     fn accessibility(
         &self,
@@ -152,7 +200,11 @@ impl Widget for Viewport {
         _context: &mut accessibility::AccessibilityContext,
     ) {
         use accessibility::accesskit::{Action, Role};
-        node.set_role(Role::ScrollView);
+        // A menu's items are the menu's, whatever is between them.
+        node.set_role(match self.kind {
+            ViewportKind::Menu => Role::GenericContainer,
+            _ => Role::ScrollView,
+        });
         let range = (self.scroll.content.get() - self.scroll.view.get()).max(PhysicalSize::zero());
         let position = self.scroll.position();
         if range.height > 0 {
@@ -376,7 +428,7 @@ impl ScrollAreaBuilder {
         self.unpadded = true;
         self
     }
-    /// Makes the scroll area of a list as tall as its rows, as far as there is space, with `fit`.
+    /// Makes the scroll area as tall as its content, such as a list's rows, as far as there is space, with `fit`.
     pub(crate) fn fit_height(mut self, fit: bool) -> Self {
         self.fit_height = fit;
         self
@@ -432,38 +484,22 @@ impl ScrollAreaBuilder {
             content = vec![padded];
         }
         let (horizontal, vertical) = (self.horizontal, self.vertical);
-        let (fit_width, fit_height) = (self.fit_width, self.fit_height);
-        let scroll = Rc::new(ScrollState::new());
-        let area: NodeId = NodeBuilder::new()
-            .modify_style(|style| {
-                style.direction = Direction::Column;
-                style.overflow.x = horizontal;
-                style.overflow.y = vertical;
-                style.overflow_fits.x = fit_width;
-                style.overflow_fits.y = fit_height;
-                style.grow = true;
-            })
-            .children(content)
-            .build_widget(
-                gui,
-                Viewport {
-                    scroll: scroll.clone(),
-                    for_list: self.for_list,
-                },
-            )
-            .into();
-        let mut scrollbar = |vertical: bool| -> NodeId {
-            NodeBuilder::new()
-                .build_widget(gui, Slider::new_scrollbar(vertical, scroll.clone()))
-                .into()
+        let kind = if self.for_list {
+            ViewportKind::List
+        } else {
+            ViewportKind::Area
         };
         // The viewport, then its scrollbars, which the layout shows only while the content doesn't fit, and measures
         // the content in the space they leave (text wraps beside a vertical scrollbar, for example).
-        let scrollbars: Vec<NodeId> = [(vertical, true), (horizontal, false)]
-            .into_iter()
-            .filter(|(scrolls, _)| *scrolls)
-            .map(|(_, vertical)| scrollbar(vertical))
-            .collect();
+        let overflow = BoolVector2D {
+            x: horizontal,
+            y: vertical,
+        };
+        let fits = BoolVector2D {
+            x: self.fit_width,
+            y: self.fit_height,
+        };
+        let (parts, scroll) = Viewport::build(gui, kind, overflow, fits, content);
         // At least as long as a scrollbar's shortest handle along each scrolled axis, whether its scrollbar is shown or
         // not, so that one always fits.
         let frame = self
@@ -475,8 +511,7 @@ impl ScrollAreaBuilder {
                 ..MetricStyle::new()
             })
             .modify_style(|style| style.layout = Layout::Scroll)
-            .child(area)
-            .children(scrollbars)
+            .children(parts)
             .build_widget(gui, ScrollArea { scroll: scroll.clone() });
         if let Some(parent) = parent {
             gui.add_child(parent, frame);
