@@ -1627,6 +1627,19 @@ impl<K: TextKind> Widget for TextField<K> {
     }
 }
 impl WidgetId<TextField> {
+    /// The part of the text that is selected, in bytes, by the user or with [`set_selection`](Self::set_selection). It
+    /// is empty where the caret is if nothing is selected, or while an input method is composing text there, which
+    /// isn't in [`text`](Self::text) yet. `None` if the field has been deleted.
+    ///
+    /// It is a range of the text the field has now, so after [`set_text`](Self::set_text) with another text, one read
+    /// before may not be a range of it.
+    pub fn selection(&self, gui: &Gui) -> Option<Range<usize>> {
+        let field = gui.get_widget(*self)?;
+        Some(match field.editor.raw_compose() {
+            Some(compose) => compose.start..compose.start,
+            None => field.editor.raw_selection().text_range(),
+        })
+    }
     /// Selects `range` of the text, in bytes, with the caret at its end; an empty range only places the caret. The text
     /// stays as it is, and so does the focus. Does nothing if the field has been deleted.
     ///

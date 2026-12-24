@@ -366,6 +366,35 @@ fn the_app_selects_part_of_the_text() {
 }
 
 #[test]
+fn the_app_reads_what_is_selected() {
+    let mut gui = test_gui();
+    let (field, _) = field_gui(&mut gui, TextField::builder("Name").text("né à"));
+    // The caret, which is at the end at first, and then where the user moves it.
+    assert_eq!(field.selection(&gui), Some(6..6));
+    send(&mut gui, tap(Key::Home));
+    assert_eq!(field.selection(&gui), Some(0..0));
+    // Whichever end the caret is at.
+    send(&mut gui, key(Modifiers::SHIFT, Key::ArrowRight));
+    send(&mut gui, key(Modifiers::SHIFT, Key::ArrowRight));
+    assert_eq!(field.selection(&gui), Some(0..3));
+    send(&mut gui, tap(Key::End));
+    send(&mut gui, key(Modifiers::SHIFT, Key::ArrowLeft));
+    assert_eq!(field.selection(&gui), Some(4..6));
+    // Text being composed replaces the selection, and isn't in the text yet.
+    send(
+        &mut gui,
+        InputEvent::Preedit {
+            text: "xyz".to_string(),
+            cursor: Some((3, 3)),
+        },
+    );
+    assert_eq!(field.text(&gui), "né ");
+    assert_eq!(field.selection(&gui), Some(4..4));
+    gui.delete(field);
+    assert_eq!(field.selection(&gui), None);
+}
+
+#[test]
 #[should_panic(expected = "0..2 isn't a range of the field's text")]
 fn selecting_part_of_a_character_panics() {
     let mut gui = test_gui();
