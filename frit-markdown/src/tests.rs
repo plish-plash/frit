@@ -557,3 +557,45 @@ fn parts_have_their_roles() {
     assert_eq!((cell.row_index(), cell.column_index()), (Some(1), Some(0)));
     assert_eq!(count(Role::ColumnHeader), 1);
 }
+
+#[test]
+fn going_to_a_section() {
+    let mut gui = Gui::new(Theme::light().into());
+    let markdown = Markdown::builder("").build(&mut gui, |_, _| {});
+    let document = Document::builder("Page").child(markdown).build(&mut gui);
+    let scroll = ScrollArea::builder().child(document).vertical_scroll().build(&mut gui);
+    gui.set_root(scroll);
+    gui.set_root_area(PhysicalSize::new(300, 200).into());
+    gui.layout();
+    let filler = "Some text.\n\n".repeat(20);
+    let text = format!(
+        "# Top\n\n[Go to it](#usage)\n\n{filler}## Usage\n\n{filler}> ## Usage\n\n{filler}- # In a `list`\n\n{filler}## End"
+    );
+    // Right after the text was set, before it is laid out.
+    markdown.set_text(&mut gui, &text);
+    let top = |gui: &Gui, heading: &str| {
+        let heading = find(gui, markdown, heading);
+        gui.shown_rect(heading, gui.root()).map(|rect| rect.min_y())
+    };
+    assert!(markdown.reveal_section(&mut gui, "usage"));
+    gui.layout();
+    let shown = top(&gui, "Usage").expect("the heading is in view");
+    assert!(shown < 30, "{shown}");
+    assert!(markdown.reveal_section(&mut gui, "in-a-list"));
+    gui.layout();
+    assert_eq!(top(&gui, "In a list"), Some(shown));
+    // The second of the same name is in the quote, back up.
+    let position = |gui: &Gui| scroll.scroll(gui, Axis::Vertical);
+    let list = position(&gui);
+    assert!(markdown.reveal_section(&mut gui, "usage-1"));
+    gui.layout();
+    assert!(position(&gui) < list);
+    // There is no text after the last one.
+    assert!(markdown.reveal_section(&mut gui, "end"));
+    gui.layout();
+    assert_eq!(position(&gui), 1.0);
+    // An unknown one changes nothing.
+    assert!(!markdown.reveal_section(&mut gui, "usage-2"));
+    gui.layout();
+    assert_eq!(position(&gui), 1.0);
+}

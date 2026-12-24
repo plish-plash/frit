@@ -116,6 +116,23 @@ fn spacing(spaced: bool) -> MetricStyle {
 pub(crate) struct Blocks(Vec<Shown>);
 
 impl Blocks {
+    /// The headings, in the order of the text.
+    pub fn headings(&self) -> Vec<WidgetId<Paragraph<String>>> {
+        let mut headings = Vec::new();
+        self.add_headings(&mut headings);
+        headings
+    }
+    /// Adds the headings to `headings`. Blocks aren't deep enough inside each other for calling itself to be a problem.
+    fn add_headings(&self, headings: &mut Vec<WidgetId<Paragraph<String>>>) {
+        for shown in &self.0 {
+            match &shown.parts {
+                Parts::Text(text) if matches!(shown.block, Block::Heading(..)) => headings.push(*text),
+                Parts::Blocks(blocks) => blocks.add_headings(headings),
+                Parts::Items(items) => items.iter().for_each(|item| item.blocks.add_headings(headings)),
+                _ => {}
+            }
+        }
+    }
     /// Shows `blocks` in `node` instead of those it shows.
     pub fn update(&mut self, gui: &mut Gui, node: NodeId, blocks: Vec<Block>, links: &Links) {
         // The blocks before and after a change stay as they are. Those between are matched by their place.

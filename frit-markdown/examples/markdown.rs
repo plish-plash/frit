@@ -53,9 +53,15 @@ fn build_gui(gui: &mut Gui) -> NodeId {
         .build(gui, |mut context, text| context.app::<Notes>().set_text(text));
     source.follow(gui, |notes: &Notes| notes.text.clone());
 
-    // Opening a link is up to the app. This one only says where it leads.
+    // Opening a link is up to the app. This one goes to the sections of the text, and only says where others lead.
     let markdown = Markdown::builder("").build(gui, |mut context, address| {
-        context.app::<Notes>().status = format!("Opened {address}");
+        let markdown = context.widget();
+        let status = match address.strip_prefix('#') {
+            Some(name) if markdown.reveal_section(context.gui(), name) => format!("Went to {address}"),
+            Some(_) => format!("There is no section {address}"),
+            None => format!("Opened {address}"),
+        };
+        context.app::<Notes>().status = status;
     });
     markdown.follow(gui, |notes: &Notes| notes.shown_text().to_string());
     // Its text can be selected as that of one document.

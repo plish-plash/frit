@@ -2,7 +2,8 @@
 
 Two days, **one bag each**. This page is Markdown: change it on the left, and what it shows on the right follows. The
 crate that shows it is part of [frit](https://github.com/plish-plash/frit), and bare addresses such as
-https://commonmark.org are links too.
+https://commonmark.org are links too. Links can also lead to a section: [the trains](#trains), or
+[the days](#counting-the-days).
 
 ## What to bring
 

@@ -34,7 +34,7 @@
 //! - **Metadata** at the start of a file, between two lines of `---`, is shown as code.
 //!
 //! Code isn't colored, and footnotes and formulas aren't known. A link to a section of the same text (`#section`) goes
-//! to the handler like any other.
+//! to the handler like any other, which can go there with [`reveal_section`](MarkdownExt::reveal_section).
 //!
 //! # Text from others
 //!
@@ -49,6 +49,7 @@
 #![warn(missing_docs)]
 
 mod parse;
+mod section;
 mod show;
 #[cfg(test)]
 mod tests;
@@ -95,6 +96,27 @@ pub trait MarkdownExt {
     /// Shows `text` instead. What is the same in both keeps its widgets, and so what the user selected in it, and a
     /// link's focus. Does nothing if it is the text already, or if the widget has been deleted.
     fn set_text(&self, gui: &mut Gui, text: &str);
+    /// Scrolls to the section named `name`, so that its heading is at the top of the scroll area around the text, or as
+    /// near to it as the text after it lets it be, and returns whether there is one. That is what opening a link to a
+    /// section (`#installing`, or `guide.md#installing` for one of another file) means: `name` is what follows the `#`,
+    /// as it is written in the link. It works right after the text was set too, before it is shown.
+    ///
+    /// Sections have the names that GitHub gives them: the text of the heading in lowercase, without punctuation and
+    /// with a `-` for each space, and with `-1`, `-2` and so on after it if headings before it have the same one.
+    ///
+    /// ```no_run
+    /// # use frit::*;
+    /// # use frit_markdown::{Markdown, MarkdownExt};
+    /// # fn example(gui: &mut Gui, text: &str) {
+    /// let markdown = Markdown::builder(text).build(gui, |mut context, address| {
+    ///     let markdown = context.widget();
+    ///     if let Some(name) = address.strip_prefix('#') {
+    ///         markdown.reveal_section(context.gui(), name);
+    ///     }
+    /// });
+    /// # }
+    /// ```
+    fn reveal_section(&self, gui: &mut Gui, name: &str) -> bool;
     /// Shows the text that `text` makes of the app's state, from now on: see [`Gui::follow_state`].
     fn follow<A: 'static, S: AsRef<str>>(&self, gui: &mut Gui, text: impl Fn(&A) -> S + 'static);
 }
@@ -120,6 +142,17 @@ impl MarkdownExt for WidgetId<Markdown> {
         if let Some(markdown) = gui.get_widget(*self) {
             markdown.blocks.replace(blocks);
         }
+    }
+    fn reveal_section(&self, gui: &mut Gui, name: &str) -> bool {
+        let heading = (gui.get_widget(*self)).and_then(|markdown| {
+            let headings = markdown.blocks.borrow().headings();
+            let texts = headings.iter().map(|heading| heading.text(gui));
+            section::find(texts, name).map(|index| headings[index])
+        });
+        if let Some(heading) = heading {
+            gui.reveal_at_top(heading);
+        }
+        heading.is_some()
     }
     fn follow<A: 'static, S: AsRef<str>>(&self, gui: &mut Gui, text: impl Fn(&A) -> S + 'static) {
         let id = *self;
