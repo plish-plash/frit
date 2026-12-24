@@ -14,6 +14,7 @@ use crate::{render::ScrollRegion, *};
 
 /// A kind of data a drag can carry, which a drop target accepts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum DragKind {
     /// Plain text.
     Text,

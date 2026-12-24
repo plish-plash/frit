@@ -132,6 +132,7 @@ pub enum SplitPane {
 
 /// How a [`Splitter`]'s panes are arranged ([`SplitterBuilder::direction`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SplitDirection {
     /// The first pane is on the left, and the divider is vertical.
     #[default]

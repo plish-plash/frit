@@ -118,7 +118,7 @@
 //! an empty [`EventExecutor`] afterwards if [`Gui::has_queued_events`]. So it does after building the GUI, and after
 //! app code changed the application's state outside a handler, which it says with [`Gui::state_changed`], for what
 //! [follows](Gui::follow_state) that state. A host with several GUIs that show the same state asks each whether its
-//! handlers ran ([`Gui::take_handled`]), and tells the others.
+//! handlers ran ([`Gui::take_handlers_ran`]), and tells the others.
 //!
 //! **On each frame**, the host calls [`Gui::prepare`] before beginning its render pass (it lays out the GUI and
 //! uploads what it draws), draws its scene, then calls [`Gui::render`] in the same pass, so the GUI is drawn on top.
@@ -189,10 +189,18 @@
 //! | euclid | [`render::euclid`] | sizes, positions and rectangles, such as [`PhysicalRect`] |
 //! | parley | [`frit_theme::parley`] | the text layout contexts of a [`FontSystem`] |
 //! | accesskit | [`accessibility::accesskit`] | the accessibility tree, and [`Widget::accessibility`] |
+//! | zeroize | [`Zeroizing`] | the text of a [`TextField<Password>`] |
+//!
+//! The ids ([`NodeId`], [`CommandId`], ...) are also keys of the slotmap library, version 1, so an app that uses it can
+//! keep values of its own by them in a `SecondaryMap`. Only that uses its types, so it isn't re-exported.
 //!
 //! A release of frit that moves to an incompatible version of one of them is a breaking release (0.2 after 0.1), like
 //! any other incompatible change to the API. So is a release of a backend that does so with the libraries its own docs
 //! name.
+//!
+//! Any release can add a field to a struct that has a default and whose fields are public, such as [`SpanStyle`] or
+//! [`HostCapabilities`]. So end one that you write out with `..Default::default()` (`..RoleSet::EMPTY` for a
+//! [`RoleSet`]), even if it names every field there is now.
 
 #![warn(missing_docs)]
 

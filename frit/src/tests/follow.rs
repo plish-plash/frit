@@ -69,15 +69,15 @@ fn functions_run_when_the_state_may_have_changed() {
     assert_eq!((label.text(&gui).as_str(), runs.get()), ("0 items", 1));
     assert!(!gui.has_queued_events());
     // After handlers.
-    assert!(!gui.take_handled());
+    assert!(!gui.take_handlers_ran());
     click_with(&mut gui, button, &mut state);
     assert_eq!(label.text(&gui), "1 items");
-    assert!(gui.take_handled());
+    assert!(gui.take_handlers_ran());
     // Input that raises nothing runs nothing.
     let before = runs.get();
     send_to(&mut gui, motion(1, 1), &mut state);
     assert_eq!(runs.get(), before);
-    assert!(!gui.take_handled());
+    assert!(!gui.take_handlers_ran());
     // When told to, and only until it is deleted.
     change(&mut gui, &mut state, |state| state.items.clear());
     assert_eq!((label.text(&gui).as_str(), runs.get()), ("0 items", before + 1));
@@ -303,7 +303,7 @@ fn choices_and_progress_follow() {
 fn commands_are_enabled_by_the_state() {
     let mut gui = test_gui();
     let mut state = State::default();
-    let list = ListView::multiple_builder("Items", |gui, name: &String| Label::builder(name).build(gui).into())
+    let list = ListView::multiple_builder("Items", |gui, name: &String| Label::builder(name).build(gui))
         .items(["a", "b"].map(String::from))
         .build(&mut gui, |_, _| {});
     let save = Command::builder("Save")

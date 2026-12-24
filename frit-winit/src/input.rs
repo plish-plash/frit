@@ -279,7 +279,6 @@ pub fn input_events(event: &WindowEvent, modifiers: ModifiersState) -> Vec<Input
 pub fn winit_cursor(cursor: CursorIcon) -> winit::window::CursorIcon {
     use winit::window::CursorIcon as W;
     match cursor {
-        CursorIcon::Default => W::Default,
         CursorIcon::Pointer => W::Pointer,
         CursorIcon::Text => W::Text,
         CursorIcon::NotAllowed => W::NotAllowed,
@@ -290,6 +289,7 @@ pub fn winit_cursor(cursor: CursorIcon) -> winit::window::CursorIcon {
         CursorIcon::ResizeVertical => W::NsResize,
         CursorIcon::ResizeDiagonal => W::NwseResize,
         CursorIcon::ResizeAntiDiagonal => W::NeswResize,
+        _ => W::Default,
     }
 }
 

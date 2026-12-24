@@ -7,6 +7,7 @@
 /// Ctrl+Z is the key labeled Z, and everything else by its position.
 #[allow(missing_docs)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum Key {
     A,
     B,

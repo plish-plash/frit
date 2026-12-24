@@ -276,13 +276,11 @@ fn preview_gui(
     gui: &mut Gui,
     modify: impl FnOnce(SplitterBuilder) -> SplitterBuilder,
 ) -> (WidgetId<Splitter>, WidgetId<ListView<String>>, NodeId, Moved) {
-    let list = ListView::builder("Items", |gui: &mut Gui, name: &String| {
-        Label::builder(name).build(gui).into()
-    })
-    .items((0..50).map(|index| format!("Item {index}")))
-    .min_width(20)
-    .min_height(20)
-    .build(gui, |_, _| {});
+    let list = ListView::builder("Items", |gui: &mut Gui, name: &String| Label::builder(name).build(gui))
+        .items((0..50).map(|index| format!("Item {index}")))
+        .min_width(20)
+        .min_height(20)
+        .build(gui, |_, _| {});
     let preview = Gui::column().build(gui);
     let moved = Rc::new(RefCell::new(Vec::new()));
     let builder = Splitter::builder("Preview", list, preview)

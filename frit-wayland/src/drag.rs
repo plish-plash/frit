@@ -124,6 +124,7 @@ fn mime_for(kind: DragKind, mimes: &[String]) -> Option<String> {
             let own = value_mime();
             mimes.iter().find(|mime| **mime == own).cloned()
         }
+        _ => None,
     }
 }
 

@@ -234,7 +234,7 @@ impl SceneText {
                 origin,
                 |_| color,
                 |quad| {
-                    let TextQuad { rect, uv, color } = quad;
+                    let TextQuad { rect, uv, color, .. } = quad;
                     let (rect, uv) = (rect.to_f32(), uv.to_f32());
                     quads.push([
                         rect.min.x, rect.min.y, rect.max.x, rect.max.y, uv.min.x, uv.min.y, uv.max.x, uv.max.y,

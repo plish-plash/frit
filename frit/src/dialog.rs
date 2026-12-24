@@ -282,6 +282,7 @@ impl DialogBuilder<Confirmation> {
 /// A dialog's window, which a host that gives dialogs windows of their own ([`HostCapabilities::dialog_windows`])
 /// opens. The host takes these as [`HostRequest::OpenDialog`]s.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct DialogRequest {
     /// The dialog, to answer with [`Gui::respond_to_dialog`].
     pub id: DialogId,

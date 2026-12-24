@@ -7,6 +7,7 @@ use crate::{render::Frame, *};
 
 /// What a popup is placed against: something on screen, never coordinates (DESIGN.md, principle 4).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PopupAnchor {
     /// Below the node, from its left edge, as a dropdown's menu opens. Above it if there is no room below.
     Below(NodeId),
@@ -35,6 +36,7 @@ pub enum PopupSide {
 /// `xdg_positioner`), and what [`Gui`] uses to place a popup inside the GUI's area itself
 /// ([`place_in`](Self::place_in)).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct PopupPlacement {
     /// The surface the popup is placed against: the root's (`None`), or the surface of the popup with this node.
     pub parent: Option<NodeId>,

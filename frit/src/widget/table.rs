@@ -48,16 +48,16 @@ impl<T: 'static> Column<T> {
     /// The width a column starts with in grid units, unless it is given [another](Self::width).
     pub const DEFAULT_WIDTH: i32 = 24;
 
-    /// A column with `heading` above cells whose content `build_cell` makes of each item, for content that isn't only
-    /// text, such as an icon and a name. Like a list's rows, a cell only shows its item: the function may be called
-    /// for an item at any time (see [`ListView`], long lists).
+    /// A column with `heading` above cells whose content `build_cell` makes of each item (a widget's handle or a node),
+    /// for content that isn't only text, such as an icon and a name. Like a list's rows, a cell only shows its item:
+    /// the function may be called for an item at any time (see [`ListView`], long lists).
     ///
     /// The content should fit whatever width the user gives the column: labels in it should
     /// [end in an ellipsis](LabelBuilder::ellipsize). It is clipped to the cell.
-    pub fn new(heading: &str, build_cell: impl Fn(&mut Gui, &T) -> NodeId + 'static) -> Self {
+    pub fn new<N: Into<NodeId>>(heading: &str, build_cell: impl Fn(&mut Gui, &T) -> N + 'static) -> Self {
         Column {
             heading: heading.to_string(),
-            build_cell: Rc::new(build_cell),
+            build_cell: Rc::new(move |gui, item| build_cell(gui, item).into()),
             compare: None,
             width: Self::DEFAULT_WIDTH,
             grow: false,
@@ -68,7 +68,7 @@ impl<T: 'static> Column<T> {
     /// ellipsis where it doesn't fit, with the whole text in a tooltip.
     pub fn text(heading: &str, text: impl Fn(&T) -> String + 'static) -> Self {
         Self::new(heading, move |gui, item| {
-            Label::builder(&text(item)).ellipsize().build(gui).into()
+            Label::builder(&text(item)).ellipsize().build(gui)
         })
     }
     /// Sets the width the column starts with, in grid units. It is never narrower than its heading. The default is

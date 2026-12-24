@@ -240,7 +240,7 @@ impl Shown {
                 // The frame, as wide as the table. One with too many columns for the space there is scrolls.
                 let view = ScrollArea::builder()
                     .horizontal_scroll()
-                    .fit_width()
+                    .prefer_wrapping()
                     .unpadded()
                     .child(grid)
                     .build(gui);

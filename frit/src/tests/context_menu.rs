@@ -156,11 +156,9 @@ fn assistive_technology_can_open_the_menu() {
 fn a_lists_context_menu_acts_on_the_row_under_the_pointer() {
     let mut gui = test_gui();
     let ([remove], log) = commands(&mut gui, ["Remove"]);
-    let list = ListView::multiple_builder("Items", |gui: &mut Gui, name: &String| {
-        Label::builder(name).build(gui).into()
-    })
-    .items(["A", "B", "C"].map(String::from))
-    .build(&mut gui, |_, _| {});
+    let list = ListView::multiple_builder("Items", |gui: &mut Gui, name: &String| Label::builder(name).build(gui))
+        .items(["A", "B", "C"].map(String::from))
+        .build(&mut gui, |_, _| {});
     list.set_selection_actions(&mut gui, [remove]);
     // The selection actions aren't the list's context menu, which would repeat them, until the app makes them one.
     assert!(gui.context_menu_owner(gui.get_widget(list).unwrap().row(0)).is_none());

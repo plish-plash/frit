@@ -9,6 +9,7 @@ use crate::*;
 
 /// How a [`ListView`] arranges its items.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ListLayout {
     /// One item per row, as wide as the list. Up and Down move between them.
     #[default]
@@ -196,12 +197,14 @@ impl<T> Table<T> {
 
 impl<T: 'static> ListView<T, SingleSelection> {
     /// A builder for a list named `name` where one item is selected at a time, building each item's content with
-    /// `build_row`. `name` is what assistive technology reads for the list, usually the same as the text next to it.
-    pub fn builder<F>(name: &str, build_row: F) -> ListViewBuilder<T, SingleSelection>
+    /// `build_row`, which returns a widget's handle or a node. `name` is what assistive technology reads for the list,
+    /// usually the same as the text next to it.
+    pub fn builder<F, N>(name: &str, build_row: F) -> ListViewBuilder<T, SingleSelection>
     where
-        F: Fn(&mut Gui, &T) -> NodeId + 'static,
+        F: Fn(&mut Gui, &T) -> N + 'static,
+        N: Into<NodeId>,
     {
-        ListViewBuilder::new(name, Rc::new(build_row))
+        ListViewBuilder::new(name, Rc::new(move |gui, item| build_row(gui, item).into()))
     }
     /// A builder for a list named `name` shown as a table of `columns` ([`ListLayout::Table`]), where one item is
     /// selected at a time. If the app changes its [layout](WidgetId::set_layout), a row shows what the first column's
@@ -219,12 +222,13 @@ impl<T: 'static> ListView<T, SingleSelection> {
 }
 impl<T: 'static> ListView<T, MultipleSelection> {
     /// A builder for a list named `name` where any number of items can be selected, building each item's content with
-    /// `build_row`. `name` is what assistive technology reads for the list.
-    pub fn multiple_builder<F>(name: &str, build_row: F) -> ListViewBuilder<T, MultipleSelection>
+    /// `build_row`, which returns a widget's handle or a node. `name` is what assistive technology reads for the list.
+    pub fn multiple_builder<F, N>(name: &str, build_row: F) -> ListViewBuilder<T, MultipleSelection>
     where
-        F: Fn(&mut Gui, &T) -> NodeId + 'static,
+        F: Fn(&mut Gui, &T) -> N + 'static,
+        N: Into<NodeId>,
     {
-        ListViewBuilder::new(name, Rc::new(build_row))
+        ListViewBuilder::new(name, Rc::new(move |gui, item| build_row(gui, item).into()))
     }
     /// A builder for a list named `name` shown as a table of `columns` ([`ListLayout::Table`]), where any number of
     /// items can be selected. If the app changes its [layout](WidgetId::set_layout), a row shows what the first
@@ -922,7 +926,7 @@ fn header_visibility(layout: ListLayout) -> Visibility {
 /// # use frit::*;
 /// # fn example(gui: &mut Gui) -> WidgetId<ListView<String>> {
 /// ListView::builder("Fruit", |gui, fruit: &String| {
-///     Label::builder(fruit).build(gui).into()
+///     Label::builder(fruit).build(gui)
 /// })
 /// .items(["Apple", "Banana", "Cherry"].map(String::from))
 /// .grow()

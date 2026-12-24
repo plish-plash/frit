@@ -152,7 +152,7 @@ impl Gui {
     }
     /// Whether handlers have run since this was last called, so that the app's state may have changed. For a host with
     /// several GUIs that show the same state: it calls [`state_changed`](Self::state_changed) on the others.
-    pub fn take_handled(&mut self) -> bool {
+    pub fn take_handlers_ran(&mut self) -> bool {
         std::mem::take(&mut self.follow.handled)
     }
 

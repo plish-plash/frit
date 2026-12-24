@@ -69,7 +69,7 @@ impl ScrollArea {
             node: NodeBuilder::new(),
             horizontal: false,
             vertical: false,
-            fit_width: false,
+            prefer_wrapping: false,
             fit_height: false,
             for_list: false,
             unpadded: false,
@@ -413,7 +413,7 @@ pub struct ScrollAreaBuilder {
     node: NodeBuilder,
     horizontal: bool,
     vertical: bool,
-    fit_width: bool,
+    prefer_wrapping: bool,
     fit_height: bool,
     for_list: bool,
     /// Whether the content pads itself.
@@ -442,7 +442,7 @@ impl ScrollAreaBuilder {
     /// Scrolls horizontally, with a scrollbar below the content.
     ///
     /// The content has all the width it asks for, so its text isn't wrapped, as lines of code shouldn't be. For
-    /// content that can be narrower, such as a table of text, use [`fit_width`](Self::fit_width) too.
+    /// content that can be narrower, such as a table of text, use [`prefer_wrapping`](Self::prefer_wrapping) too.
     pub fn horizontal_scroll(mut self) -> Self {
         self.horizontal = true;
         self
@@ -452,8 +452,8 @@ impl ScrollAreaBuilder {
     /// then as wide as its content where that fits without wrapping, and otherwise as wide as the space it has.
     ///
     /// Does nothing without [`horizontal_scroll`](Self::horizontal_scroll).
-    pub fn fit_width(mut self) -> Self {
-        self.fit_width = true;
+    pub fn prefer_wrapping(mut self) -> Self {
+        self.prefer_wrapping = true;
         self
     }
     /// Scrolls vertically, with a scrollbar to the right of the content.
@@ -496,7 +496,7 @@ impl ScrollAreaBuilder {
             y: vertical,
         };
         let fits = BoolVector2D {
-            x: self.fit_width,
+            x: self.prefer_wrapping,
             y: self.fit_height,
         };
         let (parts, scroll) = Viewport::build(gui, kind, overflow, fits, content);

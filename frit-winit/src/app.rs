@@ -257,12 +257,12 @@ impl AppWindow {
             return;
         }
         match input {
-            Some(TextInput { area, purpose }) => {
+            Some(TextInput { area, purpose, .. }) => {
                 // The purpose first, so that an input method enabled for a password starts in that mode.
                 if self.ime.map(|ime| ime.purpose) != Some(purpose) {
                     self.window.set_ime_purpose(match purpose {
-                        InputPurpose::Normal => ImePurpose::Normal,
                         InputPurpose::Password => ImePurpose::Password,
+                        _ => ImePurpose::Normal,
                     });
                 }
                 if self.ime.is_none() {

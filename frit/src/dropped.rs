@@ -5,6 +5,7 @@ use crate::*;
 
 /// What a widget becomes in a [`MoreButton`]'s menu while its row drops it (see [`Widget::when_dropped`]).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum WhenDropped {
     /// It isn't in the menu, so it can't be reached until the row is wide enough. Nothing else can stand for a control
     /// that isn't an action: a setting is never an item in a menu (DESIGN.md, principle 12). Put such controls in a

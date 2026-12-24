@@ -12,6 +12,7 @@ use crate::{
 /// Most are a glyph each. Others are solid: the background of code, and the lines under links and through deleted text.
 /// Draw them all alike, in the order they are given, whatever they show.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct TextQuad {
     /// The rectangle to fill, in physical pixels. A glyph's has the size of [`uv`](Self::uv), so drawn there, each texel
     /// is a pixel, and the text is sharp. A solid one stretches a few white texels.

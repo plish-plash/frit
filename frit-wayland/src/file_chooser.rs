@@ -19,7 +19,7 @@ use crate::runtime::Internal;
 /// `sender`. `parent` is the window's handle exported through `xdg-foreign`, if it has one, for the portal to make the
 /// dialog belong to it. If the portal can't show the dialog, the answer is that the user chose nothing.
 pub(crate) fn show(window: WindowId, request: FileDialogRequest, parent: Option<String>, sender: Sender<Internal>) {
-    let FileDialogRequest { id, dialog } = request;
+    let FileDialogRequest { id, dialog, .. } = request;
     let title = dialog.title().to_string();
     let spawned = std::thread::Builder::new()
         .name("frit-file-chooser".to_string())

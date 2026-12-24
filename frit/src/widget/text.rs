@@ -1685,7 +1685,7 @@ impl WidgetId<TextField> {
     /// focus, or when the state changes other than by typing. So an app that refuses some text should still keep it in
     /// its state, beside the last one it could use, for the user to correct: otherwise it is lost when they go on to
     /// the next field.
-    pub fn follow<A: 'static, S: Into<String>>(&self, gui: &mut Gui, text: impl Fn(&A) -> S + 'static) {
+    pub fn follow<A: 'static, S: AsRef<str>>(&self, gui: &mut Gui, text: impl Fn(&A) -> S + 'static) {
         /// What the last run saw.
         struct Last {
             /// The text of the state.
@@ -1696,7 +1696,7 @@ impl WidgetId<TextField> {
         let id = *self;
         let last: RefCell<Option<Last>> = RefCell::new(None);
         gui.follow_state(id, move |gui, state| {
-            let text = text(state).into();
+            let text = text(state).as_ref().to_string();
             let before = last.take();
             let focused = gui.focused() == Some(id.into());
             let typing =

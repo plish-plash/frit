@@ -15,10 +15,8 @@ fn frame<T: 'static, M: 'static>(gui: &Gui, list: WidgetId<ListView<T, M>>) -> N
 
 /// A list view of a few names.
 fn list() -> ListViewBuilder<String, SingleSelection> {
-    ListView::builder("Items", |gui: &mut Gui, name: &String| {
-        Label::builder(name).build(gui).into()
-    })
-    .items(["One", "Two", "Three"].map(String::from))
+    ListView::builder("Items", |gui: &mut Gui, name: &String| Label::builder(name).build(gui))
+        .items(["One", "Two", "Three"].map(String::from))
 }
 
 #[test]
@@ -229,11 +227,9 @@ fn a_root_with_an_apps_surface_is_padded_by_its_metric() {
 #[test]
 fn a_region_over_the_padding_is_not_clipped_when_something_overflows() {
     let mut gui = padded_gui();
-    let list = ListView::builder("Items", |gui: &mut Gui, name: &String| {
-        Label::builder(name).build(gui).into()
-    })
-    .items(vec!["A".to_string()])
-    .build(&mut gui, |_, _| {});
+    let list = ListView::builder("Items", |gui: &mut Gui, name: &String| Label::builder(name).build(gui))
+        .items(vec!["A".to_string()])
+        .build(&mut gui, |_, _| {});
     // Wider than the window, so the root's children don't fit.
     let wide = Button::builder("Wide").min_width(900).build(&mut gui, |_| {});
     let root = Gui::column().children([wide.into(), list.into()]).build(&mut gui);

@@ -379,7 +379,7 @@ impl<A: App> Runtime<A> {
         for _ in 0..ROUNDS {
             let windows = &mut self.state.windows;
             let handled: Vec<WindowId> = (windows.iter_mut())
-                .filter_map(|window| window.gui.take_handled().then_some(window.id))
+                .filter_map(|window| window.gui.take_handlers_ran().then_some(window.id))
                 .collect();
             for window in windows.iter_mut() {
                 if handled.iter().any(|id| *id != window.id) {
@@ -1080,11 +1080,11 @@ impl<A: App> Wayland<A> {
                     input.enable();
                 }
                 let (hint, purpose) = match text_input.purpose {
-                    InputPurpose::Normal => (ContentHint::None, ContentPurpose::Normal),
                     InputPurpose::Password => (
                         ContentHint::SensitiveData | ContentHint::HiddenText,
                         ContentPurpose::Password,
                     ),
+                    _ => (ContentHint::None, ContentPurpose::Normal),
                 };
                 input.set_content_type(hint, purpose);
                 let scale = window.scale;

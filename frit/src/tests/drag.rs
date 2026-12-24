@@ -19,7 +19,7 @@ struct DragGui {
 fn drag_gui() -> DragGui {
     let mut gui = test_gui();
     let copy = Command::builder("Copy").build(&mut gui, |_| {});
-    let list = ListView::multiple_builder("Planets", |gui, name: &String| Label::builder(name).build(gui).into())
+    let list = ListView::multiple_builder("Planets", |gui, name: &String| Label::builder(name).build(gui))
         .items(["Mercury", "Venus", "Earth"].map(String::from))
         .modify_style(|style| style.min_size = Size::new(200, 150))
         .build(&mut gui, |_, _| {});

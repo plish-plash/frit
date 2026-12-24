@@ -717,7 +717,7 @@ fn a_pressed_row_stays_while_the_list_scrolls() {
 fn a_long_grid_fits_its_cells_to_the_width() {
     let mut gui = test_gui();
     // On one line, so that every cell is as tall however narrow it is.
-    let cell = |gui: &mut Gui, name: &String| Label::builder(name).ellipsize().build(gui).into();
+    let cell = |gui: &mut Gui, name: &String| Label::builder(name).ellipsize().build(gui);
     let list = ListView::builder("Items", cell)
         .items(names(5_000))
         .layout(ListLayout::Grid { cell_width: 60 })
@@ -829,11 +829,9 @@ impl Entry {
 }
 fn entry_list(gui: &mut Gui, ids: impl IntoIterator<Item = u32>) -> WidgetId<ListView<Entry, MultipleSelection>> {
     let items = ids.into_iter().map(|id| Entry::new(id, &format!("Entry {id}")));
-    let list = ListView::multiple_builder("Entries", |gui, entry: &Entry| {
-        Label::builder(&entry.name).build(gui).into()
-    })
-    .items(items)
-    .build(gui, |_, _| panic!("updating doesn't call the handler"));
+    let list = ListView::multiple_builder("Entries", |gui, entry: &Entry| Label::builder(&entry.name).build(gui))
+        .items(items)
+        .build(gui, |_, _| panic!("updating doesn't call the handler"));
     show(gui, list, 200, 300);
     list
 }

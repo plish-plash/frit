@@ -177,7 +177,7 @@ fn clicking_a_heading_sorts_and_keeps_the_selection() {
 #[test]
 fn changes_to_a_sorted_list() {
     let mut gui = test_gui();
-    let list = ListView::builder("Items", |gui, item: &Item| Label::builder(item.0).build(gui).into())
+    let list = ListView::builder("Items", |gui, item: &Item| Label::builder(item.0).build(gui))
         .columns(columns())
         .items(ITEMS)
         .sort(Sort::descending(1))
@@ -317,8 +317,8 @@ fn assistive_technology_sees_a_grid() {
 #[should_panic(expected = "needs columns")]
 fn a_table_needs_columns() {
     let mut gui = test_gui();
-    let list = ListView::builder("Items", |gui, item: &Item| Label::builder(item.0).build(gui).into())
-        .build(&mut gui, |_, _| {});
+    let list =
+        ListView::builder("Items", |gui, item: &Item| Label::builder(item.0).build(gui)).build(&mut gui, |_, _| {});
     list.set_layout(&mut gui, ListLayout::Table);
 }
 

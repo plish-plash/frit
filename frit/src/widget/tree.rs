@@ -52,7 +52,7 @@ type ItemDropTarget<T> = Rc<dyn Fn(TreeItemId, &T) -> Option<DropTarget>>;
 /// # use frit::*;
 /// # fn example(gui: &mut Gui) -> WidgetId<TreeView<String>> {
 /// let tree = TreeView::builder("Plants", |gui, name: &String| {
-///     Label::builder(name).build(gui).into()
+///     Label::builder(name).build(gui)
 /// })
 /// .grow()
 /// .build(gui, |mut context, id| {
@@ -80,22 +80,25 @@ pub struct TreeView<T, M = SingleSelection> {
 
 impl<T: 'static> TreeView<T, SingleSelection> {
     /// A builder for a tree named `name` where one item is selected at a time, building each item's content with
-    /// `build_row`. `name` is what assistive technology reads for the tree, usually the same as the text next to it.
-    pub fn builder<F>(name: &str, build_row: F) -> TreeViewBuilder<T, SingleSelection>
+    /// `build_row`, which returns a widget's handle or a node. `name` is what assistive technology reads for the tree,
+    /// usually the same as the text next to it.
+    pub fn builder<F, N>(name: &str, build_row: F) -> TreeViewBuilder<T, SingleSelection>
     where
-        F: Fn(&mut Gui, &T) -> NodeId + 'static,
+        F: Fn(&mut Gui, &T) -> N + 'static,
+        N: Into<NodeId>,
     {
-        TreeViewBuilder::new(name, Rc::new(build_row))
+        TreeViewBuilder::new(name, Rc::new(move |gui, item| build_row(gui, item).into()))
     }
 }
 impl<T: 'static> TreeView<T, MultipleSelection> {
     /// A builder for a tree named `name` where any number of items can be selected, building each item's content with
-    /// `build_row`. `name` is what assistive technology reads for the tree.
-    pub fn multiple_builder<F>(name: &str, build_row: F) -> TreeViewBuilder<T, MultipleSelection>
+    /// `build_row`, which returns a widget's handle or a node. `name` is what assistive technology reads for the tree.
+    pub fn multiple_builder<F, N>(name: &str, build_row: F) -> TreeViewBuilder<T, MultipleSelection>
     where
-        F: Fn(&mut Gui, &T) -> NodeId + 'static,
+        F: Fn(&mut Gui, &T) -> N + 'static,
+        N: Into<NodeId>,
     {
-        TreeViewBuilder::new(name, Rc::new(build_row))
+        TreeViewBuilder::new(name, Rc::new(move |gui, item| build_row(gui, item).into()))
     }
 }
 #[cfg(test)]

@@ -55,6 +55,7 @@ pub enum PointerButton {
 
 /// What kind of text a widget takes, for the platform's input method (IME).
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum InputPurpose {
     /// Ordinary text.
     #[default]
@@ -65,6 +66,7 @@ pub enum InputPurpose {
 
 /// Where and what the focused widget takes as text input. See [`Gui::text_input`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct TextInput {
     /// The caret, in the coordinates of [`Gui::set_root_area`], with scrolling applied. For a widget in a popup on a
     /// surface of its own, they are still the root surface's: the popup's position is added. From
@@ -96,6 +98,7 @@ impl WheelDelta {
 }
 
 /// An input event passed to [`Gui::handle_input`], generic over the host's keyboard and mouse button events.
+#[non_exhaustive]
 pub enum InputEvent<Keyboard, MouseButton> {
     /// A key was pressed, repeated or released.
     Keyboard(Keyboard),
@@ -155,6 +158,7 @@ impl KeyInput {
 
 /// The event a widget is seeing, as part of [`GuiInput`].
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum InputKind {
     /// A key went down, repeated or went up.
     Key(KeyInput),
@@ -230,6 +234,7 @@ impl InputKind {
 /// Persistent input state (the focus, the pointer capture, the previous press for counting clicks) is kept by [`Gui`];
 /// this only describes the current event as it reaches one widget.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct GuiInput {
     /// The event.
     pub event: InputKind,
@@ -279,6 +284,7 @@ pub enum InputAction {
 
 /// The pointer's shape, chosen by the widget under the pointer (see [`Widget::cursor`]) and applied by the host.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum CursorIcon {
     /// The platform's usual arrow. Buttons use this too: on the desktop, the pointing hand is for links.
     #[default]

@@ -164,7 +164,6 @@ pub(crate) fn resize_cursor(edge: ResizeEdge) -> pointer::CursorIcon {
 pub(crate) fn cursor_icon(cursor: CursorIcon) -> pointer::CursorIcon {
     use pointer::CursorIcon as C;
     match cursor {
-        CursorIcon::Default => C::Default,
         CursorIcon::Pointer => C::Pointer,
         CursorIcon::Text => C::Text,
         CursorIcon::NotAllowed => C::NotAllowed,
@@ -175,6 +174,7 @@ pub(crate) fn cursor_icon(cursor: CursorIcon) -> pointer::CursorIcon {
         CursorIcon::ResizeVertical => C::NsResize,
         CursorIcon::ResizeDiagonal => C::NwseResize,
         CursorIcon::ResizeAntiDiagonal => C::NeswResize,
+        _ => C::Default,
     }
 }
 

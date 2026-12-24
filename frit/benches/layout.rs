@@ -129,8 +129,7 @@ fn long_list(theme: &Rc<Theme>) {
     let (mut gui, tree) = {
         let mut gui = self::gui(theme, 800);
         let tree = TreeView::builder("Items", |gui, item: &usize| {
-            let name = Label::builder(&format!("Item number {item}")).build(gui);
-            name.into()
+            Label::builder(&format!("Item number {item}")).build(gui)
         })
         .grow()
         .build(&mut gui, |_, _| {});

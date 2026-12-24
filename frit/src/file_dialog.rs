@@ -226,6 +226,7 @@ impl FileDialogBuilder<SaveFile> {
 
 /// A file dialog the host should show. The host takes these as [`HostRequest::FileDialog`]s.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct FileDialogRequest {
     /// The dialog, to answer with [`Gui::respond_to_file_dialog`].
     pub id: FileDialogId,

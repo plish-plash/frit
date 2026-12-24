@@ -156,7 +156,7 @@ fn rename_gui(gui: &mut Gui) -> (CommandId, WidgetId<ListView<String>>, Names) {
                 Ok(())
             },
         );
-    let list = ListView::builder("Files", |gui, item: &String| Label::builder(item).build(gui).into())
+    let list = ListView::builder("Files", |gui, item: &String| Label::builder(item).build(gui))
         .items(["a".to_string(), "b".to_string(), "c".to_string()])
         .min_height(100)
         .build(gui, |_, _| {});
@@ -290,7 +290,7 @@ fn open_with_gui(gui: &mut Gui, role: Option<CommandRole>) -> Names {
     let open = command.build_form(
         gui,
         |mut context| {
-            let list = ListView::builder("Apps", |gui, item: &String| Label::builder(item).build(gui).into())
+            let list = ListView::builder("Apps", |gui, item: &String| Label::builder(item).build(gui))
                 .items(["a", "b", "c"].map(String::from))
                 .selected_index(0)
                 .fit_height()

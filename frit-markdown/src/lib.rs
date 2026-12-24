@@ -89,8 +89,13 @@ impl Widget for Markdown {
     fn draw(&mut self, _context: &mut DrawContext) {}
 }
 
-/// The methods of a [`Markdown`]'s [`WidgetId`].
-pub trait MarkdownExt {
+mod sealed {
+    pub trait Sealed {}
+    impl Sealed for frit::WidgetId<super::Markdown> {}
+}
+
+/// The methods of a [`Markdown`]'s [`WidgetId`]. Nothing else can implement it, so a release can add to it.
+pub trait MarkdownExt: sealed::Sealed {
     /// The text, as it is written. Empty if the widget has been deleted.
     fn text(&self, gui: &Gui) -> String;
     /// Shows `text` instead. What is the same in both keeps its widgets, and so what the user selected in it, and a

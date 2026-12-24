@@ -14,7 +14,7 @@ pub(crate) fn show<M: Send + 'static>(
     request: FileDialogRequest,
     proxy: EventLoopProxy<UserEvent<M>>,
 ) {
-    let FileDialogRequest { id, dialog } = request;
+    let FileDialogRequest { id, dialog, .. } = request;
     let mut builder = AsyncFileDialog::new().set_title(dialog.title()).set_parent(window);
     for filter in dialog.filters() {
         // Only patterns of an extension, `*.png`, have an equivalent on every platform.

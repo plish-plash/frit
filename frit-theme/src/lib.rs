@@ -830,6 +830,7 @@ impl RoleSet {
 /// The error from checking a theme against a [`RoleSet`]: the roles it doesn't define, even after falling back along
 /// their names.
 #[derive(Clone, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct MissingRoles {
     /// The theme's variant.
     pub variant: Variant,
@@ -906,6 +907,7 @@ pub struct Themes {
 
 /// The error from [`Themes::pair`]: a theme of the wrong variant.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct VariantMismatch {
     /// The variant the theme should have had.
     pub expected: Variant,

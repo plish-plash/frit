@@ -13,6 +13,7 @@ use crate::*;
 /// [`Widget::framing`]; a node without a widget is a [`Region`](Self::Region) if it has a surface, such as a panel, and
 /// [`Transparent`](Self::Transparent) otherwise.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Framing {
     /// Anything else, controls included: padded from the borders around it. The default.
     #[default]

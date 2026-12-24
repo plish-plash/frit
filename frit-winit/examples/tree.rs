@@ -32,7 +32,7 @@ fn folders_in(path: &Path) -> Vec<PathBuf> {
 fn folder_tree(gui: &mut Gui, top: PathBuf, status: WidgetId<Label>) -> WidgetId<TreeView<PathBuf>> {
     let tree = TreeView::builder("Folders", |gui, path: &PathBuf| {
         let name = path.file_name().unwrap_or(path.as_os_str()).to_string_lossy();
-        Label::builder(&name).ellipsize().build(gui).into()
+        Label::builder(&name).ellipsize().build(gui)
     })
     .on_expanded(|mut context, id| {
         let tree = context.widget();
@@ -72,7 +72,7 @@ fn folder_tree(gui: &mut Gui, top: PathBuf, status: WidgetId<Label>) -> WidgetId
 /// A tree of plants that can be rearranged, where any number of items can be selected.
 fn plant_tree(gui: &mut Gui) -> WidgetId<TreeView<String, MultipleSelection>> {
     let tree = TreeView::multiple_builder("Plants", |gui, name: &String| {
-        Label::builder(name).ellipsize().build(gui).into()
+        Label::builder(name).ellipsize().build(gui)
     })
     .grow()
     .build(gui, |_, _| {});

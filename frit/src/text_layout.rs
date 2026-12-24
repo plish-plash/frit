@@ -35,6 +35,7 @@ impl From<TextAlign> for Alignment {
 
 /// What a [`TextLayout`] does with text wider than the width it is laid out in.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum TextOverflow {
     /// Breaks it into lines at that width, between words. A word wider than that, such as a path, starts a line of its
     /// own and is broken inside where it doesn't fit, so that all of it is shown.
@@ -113,6 +114,7 @@ struct Shaped {
 
 /// A line of a [`TextLayout`], as it was last laid out, relative to the top left corner of the text.
 #[derive(Clone, Copy, Debug, PartialEq)]
+#[non_exhaustive]
 pub struct TextLine {
     /// The box of the line: as wide as its text, without the spaces it ends in, and as high as the font's line height.
     /// Glyphs can reach outside it a little.

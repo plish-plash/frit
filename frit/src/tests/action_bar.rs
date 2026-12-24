@@ -43,11 +43,9 @@ fn a_toolbar_has_a_labeled_button_for_each_command() {
 fn the_selection_action_bar_follows_the_selection() {
     let mut gui = test_gui();
     let remove = command(&mut gui, "Remove");
-    let list = ListView::builder("Items", |gui: &mut Gui, name: &String| {
-        Label::builder(name).build(gui).into()
-    })
-    .items(vec!["A".to_string(), "B".to_string()])
-    .build(&mut gui, |_, _| {});
+    let list = ListView::builder("Items", |gui: &mut Gui, name: &String| Label::builder(name).build(gui))
+        .items(vec!["A".to_string(), "B".to_string()])
+        .build(&mut gui, |_, _| {});
     list.set_selection_actions(&mut gui, [remove]);
     column_gui(&mut gui, &[list.into()]);
     let bar = gui.children(list)[0];
@@ -73,11 +71,9 @@ fn the_selection_action_bar_follows_the_selection() {
 fn the_selection_action_bar_is_attached_above_the_list() {
     let mut gui = padded_gui();
     let remove = command(&mut gui, "Remove");
-    let list = ListView::builder("Items", |gui: &mut Gui, name: &String| {
-        Label::builder(name).build(gui).into()
-    })
-    .items(vec!["A".to_string()])
-    .build(&mut gui, |_, _| {});
+    let list = ListView::builder("Items", |gui: &mut Gui, name: &String| Label::builder(name).build(gui))
+        .items(vec!["A".to_string()])
+        .build(&mut gui, |_, _| {});
     list.set_selection_actions(&mut gui, [remove]);
     column_gui(&mut gui, &[list.into()]);
     let list_rect = gui.area(list).unwrap().content_rect;
@@ -257,11 +253,9 @@ fn a_selection_action_bar_enables_a_split_buttons_variations() {
         command(&mut gui, "Delete"),
         command(&mut gui, "Delete Forever"),
     );
-    let list = ListView::builder("Items", |gui: &mut Gui, name: &String| {
-        Label::builder(name).build(gui).into()
-    })
-    .items(["A", "B"].map(String::from))
-    .build(&mut gui, |_, _| {});
+    let list = ListView::builder("Items", |gui: &mut Gui, name: &String| Label::builder(name).build(gui))
+        .items(["A", "B"].map(String::from))
+        .build(&mut gui, |_, _| {});
     list.set_selection_actions(&mut gui, [copy.into(), ActionBarItem::split(delete, [forever])]);
     column_gui(&mut gui, &[list.into()]);
     let bar = gui.children(list)[0];
@@ -280,11 +274,9 @@ fn a_selection_action_bar_enables_a_split_buttons_variations() {
 fn a_lists_own_actions_come_after_those_on_the_selection() {
     let mut gui = padded_gui();
     let [cut, delete, paste, add] = ["Cut", "Delete", "Paste", "Add"].map(|name| command(&mut gui, name));
-    let list = ListView::builder("Items", |gui: &mut Gui, name: &String| {
-        Label::builder(name).build(gui).into()
-    })
-    .items(vec!["A".to_string()])
-    .build(&mut gui, |_, _| {});
+    let list = ListView::builder("Items", |gui: &mut Gui, name: &String| Label::builder(name).build(gui))
+        .items(vec!["A".to_string()])
+        .build(&mut gui, |_, _| {});
     // Given first, they still come last.
     list.set_list_actions(&mut gui, [paste, add]);
     list.set_selection_actions(&mut gui, [cut, delete]);
@@ -324,10 +316,8 @@ fn a_lists_own_actions_come_after_those_on_the_selection() {
 fn a_tree_has_actions_of_its_own() {
     let mut gui = test_gui();
     let [delete, add] = ["Delete", "Add"].map(|name| command(&mut gui, name));
-    let tree = TreeView::builder("Items", |gui: &mut Gui, name: &String| {
-        Label::builder(name).build(gui).into()
-    })
-    .build(&mut gui, |_, _| {});
+    let tree = TreeView::builder("Items", |gui: &mut Gui, name: &String| Label::builder(name).build(gui))
+        .build(&mut gui, |_, _| {});
     tree.set_selection_actions(&mut gui, [delete]);
     tree.set_list_actions(&mut gui, [add]);
     column_gui(&mut gui, &[tree.into()]);
