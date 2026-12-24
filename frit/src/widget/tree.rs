@@ -117,6 +117,9 @@ impl<T: 'static, M: 'static> Widget for TreeView<T, M> {
     fn framing(&self) -> Framing {
         Framing::Attached
     }
+    fn focus_target(&self) -> Option<NodeId> {
+        Some(self.core.content)
+    }
     fn draw(&mut self, _context: &mut DrawContext) {}
 }
 

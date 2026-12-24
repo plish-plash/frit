@@ -54,7 +54,7 @@ Most methods get a **context** besides their own arguments: what the widget can 
 
 The other methods are optional, each for one concern, and their defaults suit a widget that doesn't take part in it:
 
-- **Focus:** `focusable`, `focus_changed`, and how the theme shows the focus (`focus_role`, `focus_rect`, `focus_rects`, `shows_focus_for_descendants`). See [Input](#input).
+- **Focus:** `focusable`, `focus_changed`, the node inside that takes the focus given to the whole widget (`focus_target`, a list's rows), and how the theme shows the focus (`focus_role`, `focus_rect`, `focus_rects`, `shows_focus_for_descendants`). See [Input](#input).
 - **Scrolling:** `scroll_offset` for a widget that scrolls its children, or `scrolled_content` for one that scrolls what it draws itself, `wheel`, and revealing a part of a widget (`reveal_rect`, `scroll_to_reveal`).
 - **Accessibility:** `accessibility` describes the widget, and `accessibility_action` performs what assistive technology asks.
 - **Text input:** `text_input_area`, for a widget that takes text, so that shortcuts stay out of typing and the host enables the input method, and `text_input_purpose`, which tells the input method whether the text is a password.

@@ -1067,31 +1067,53 @@ impl Gui {
     /// Gives `node` keyboard focus. Does nothing if the node isn't [focusable](Widget::focusable) or isn't
     /// shown: show a hidden one ([`set_visibility`](Self::set_visibility)) first.
     /// Whether the focus indicator shows doesn't change.
+    ///
+    /// A list or tree view gives the focus to its rows ([`Widget::focus_target`]), so that the arrow keys go on from
+    /// the selected item; one without items doesn't take it. [`focused`](Self::focused) is then the node inside it.
+    /// For other widgets made of several, such as a spin box, use [`set_focus_within`](Self::set_focus_within). A debug
+    /// build warns about a node that never takes the focus.
     pub fn set_focus(&mut self, node: impl Into<NodeId>) {
         let node = node.into();
-        if self.can_focus(node) {
-            self.set_focus_state(Some(node), self.focus_visible);
+        let target = self.focus_target(node);
+        if self.can_focus(target) {
+            self.set_focus_state(Some(target), self.focus_visible);
+        } else if cfg!(debug_assertions)
+            && target == node
+            && let Some(widget) = self.nodes.get(node).map(|node| node.widget.as_ref())
+            && !widget.is_some_and(|widget| widget.focusable())
+        {
+            log::warn!("{node:?} was given the focus, but isn't focusable: a control inside it may be");
         }
+    }
+    /// The node that takes the focus given to `node`: the one its widget names, or itself.
+    fn focus_target(&self, node: NodeId) -> NodeId {
+        (self.nodes.get(node))
+            .and_then(|node| node.widget.as_ref()?.focus_target())
+            .unwrap_or(node)
     }
     /// Gives `node` keyboard focus as keyboard navigation does: the focus indicator shows, and the node is scrolled
     /// into view. For widgets that move the focus with keys of their own, such as the arrow keys in a group of tabs.
-    /// Does nothing if the node isn't focusable or isn't shown.
+    /// Does nothing if the node isn't focusable or isn't shown. Like [`set_focus`](Self::set_focus), it gives the focus
+    /// of a list or tree view to its rows.
     pub fn set_focus_from_keyboard(&mut self, node: impl Into<NodeId>) {
-        let node = node.into();
+        let node = self.focus_target(node.into());
         if self.can_focus(node) {
             self.set_focus_state(Some(node), true);
         }
     }
-    /// Gives keyboard focus to `node` if it is focusable, otherwise to the first focusable widget inside it in tree
-    /// order, such as a spin box's text field. For a label that focuses its control when clicked, as a [`Form`]'s
-    /// labels do. Whether the focus indicator shows doesn't change. Does nothing if nothing in `node` can take the
-    /// focus or it isn't shown.
+    /// Gives keyboard focus to `node` if it is focusable, otherwise to its [`focus_target`](Widget::focus_target), such
+    /// as a list's rows, or to the first focusable widget inside it in tree order, such as a spin box's text field. For
+    /// a label that focuses its control when clicked, as a [`Form`]'s labels do. Whether the focus indicator shows
+    /// doesn't change. Does nothing if nothing in `node` can take the focus or it isn't shown.
     pub fn set_focus_within(&mut self, node: impl Into<NodeId>) {
         let node = node.into();
         if !self.is_shown(node) {
             return;
         }
-        if let Some(first) = self.focusable_in(node).first() {
+        let target = self.focus_target(node);
+        if target != node && self.can_focus(target) {
+            self.set_focus_state(Some(target), self.focus_visible);
+        } else if let Some(first) = self.focusable_in(node).first() {
             self.set_focus_state(Some(*first), self.focus_visible);
         }
     }

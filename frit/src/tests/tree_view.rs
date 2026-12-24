@@ -378,3 +378,15 @@ fn assistive_technology_sees_a_tree() {
     gui.handle_accessibility_action(&request).execute(&mut gui, &mut ());
     assert_eq!(shown(&gui, tree), "abcde");
 }
+
+#[test]
+fn the_app_gives_a_tree_the_focus() {
+    let mut gui = test_gui();
+    let tree = TreeView::builder("Tree", label_row).build(&mut gui, |_, _| {});
+    let ids = fill(&mut gui, tree);
+    show(&mut gui, tree, 300);
+    tree.set_selected_item(&mut gui, Some(ids.a));
+    gui.set_focus(tree);
+    send(&mut gui, tap(Key::ArrowDown));
+    assert_eq!(tree.selected_item(&gui), Some(ids.e));
+}

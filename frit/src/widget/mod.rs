@@ -227,6 +227,12 @@ pub trait Widget: Upcast + 'static {
     fn focusable(&self) -> bool {
         false
     }
+    /// For a widget made of others, the node inside it that has the keys of the whole, such as the rows of a
+    /// [`ListView`]: it takes the focus when the app gives it to this widget ([`Gui::set_focus`]). The widget isn't
+    /// [`focusable`](Self::focusable) itself. The default is `None`.
+    fn focus_target(&self) -> Option<NodeId> {
+        None
+    }
     /// Called when the [`Gui`]'s theme is replaced ([`Gui::set_theme`]), before the tree is laid out again. A widget
     /// that keeps something from the theme, such as a label's font system, takes the new theme's here. Roles need
     /// nothing: they are resolved when the widget measures and draws. The default does nothing.

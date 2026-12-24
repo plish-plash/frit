@@ -91,8 +91,8 @@ type ItemDropTarget<T> = Rc<dyn Fn(&T) -> Option<DropTarget>>;
 /// double-click activates the current item (see [`on_activated`](ListViewBuilder::on_activated)), or a single click
 /// for lists whose items act at once, such as a sidebar of places
 /// ([`activate_on_click`](ListViewBuilder::activate_on_click)). The list is one stop
-/// for Tab, and the focus indicator goes around it. Assistive technology sees a list box whose options are named by the
-/// labels in the rows.
+/// for Tab, and the focus indicator goes around it; [`Gui::set_focus`] gives it the focus from the app. Assistive
+/// technology sees a list box whose options are named by the labels in the rows.
 ///
 /// A list can let its selected items be dragged out of it ([`set_drag`](WidgetId::set_drag)), to drop on something
 /// that accepts them. Dropping on a list is up to the app ([`Builder::drop_target`], or
@@ -260,6 +260,9 @@ impl<T, M> ListView<T, M> {
 impl<T: 'static, M: 'static> Widget for ListView<T, M> {
     fn framing(&self) -> Framing {
         Framing::Attached
+    }
+    fn focus_target(&self) -> Option<NodeId> {
+        Some(self.core.content)
     }
     fn draw(&mut self, _context: &mut DrawContext) {}
 }

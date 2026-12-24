@@ -86,6 +86,29 @@ fn single_selection_follows_clicks_and_keys() {
 }
 
 #[test]
+fn the_app_gives_a_list_the_focus() {
+    let mut gui = test_gui();
+    let list = ListView::builder("Items", label_row).build(&mut gui, |_, _| {});
+    let delete = Command::builder("Delete").build(&mut gui, |_| {});
+    list.set_selection_actions(&mut gui, [delete]);
+    show(&mut gui, list, 200, 300);
+    // Without items there is nothing for the keys to do.
+    gui.set_focus(list);
+    assert_eq!(gui.focused(), None);
+    // The rows get it, not the action bar above them, and the keys go on from the selected item.
+    list.set_items(&mut gui, names(5));
+    list.set_selected_index(&mut gui, Some(2));
+    let content = gui.get_widget(list).unwrap().content();
+    for focus in [Gui::set_focus, Gui::set_focus_from_keyboard, Gui::set_focus_within] {
+        gui.clear_focus();
+        focus(&mut gui, list);
+        assert_eq!(gui.focused(), Some(content));
+    }
+    send(&mut gui, tap(Key::ArrowDown));
+    assert_eq!(list.selected_index(&gui), Some(3));
+}
+
+#[test]
 fn activate_on_click() {
     let mut gui = test_gui();
     let activated = Rc::new(RefCell::new(Vec::new()));
