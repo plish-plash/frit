@@ -37,6 +37,8 @@ pub(super) struct ListState {
     pub draggable: bool,
     /// Whether a single click activates an item, rather than a double-click.
     activate_on_click: bool,
+    /// Whether the app does something with an activated item. Otherwise activating one presses the default button.
+    handles_activation: bool,
 }
 
 /// Something a row or the content tells the list or tree view, which raises the app's events.
@@ -481,6 +483,10 @@ impl Widget for ListContent {
             return InputAction::Pass;
         };
         let changed = match key.key {
+            // Left to the default button if it would do nothing here, as in a text field that isn't submitted.
+            Key::Enter if !state.handles_activation && state.expandable(current).is_none() => {
+                return InputAction::Pass;
+            }
             Key::Enter => {
                 context.queue(&self.notify, Notify::Activate(current));
                 return InputAction::Block;
@@ -602,6 +608,7 @@ pub(super) struct ListCoreOptions<'a> {
     pub layout: ListLayout,
     pub outline: Option<Outline>,
     pub activate_on_click: bool,
+    pub handles_activation: bool,
     pub column_count: usize,
     /// What the frame accepts, where the ring goes: where the focus indicator does, not around the selection action
     /// bar too.
@@ -628,6 +635,7 @@ impl ListCore {
             window_active: true,
             draggable: false,
             activate_on_click: options.activate_on_click,
+            handles_activation: options.handles_activation,
         }));
         let rows = Rc::new(RefCell::new(Rows::new(layout.cell_width(), follows_end)));
         let notify = EventFn::new(|_, _| {});

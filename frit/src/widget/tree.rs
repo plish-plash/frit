@@ -31,7 +31,8 @@ type ItemDropTarget<T> = Rc<dyn Fn(TreeItemId, &T) -> Option<DropTarget>>;
 ///   expanded. Clicking it expands or collapses the item, and leaves the selection as it is. Right expands the current
 ///   item, or goes to the first one inside it, and Left collapses it, or goes to the one it is inside. The other keys
 ///   move through the items that are shown, as in a list. A double-click or Enter activates an item, or if the tree has
-///   no [`on_activated`](TreeViewBuilder::on_activated), expands or collapses it.
+///   no [`on_activated`](TreeViewBuilder::on_activated), expands or collapses it (one with none inside it presses the
+///   default button, as in a list).
 /// - **Only items that are shown can be selected**, so that commands never act on something the user can't see.
 ///   Collapsing an item that a selected one is inside selects the collapsed item instead.
 /// - **Items inside others can be added when they are needed**, as the folders on a disk have to be: tell the tree that
@@ -711,7 +712,7 @@ impl<T: 'static, M: 'static> TreeViewBuilder<T, M> {
     }
     /// Calls `on_activated` with the item the user activates, with a double-click or Enter, such as opening a file (or
     /// a single click, with [`activate_on_click`](Self::activate_on_click)). Without it, they expand or collapse the
-    /// item.
+    /// item, or if it has none inside it, press the [default button](Gui::set_default_button), if there is one.
     pub fn on_activated<F>(mut self, on_activated: F) -> Self
     where
         F: Fn(EventContext<TreeView<T, M>>, TreeItemId) + 'static,
@@ -763,6 +764,7 @@ impl<T: 'static, M: 'static> TreeViewBuilder<T, M> {
                 layout: ListLayout::Rows,
                 outline: Some(Outline::default()),
                 activate_on_click,
+                handles_activation: on_activated.is_some(),
                 column_count: 0,
                 drop_target,
             },
@@ -811,6 +813,8 @@ impl<T: 'static, M: 'static> TreeViewBuilder<T, M> {
                         if expand(gui, id, !expanded) {
                             on_selection(context.executor(), tree, parts.selection());
                         }
+                    } else {
+                        gui.press_default_button();
                     }
                 }
                 Notify::Expand(id, expanded) => {

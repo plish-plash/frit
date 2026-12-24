@@ -390,3 +390,24 @@ fn the_app_gives_a_tree_the_focus() {
     send(&mut gui, tap(Key::ArrowDown));
     assert_eq!(tree.selected_item(&gui), Some(ids.e));
 }
+
+#[test]
+fn enter_on_an_item_with_none_inside_it_presses_the_default_button() {
+    let mut gui = test_gui();
+    let tree = TreeView::builder("Tree", label_row).build(&mut gui, |_, _| {});
+    let ids = fill(&mut gui, tree);
+    let presses = Rc::new(RefCell::new(0));
+    let count = presses.clone();
+    let open = Button::builder("Open").build(&mut gui, move |_| *count.borrow_mut() += 1);
+    column_gui(&mut gui, &[tree.into(), open.into()]);
+    gui.set_default_button(Some(open));
+    gui.set_focus(tree);
+    // One with others inside it expands.
+    tree.set_selected_item(&mut gui, Some(ids.a));
+    send(&mut gui, tap(Key::Enter));
+    assert!(tree.is_expanded(&gui, ids.a));
+    assert_eq!(*presses.borrow(), 0);
+    tree.set_selected_item(&mut gui, Some(ids.e));
+    send(&mut gui, tap(Key::Enter));
+    assert_eq!(*presses.borrow(), 1);
+}

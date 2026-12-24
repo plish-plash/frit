@@ -279,6 +279,85 @@ fn enter_in_a_spin_box_commits_and_confirms_its_form() {
     assert_eq!(gui.default_button(), None);
 }
 
+/// What a form that asks for an app was confirmed with. It refuses "b".
+fn open_with_gui(gui: &mut Gui, role: Option<CommandRole>) -> Names {
+    let names = Names::default();
+    let log = names.clone();
+    let mut command = Command::builder("Open With");
+    if let Some(role) = role {
+        command = command.role(role);
+    }
+    let open = command.build_form(
+        gui,
+        |mut context| {
+            let list = ListView::builder("Apps", |gui, item: &String| Label::builder(item).build(gui).into())
+                .items(["a", "b", "c"].map(String::from))
+                .selected_index(0)
+                .min_height(150)
+                .build(context.gui(), |_, _| {});
+            (list, list)
+        },
+        move |mut context, list| {
+            let gui = context.gui();
+            let name = list
+                .selected_index(gui)
+                .and_then(|index| list.item(gui, index))
+                .unwrap();
+            if name == "b" {
+                return Err("It can't open this.".to_string());
+            }
+            log.borrow_mut().push(name);
+            Ok(())
+        },
+    );
+    let button = Button::command_builder(open).build(gui);
+    column_gui(gui, &[button.into()]);
+    click(gui, button);
+    gui.layout();
+    names
+}
+
+/// Double-clicks the item at `index` of the list in the form that is open.
+fn double_click_item(gui: &mut Gui, index: usize) {
+    let list = gui.children(top_popup(gui))[0];
+    let list = gui.widget_id::<ListView<String>>(list).unwrap();
+    let row = gui.get_widget(list).unwrap().row(index);
+    click(gui, row);
+    click(gui, row);
+}
+
+#[test]
+fn choosing_an_item_confirms_a_form() {
+    let mut gui = test_gui();
+    let names = open_with_gui(&mut gui, None);
+    // The list has the focus when the form opens. Refused, the form stays open and the list has the focus again.
+    let focused = gui.focused();
+    send(&mut gui, tap(Key::ArrowDown));
+    send(&mut gui, tap(Key::Enter));
+    assert!(names.borrow().is_empty());
+    let error = gui.children(top_popup(&gui))[1];
+    assert_eq!(gui.style(error).unwrap().visibility, Visibility::Visible);
+    assert_eq!(gui.focused(), focused);
+    send(&mut gui, tap(Key::ArrowDown));
+    send(&mut gui, tap(Key::Enter));
+    assert!(gui.popups.is_empty());
+    assert_eq!(*names.borrow(), ["c"]);
+
+    let names = open_with_gui(&mut gui, None);
+    double_click_item(&mut gui, 1);
+    assert_eq!(gui.popups.len(), 1);
+    double_click_item(&mut gui, 2);
+    assert!(gui.popups.is_empty());
+    assert_eq!(*names.borrow(), ["c"]);
+
+    // A destructive action isn't done without its button.
+    let names = open_with_gui(&mut gui, Some(CommandRole::DELETE));
+    send(&mut gui, tap(Key::Enter));
+    double_click_item(&mut gui, 2);
+    assert_eq!(gui.popups.len(), 1);
+    assert!(names.borrow().is_empty());
+}
+
 #[test]
 fn a_toolbar_holds_popover_buttons() {
     let mut gui = test_gui();

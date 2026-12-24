@@ -1252,10 +1252,12 @@ impl Gui {
     /// default button, so this replaces the one before. The default button is drawn as
     /// [`VisualRole::BUTTON_DEFAULT`] (green in the built-in themes), whatever its role.
     ///
-    /// Enter triggers it when nothing used the key first: a focused list, multi-line text field or other button uses
+    /// Enter triggers it when nothing used the key first: a focused multi-line text field or other button uses
     /// Enter itself, but a single-line text field without an [`on_submit`](TextFieldBuilder::on_submit) handler
-    /// doesn't, so Enter in a form triggers its default button. Like any key, it doesn't reach a default button below
-    /// a modal popup, or a disabled one. A dialog makes its confirming button the default while it is shown.
+    /// doesn't, nor does a list without an [`on_activated`](ListViewBuilder::on_activated) handler, so Enter in a form
+    /// triggers its default button. A double-click on an item of such a list does too. Like any key, it doesn't reach a
+    /// default button below a modal popup, or a disabled one. A dialog makes its confirming button the default while it
+    /// is shown.
     ///
     /// Only a push button can be the default, so a check box doesn't compile:
     ///
@@ -1286,6 +1288,17 @@ impl Gui {
             );
             widget.is_default = true;
             self.default_button = Some(button);
+        }
+    }
+    /// Does what Enter does when nothing used it: presses the default button, if there is one that is enabled and
+    /// shown. Its events run with the next events the host runs, or in the same run if a handler called this. For
+    /// widgets with another way to say that the user is done, such as a double-click on an item of a list.
+    pub fn press_default_button(&mut self) {
+        if let Some(button) = self.default_button().map(NodeId::from)
+            && self.can_focus(button)
+        {
+            let mut executor = self.handle_accessibility_action(&crate::accessibility::click(button));
+            self.deferred.take_events(&mut executor);
         }
     }
     /// Whether `node` or one of its ancestors is in `disabled`.

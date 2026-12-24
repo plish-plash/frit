@@ -90,7 +90,8 @@ type ItemDropTarget<T> = Rc<dyn Fn(&T) -> Option<DropTarget>>;
 /// Home and End go to the first and last item, Page Up and Page Down by the height of the list, and Enter or a
 /// double-click activates the current item (see [`on_activated`](ListViewBuilder::on_activated)), or a single click
 /// for lists whose items act at once, such as a sidebar of places
-/// ([`activate_on_click`](ListViewBuilder::activate_on_click)). The list is one stop
+/// ([`activate_on_click`](ListViewBuilder::activate_on_click)). Where the app does nothing with activated items, that
+/// presses the default button instead. The list is one stop
 /// for Tab, and the focus indicator goes around it; [`Gui::set_focus`] gives it the focus from the app. Assistive
 /// technology sees a list box whose options are named by the labels in the rows.
 ///
@@ -996,6 +997,9 @@ impl<T: 'static, M: 'static> ListViewBuilder<T, M> {
     }
     /// Calls `on_activated` with the index of the item the user activates, with a double-click or Enter, such as
     /// opening a file (or a single click, with [`activate_on_click`](Self::activate_on_click)).
+    ///
+    /// Without it, activating an item presses the [default button](Gui::set_default_button), if there is one, so a
+    /// double-click or Enter in a command's form or a dialog that asks for an item chooses it and confirms.
     pub fn on_activated<F>(mut self, on_activated: F) -> Self
     where
         F: Fn(EventContext<ListView<T, M>>, usize) + 'static,
@@ -1047,6 +1051,7 @@ impl<T: 'static, M: 'static> ListViewBuilder<T, M> {
                 layout,
                 outline: None,
                 activate_on_click,
+                handles_activation: on_activated.is_some(),
                 column_count: columns.len(),
                 drop_target,
             },
@@ -1074,6 +1079,8 @@ impl<T: 'static, M: 'static> ListViewBuilder<T, M> {
             Notify::Activate(index) => {
                 if let Some(on_activated) = &on_activated {
                     context.executor().queue_from(list, on_activated, index);
+                } else {
+                    context.gui().press_default_button();
                 }
             }
             Notify::Focus => context.gui().set_focus(content),

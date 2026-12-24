@@ -253,6 +253,9 @@ impl CommandBuilder {
     /// [destructive](CommandRole::is_destructive). Escape or a press outside the form closes it without doing
     /// anything, so it needs no Cancel.
     ///
+    /// In a list or tree view without an `on_activated` handler, a double-click or Enter on an item presses that button
+    /// too, so choosing the item confirms the form.
+    ///
     /// `confirm` does the action, and returns `Ok(())` to close the form, or `Err` with a message to show in it,
     /// leaving it open, such as that the name is taken.
     ///
