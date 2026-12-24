@@ -550,6 +550,36 @@ impl CommandId {
 }
 
 impl Gui {
+    /// Calls `create`, and returns what it returned, with the commands it created that have no
+    /// [owner](CommandBuilder::owner) yet, which `owner` now is.
+    pub(crate) fn own_new_commands<R>(
+        context: &mut EventContext,
+        owner: NodeId,
+        create: impl FnOnce(EventContext) -> R,
+    ) -> (R, Vec<CommandId>) {
+        let before: std::collections::HashSet<CommandId> = context.gui().commands.keys().collect();
+        let result = create(context.reborrow());
+        let mut created = Vec::new();
+        for (id, command) in &mut context.gui().commands {
+            if !before.contains(&id) && command.owner.is_none() {
+                command.owner = Some(owner);
+                created.push(id);
+            }
+        }
+        (result, created)
+    }
+    /// Deletes `commands`, as if their owner had been deleted.
+    pub(crate) fn delete_commands(&mut self, commands: &[CommandId]) {
+        for command in commands {
+            if let Some(command) = self.commands.get_mut(*command) {
+                // The null node, which is never in the tree.
+                command.owner = Some(NodeId::default());
+            }
+        }
+        if !commands.is_empty() {
+            self.forget_owned_commands();
+        }
+    }
     /// Deletes the commands whose owner was deleted, and takes them out of the app action bar and the context menus.
     pub(crate) fn forget_owned_commands(&mut self) {
         let before = self.commands.len();

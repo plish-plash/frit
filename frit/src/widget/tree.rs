@@ -21,7 +21,7 @@ type ItemDropTarget<T> = Rc<dyn Fn(TreeItemId, &T) -> Option<DropTarget>>;
 ///
 /// A tree is a [list view](ListView) whose items are inside each other: it looks and works like one, with the same
 /// selection ([`TreeView::builder`] for one item at a time, [`TreeView::multiple_builder`] for any number), activation,
-/// selection action bar and dragging, in a frame that merges with the borders it reaches. What is different:
+/// action bar and dragging, in a frame that merges with the borders it reaches. What is different:
 ///
 /// - **Items have ids.** Which item is at an index changes whenever one is expanded, so a tree's items are known by the
 ///   [`TreeItemId`] that [`insert`](WidgetId::insert) returns, which stays the item's until it is removed. Methods do
@@ -539,8 +539,8 @@ impl<T: 'static, M: 'static> WidgetId<TreeView<T, M>> {
         });
     }
 
-    /// Gives the tree a selection action bar, whose commands act on the selected items, as a [list](ListView) can have
-    /// one: it is attached above the tree's frame, and its commands are enabled only while something is selected.
+    /// Gives the tree an action bar, attached above its frame as a [list](ListView)'s is, with commands that act on the
+    /// selected items, which are enabled only while something is selected.
     ///
     /// # Panics
     ///
@@ -550,10 +550,33 @@ impl<T: 'static, M: 'static> WidgetId<TreeView<T, M>> {
             parts.core.set_selection_actions(gui, (*self).into(), actions);
         }
     }
-    /// Removes the selection action bar, if the tree has one, and enables its commands again, which are then the app's
-    /// to enable. The same as [`set_selection_actions`](Self::set_selection_actions) with no actions.
+    /// Removes the actions on the selected items from the action bar, and enables their commands again, which are then
+    /// the app's to enable. The same as [`set_selection_actions`](Self::set_selection_actions) with no actions.
     pub fn remove_selection_actions(&self, gui: &mut Gui) {
         self.set_selection_actions(gui, Vec::<ActionBarItem>::new());
+    }
+    /// Puts a button for each of `actions` in the tree's action bar, after those that act on the selection
+    /// ([`set_selection_actions`](Self::set_selection_actions)), for what acts on the tree itself rather than on
+    /// selected items, such as New Folder and Paste in a list of files. It replaces those given before, and
+    /// [`remove_list_actions`](Self::remove_list_actions) removes them.
+    ///
+    /// They are [`MetricRole::SPACING_SECTION`] from the others, and the tree doesn't enable or disable their commands,
+    /// so they can be used in an empty tree, unless the app disables them. In a tree too narrow for them all, they are
+    /// the first to go into the bar's "…" menu. What acts on more than the tree, such as Undo, goes in the app action
+    /// bar ([`Gui::set_app_actions`]).
+    ///
+    /// # Panics
+    ///
+    /// Panics if a command isn't in `gui`, because it was created in another one.
+    pub fn set_list_actions(&self, gui: &mut Gui, actions: impl IntoIterator<Item = impl Into<ActionBarItem>>) {
+        if let Some(parts) = self.parts(gui) {
+            parts.core.set_list_actions(gui, (*self).into(), actions);
+        }
+    }
+    /// Removes the actions that act on the tree itself. The same as [`set_list_actions`](Self::set_list_actions) with
+    /// none.
+    pub fn remove_list_actions(&self, gui: &mut Gui) {
+        self.set_list_actions(gui, Vec::<ActionBarItem>::new());
     }
     /// Lets the selected items be dragged out of the tree, carrying what `data` makes of them and their ids, from the
     /// top, to drop on something that accepts it, as a [list](ListView)'s can be. An item goes with what is inside it, whether

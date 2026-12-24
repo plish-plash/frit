@@ -1,4 +1,31 @@
+use std::{fmt, rc::Rc};
+
 use crate::*;
+
+/// Gives a split button's variations each time they are listed. Two are equal if they are the same function.
+#[derive(Clone)]
+pub(crate) struct VariationsFn(Rc<dyn Fn(EventContext) -> Vec<CommandId>>);
+
+impl VariationsFn {
+    pub(crate) fn new<I, F>(variations: F) -> Self
+    where
+        I: IntoIterator<Item = CommandId>,
+        F: Fn(EventContext) -> I + 'static,
+    {
+        VariationsFn(Rc::new(move |context| variations(context).into_iter().collect()))
+    }
+}
+impl fmt::Debug for VariationsFn {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str("VariationsFn")
+    }
+}
+impl PartialEq for VariationsFn {
+    fn eq(&self, other: &Self) -> bool {
+        Rc::ptr_eq(&self.0, &other.0)
+    }
+}
+impl Eq for VariationsFn {}
 
 /// A button for a [`Command`], joined to an arrow that lists variations of it: Save, with Save As and Export in its
 /// list (DESIGN.md, principle 12).
@@ -9,14 +36,22 @@ use crate::*;
 /// any variation is; each menu item is enabled with its command, and shows its command's shortcut. A split button is
 /// for variations of one action, not a category of unrelated ones.
 ///
+/// Variations that depend on the app's data, such as the apps that can open a file, are worked out each time they are
+/// listed ([`SplitButtonBuilder::variations_with`]).
+///
 /// Besides on its own, it goes in an [`ActionBar`] ([`ActionBarBuilder::split`], or [`ActionBarItem::split`] in a
-/// list's selection action bar).
+/// list's action bar).
 ///
 /// The button and the arrow are separate stops for Tab. Assistive technology sees a group of the two, the arrow named
 /// after the command and saying that it opens a menu. Create one with [`SplitButton::builder`].
 pub struct SplitButton {
-    /// Its command, then the variations.
+    /// Its command, then the variations: the fixed ones, and those `variations_with` gave last.
     commands: Vec<CommandId>,
+    /// How many of `commands` are always there.
+    fixed: usize,
+    variations_with: Option<VariationsFn>,
+    /// The commands `variations_with` created when it was last called.
+    created: Vec<CommandId>,
 }
 
 impl SplitButton {
@@ -27,6 +62,7 @@ impl SplitButton {
             node: NodeBuilder::new(),
             command,
             variations: Vec::new(),
+            variations_with: None,
         }
     }
 }
@@ -64,6 +100,7 @@ pub struct SplitButtonBuilder {
     node: NodeBuilder,
     command: CommandId,
     variations: Vec<CommandId>,
+    variations_with: Option<VariationsFn>,
 }
 
 impl SplitButtonBuilder {
@@ -77,6 +114,56 @@ impl SplitButtonBuilder {
         self.variations.extend(commands);
         self
     }
+    /// Adds the commands `variations` returns to the arrow's menu, after the others. It is called each time the menu
+    /// opens, for variations that depend on the app's data, such as Open's: an item for each app that can open the
+    /// selected file.
+    ///
+    /// It usually creates the commands, which are then deleted the next time it is called, or with the split button.
+    /// They can't have shortcuts that work before then, so leave those out. It can also return commands that were there
+    /// before, which stay.
+    ///
+    /// Name each command so that it says what it does without the button beside it, such as "Open in Firefox", since
+    /// an action bar that drops the split button lists its commands among others. The menu doesn't open if there are
+    /// none; to say why, return a disabled command, such as "No Apps Can Open This".
+    ///
+    /// The arrow is enabled with the split button's command, or while any of the [other](Self::variation) variations is.
+    ///
+    /// ```no_run
+    /// # use frit::*;
+    /// # struct Files;
+    /// # impl Files {
+    /// #     fn apps_for_selected(&self) -> Vec<String> { Vec::new() }
+    /// #     fn open_selected_in(&mut self, app: &str) {}
+    /// # }
+    /// # fn example(gui: &mut Gui, open: CommandId) {
+    /// SplitButton::builder(open)
+    ///     .variations_with(|mut context| {
+    ///         let (gui, files) = context.gui_and_app::<Files>();
+    ///         let command = |app: String| {
+    ///             Command::builder(&format!("Open in {app}")).build(gui, move |mut context| {
+    ///                 context.app::<Files>().open_selected_in(&app)
+    ///             })
+    ///         };
+    ///         files
+    ///             .apps_for_selected()
+    ///             .into_iter()
+    ///             .map(command)
+    ///             .collect::<Vec<_>>()
+    ///     })
+    ///     .build(gui);
+    /// # }
+    /// ```
+    pub fn variations_with<I, F>(self, variations: F) -> Self
+    where
+        I: IntoIterator<Item = CommandId>,
+        F: Fn(EventContext) -> I + 'static,
+    {
+        self.variations_fn(VariationsFn::new(variations))
+    }
+    pub(crate) fn variations_fn(mut self, variations: VariationsFn) -> Self {
+        self.variations_with = Some(variations);
+        self
+    }
     /// Creates the split button.
     ///
     /// # Panics
@@ -85,7 +172,7 @@ impl SplitButtonBuilder {
     /// [`Button::command_builder`]), or if a command isn't in `gui`, because it was created in another one.
     pub fn build(self, gui: &mut Gui) -> WidgetId<SplitButton> {
         assert!(
-            !self.variations.is_empty(),
+            !self.variations.is_empty() || self.variations_with.is_some(),
             "a split button needs variations; without them, use a button"
         );
         let name = self
@@ -93,7 +180,7 @@ impl SplitButtonBuilder {
             .name(gui)
             .expect("a split button's command was created in the same `Gui`")
             .to_string();
-        let commands = std::iter::once(self.command)
+        let commands: Vec<CommandId> = std::iter::once(self.command)
             .chain(self.variations.iter().copied())
             .collect();
         let split = self
@@ -102,7 +189,15 @@ impl SplitButtonBuilder {
                 style.direction = Direction::Row;
                 style.cross_align = Align::Stretch;
             })
-            .build_widget(gui, SplitButton { commands });
+            .build_widget(
+                gui,
+                SplitButton {
+                    fixed: commands.len(),
+                    commands,
+                    variations_with: self.variations_with.clone(),
+                    created: Vec::new(),
+                },
+            );
         let button = Button::command_builder(self.command)
             .segment(Sides {
                 right: true,
@@ -115,7 +210,12 @@ impl SplitButtonBuilder {
             .build_widget(gui, ThemeIcon(VisualRole::ARROW_DOWN));
         let show = EventFn::new(move |mut context: EventContext<SplitArrow>, ()| {
             let arrow = context.widget();
-            arrow.show_menu(context.gui(), split);
+            // An earlier handler may have deleted the split button, or opened the menu.
+            let gui = context.gui();
+            if gui.get_widget(arrow).is_some_and(|arrow| arrow.menu.is_none()) {
+                split.update_variations(&mut context.without_widget());
+                arrow.show_menu(context.gui(), split);
+            }
         });
         let arrow = NodeBuilder::new()
             .style(Button::style())
@@ -130,13 +230,16 @@ impl SplitButtonBuilder {
                         .role(gui)
                         .map_or(VisualRole::BUTTON_SEGMENT, CommandRole::visual),
                     show,
-                    variations: self.variations.clone(),
                     menu: None,
                 },
             );
         // The arrow is enabled while any variation is, so that it never opens a menu of nothing to do.
         for variation in &self.variations {
             variation.add_control(gui, arrow);
+        }
+        // Which variations there will be isn't known yet, but they are of the command.
+        if self.variations_with.is_some() {
+            self.command.add_control(gui, arrow);
         }
         gui.add_child(split, button);
         gui.add_child(split, arrow);
@@ -157,7 +260,6 @@ pub(crate) struct SplitArrow {
     role: VisualRole,
     /// Opens the menu.
     show: EventFn<(), SplitArrow>,
-    variations: Vec<CommandId>,
     /// The menu, while it is open.
     menu: Option<NodeId>,
 }
@@ -233,18 +335,41 @@ impl Widget for SplitArrow {
     }
 }
 
-impl WidgetId<SplitArrow> {
-    /// Opens the menu of the variations below `split`, the arrow's split button, unless it is open.
-    fn show_menu(&self, gui: &mut Gui, split: WidgetId<SplitButton>) {
-        let arrow = *self;
-        // An earlier handler may have deleted the split button.
-        let Some(variations) = gui
-            .get_widget(arrow)
-            .filter(|arrow| arrow.menu.is_none())
-            .map(|arrow| arrow.variations.clone())
-        else {
+impl WidgetId<SplitButton> {
+    /// Asks for the variations again, if a function gives them, before they are listed: by the arrow, or by the "…"
+    /// button of a row that dropped the split button.
+    pub(crate) fn update_variations(&self, context: &mut EventContext) {
+        let gui = context.gui();
+        let Some(split) = gui.get_widget_mut(*self) else {
             return;
         };
+        let Some(variations) = split.variations_with.clone() else {
+            return;
+        };
+        let old = std::mem::take(&mut split.created);
+        gui.delete_commands(&old);
+        let (variations, created) = Gui::own_new_commands(context, (*self).into(), |context| variations.0(context));
+        match context.gui().get_widget_mut(*self) {
+            Some(split) => {
+                split.commands.truncate(split.fixed);
+                split.commands.extend(variations);
+                split.created = created;
+            }
+            None => context.gui().delete_commands(&created),
+        }
+    }
+}
+
+impl WidgetId<SplitArrow> {
+    /// Opens the menu of the variations below `split`, the arrow's split button, unless there are none.
+    fn show_menu(&self, gui: &mut Gui, split: WidgetId<SplitButton>) {
+        let arrow = *self;
+        let Some(variations) = gui.get_widget(split).map(|split| split.commands[1..].to_vec()) else {
+            return;
+        };
+        if variations.is_empty() {
+            return;
+        }
         let close = EventFn::new(move |mut context: EventContext<PopupMenu>, ()| {
             let menu = context.widget();
             let gui = context.gui();

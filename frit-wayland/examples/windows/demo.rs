@@ -204,7 +204,7 @@ impl Demo {
                 },
             );
         files.set_selection_actions(gui, [rename, cut, copy, delete]);
-        // A list has no context menu of its own, since it would repeat the selection action bar beside it, but an app
+        // A list has no context menu of its own, since it would repeat the action bar beside it, but an app
         // can give it one. This one shows that context menus extend past the window: right-click a file near the
         // window's edge, or press the Menu key or Shift+F10. The secondary button selects the file first.
         gui.set_context_menu(files, [rename, cut, copy, delete]);
@@ -214,11 +214,13 @@ impl Demo {
             DragData::new().with_files(files.into_paths()).with_text(text)
         });
         // Opening a window acts on the app, so it is a command in the app action bar, which the title bar shows. It
-        // has no icon, so its button shows its name. Adding files asks for them in the desktop's file dialog, and adds
-        // them to the list.
+        // has no icon, so its button shows its name.
         let new_window = Command::builder("New Window")
             .shortcut(Shortcut::new(Modifiers::COMMAND, Key::N))
             .build(gui, |mut context| context.app::<Demo>().send(Message::NewWindow));
+        gui.set_app_actions([new_window]);
+        // Adding files acts on the list, so it is one of the list's own actions, after those on the selected files. It
+        // asks for the files in the desktop's file dialog.
         let add_files = Command::builder("Add Files")
             .icon(IconRole::LIST_ADD)
             .shortcut(Shortcut::new(Modifiers::COMMAND, Key::O))
@@ -260,7 +262,7 @@ impl Demo {
             });
             path.is_dir().then_some(target)
         });
-        gui.set_app_actions([add_files, paste, new_window]);
+        files.set_list_actions(gui, [add_files, paste]);
         // A list has a frame of its own. Stretched across the window, it extends to the window's edges, where its
         // frame merges with them, and the controls above it are padded from its frame.
         //

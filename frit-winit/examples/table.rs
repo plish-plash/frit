@@ -230,7 +230,7 @@ fn build_gui(gui: &mut Gui) -> NodeId {
                 list.reveal_item(gui, *index);
             }
         });
-    gui.set_app_actions([add]);
+    list.set_list_actions(gui, [add]);
 
     // One list in each of its layouts.
     let layouts = [

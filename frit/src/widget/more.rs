@@ -89,6 +89,17 @@ impl MoreButtonBuilder {
         let label = Button::label_builder("…").align(TextAlign::Center).build(gui);
         let show = EventFn::new(|mut context: EventContext<MoreButton>, ()| {
             let button = context.widget();
+            // An earlier handler may have deleted the button, or opened the menu.
+            let gui = context.gui();
+            if gui.get_widget(button).is_none_or(|button| button.menu.is_some()) {
+                return;
+            }
+            let splits: Vec<WidgetId<SplitButton>> = (gui.dropped_beside(button.into()).into_iter())
+                .filter_map(|(node, _)| gui.widget_id(node))
+                .collect();
+            for split in splits {
+                split.update_variations(&mut context.without_widget());
+            }
             button.show_menu(context.gui());
         });
         let button = self
@@ -175,13 +186,9 @@ impl Widget for MoreButton {
 }
 
 impl WidgetId<MoreButton> {
-    /// Opens the menu of what the row dropped, unless it is open or there is nothing to list.
+    /// Opens the menu of what the row dropped, unless there is nothing to list.
     fn show_menu(&self, gui: &mut Gui) {
         let button = *self;
-        // An earlier handler may have deleted the button.
-        if gui.get_widget(button).is_none_or(|button| button.menu.is_some()) {
-            return;
-        }
         let dropped = gui.dropped_beside(button.into());
         if dropped.is_empty() {
             return;

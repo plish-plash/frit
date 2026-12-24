@@ -75,7 +75,7 @@ All sizes are in logical pixels, on a grid of **4**.
 
 | Metric | Value | Why |
 |---|---|---|
-| `spacing.related` | 8 | Between controls that belong together, and between a list and its selection action bar. |
+| `spacing.related` | 8 | Between controls that belong together, and between a list and its action bar. |
 | `spacing.unrelated` | 12 | Between separate controls, such as the rows of a form. |
 | `spacing.section` | 16 | Between sections of a window. |
 | `window.padding`, `panel.padding` | 16 | As much as a section's space, so content is as far from a border as sections are from each other. |

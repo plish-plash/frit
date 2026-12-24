@@ -190,3 +190,125 @@ fn the_arrow_is_enabled_while_any_variation_is() {
     column_gui(&mut gui, &[other.into()]);
     assert!(gui.is_enabled(gui.children(other)[1]));
 }
+
+/// The apps that can open the selected file, and those it was opened in.
+#[derive(Default)]
+struct Files {
+    apps: Vec<&'static str>,
+    opened: Vec<&'static str>,
+}
+
+/// A split button that opens a file, whose menu lists the apps that can.
+fn open_split(gui: &mut Gui) -> (WidgetId<SplitButton>, CommandId) {
+    let open = Command::builder("Open").build(gui, |_| {});
+    let split = SplitButton::builder(open)
+        .variations_with(|mut context| {
+            let (gui, files) = context.gui_and_app::<Files>();
+            let command = |app: &&'static str| {
+                let app = *app;
+                Command::builder(&format!("Open in {app}"))
+                    .build(gui, move |mut context| context.app::<Files>().opened.push(app))
+            };
+            files.apps.iter().map(command).collect::<Vec<_>>()
+        })
+        .build(gui);
+    (split, open)
+}
+
+/// Clicks `node`, with `files` as the app's state.
+fn click_with(gui: &mut Gui, files: &mut Files, node: NodeId) {
+    gui.layout();
+    let position = gui.area(node).unwrap().border_rect().center();
+    for event in [InputEvent::MouseMotion(position), press(), release()] {
+        gui.handle_input(event).0.execute(gui, files);
+    }
+    gui.layout();
+}
+
+/// The names of the items of the open menu.
+fn menu_names(gui: &Gui) -> Vec<String> {
+    let items = gui.children(gui.popups[0].node);
+    items.iter().map(|item| gui.name_or_text(*item)).collect()
+}
+
+#[test]
+fn variations_from_a_function_are_worked_out_as_the_menu_opens() {
+    let mut gui = test_gui();
+    let (split, open) = open_split(&mut gui);
+    column_gui(&mut gui, &[split.into()]);
+    let arrow = arrow(&gui, split);
+    let mut files = Files::default();
+    let commands = gui.commands.len();
+
+    // There are none, so there is no menu.
+    click_with(&mut gui, &mut files, arrow);
+    assert!(gui.popups.is_empty());
+
+    files.apps = vec!["Editor", "Viewer"];
+    click_with(&mut gui, &mut files, arrow);
+    assert_eq!(menu_names(&gui), ["Open in Editor", "Open in Viewer"]);
+    let item = gui.children(gui.popups[0].node)[1];
+    click_with(&mut gui, &mut files, item);
+    assert_eq!(files.opened, ["Viewer"]);
+    assert!(gui.popups.is_empty());
+
+    // Those made for the last menu are deleted, rather than collecting.
+    files.apps = vec!["Browser"];
+    click_with(&mut gui, &mut files, arrow);
+    assert_eq!(menu_names(&gui), ["Open in Browser"]);
+    assert_eq!(gui.commands.len(), commands + 1);
+    click_with(&mut gui, &mut files, arrow);
+    assert!(gui.popups.is_empty());
+
+    // The arrow is enabled with the command.
+    open.set_enabled(&mut gui, false);
+    assert!(!gui.is_enabled(arrow));
+
+    // The rest go with the split button.
+    gui.delete(split);
+    assert_eq!(gui.commands.len(), commands);
+}
+
+#[test]
+fn a_function_can_return_commands_that_stay() {
+    let mut gui = test_gui();
+    let [save, save_as, export] =
+        ["Save", "Save As", "Export"].map(|name| Command::builder(name).build(&mut gui, |_| {}));
+    let split = SplitButton::builder(save)
+        .variation(save_as)
+        .variations_with(move |_| [export])
+        .build(&mut gui);
+    column_gui(&mut gui, &[split.into()]);
+    let arrow = arrow(&gui, split);
+    for _ in 0..2 {
+        click(&mut gui, arrow);
+        // After the ones that are always there.
+        assert_eq!(menu_names(&gui), ["Save As", "Export"]);
+        send(&mut gui, key(Modifiers::NONE, Key::Escape));
+    }
+    gui.delete(split);
+    assert!(gui.commands.contains_key(export));
+}
+
+#[test]
+fn a_dropped_split_button_works_out_its_variations_too() {
+    let mut gui = test_gui();
+    let open = Command::builder("Open").build(&mut gui, |_| {});
+    let bar = ActionBar::builder()
+        .split_with(open, |mut context| {
+            let (gui, files) = context.gui_and_app::<Files>();
+            let command = |app: &&'static str| Command::builder(app).build(gui, |_| {});
+            files.apps.iter().map(command).collect::<Vec<_>>()
+        })
+        .build(&mut gui);
+    column_gui(&mut gui, &[bar.into()]);
+    gui.set_root_area(PhysicalRect::new(PhysicalPoint::origin(), PhysicalSize::new(30, 600)));
+    gui.layout();
+    let more = *gui.children(bar).last().unwrap();
+    let mut files = Files {
+        apps: vec!["Editor"],
+        ..Files::default()
+    };
+    click_with(&mut gui, &mut files, more);
+    assert_eq!(menu_names(&gui), ["Open", "Editor"]);
+}

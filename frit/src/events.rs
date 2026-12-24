@@ -55,6 +55,17 @@ impl<W> EventContext<'_, W> {
             widget: PhantomData,
         }
     }
+    /// The same context as one no widget raised, for a function that isn't told which did.
+    pub(crate) fn without_widget(&mut self) -> EventContext<'_> {
+        EventContext {
+            gui: self.gui,
+            app: self.app,
+            app_type: self.app_type,
+            executor: self.executor,
+            source: NodeId::default(),
+            widget: PhantomData,
+        }
+    }
     /// The event queue, for raising further events. They run before [`EventExecutor::execute`] returns.
     pub fn executor(&mut self) -> &mut EventExecutor {
         self.executor

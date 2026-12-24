@@ -83,9 +83,10 @@ type ItemDropTarget<T> = Rc<dyn Fn(&T) -> Option<DropTarget>>;
 ///   the keyboard, the arrow keys move and select, Shift with them extends the selection, Ctrl with them moves without
 ///   selecting, Space adds or removes the current row, and Ctrl+A selects every row.
 ///
-/// A list can have a **selection action bar** of commands that act on the selected items, such as Delete
-/// ([`set_selection_actions`](WidgetId::set_selection_actions)): it is attached above the list's frame, and its commands
-/// are enabled while something is selected.
+/// A list can have an **action bar**, attached above its frame: first the commands that act on the selected items, such
+/// as Delete, which are enabled while something is selected
+/// ([`set_selection_actions`](WidgetId::set_selection_actions)), then those that act on the list itself, such as Paste
+/// ([`set_list_actions`](WidgetId::set_list_actions)).
 ///
 /// Home and End go to the first and last item, Page Up and Page Down by the height of the list, and Enter or a
 /// double-click activates the current item (see [`on_activated`](ListViewBuilder::on_activated)), or a single click
@@ -710,16 +711,16 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
             &|gui, index, shared| parts.build_row(gui, index, shared),
         );
     }
-    /// Gives the list a selection action bar with a button for each of `actions`, or a split button for a command with
-    /// variations ([`ActionBarItem::split`]), which act on the selected items, replacing the one it had. The list
-    /// starts without one, and [`remove_selection_actions`](Self::remove_selection_actions) removes it.
+    /// Gives the list an action bar with a button for each of `actions`, or a split button for a command with
+    /// variations ([`ActionBarItem::split`]), which act on the selected items, replacing those given before.
+    /// [`remove_selection_actions`](Self::remove_selection_actions) removes them. What acts on the list itself comes
+    /// after them ([`set_list_actions`](Self::set_list_actions)).
     ///
     /// The bar is attached above the list's frame, [`MetricRole::SPACING_RELATED`] from it, so that it reads as the
     /// list's, and in line with the content around the list where the frame merges with the borders around it. The
-    /// list enables the commands only
-    /// while something is selected, so their buttons show what can be done with a selection and their shortcuts don't
-    /// act on nothing (a split button's variations too). They are this list's: another control or list that enables
-    /// them would disagree with it. The commands of a bar this replaces are enabled again.
+    /// list enables these commands only while something is selected, so their buttons show what can be done with a
+    /// selection and their shortcuts don't act on nothing (a split button's variations too). They are this list's:
+    /// another control or list that enables them would disagree with it. The commands this replaces are enabled again.
     ///
     /// They aren't its context menu, which would repeat the bar beside it. An app can give the list one with
     /// [`Gui::set_context_menu`] on its handle: the secondary button selects the row under the pointer first, unless it
@@ -737,10 +738,33 @@ impl<T: 'static, M: 'static> WidgetId<ListView<T, M>> {
             core.set_selection_actions(gui, (*self).into(), actions);
         }
     }
-    /// Removes the selection action bar, if the list has one, and enables its commands again, which are then the app's
-    /// to enable. The same as [`set_selection_actions`](Self::set_selection_actions) with no actions.
+    /// Removes the actions on the selected items from the action bar, and enables their commands again, which are then
+    /// the app's to enable. The same as [`set_selection_actions`](Self::set_selection_actions) with no actions.
     pub fn remove_selection_actions(&self, gui: &mut Gui) {
         self.set_selection_actions(gui, Vec::<ActionBarItem>::new());
+    }
+    /// Puts a button for each of `actions` in the list's action bar, after those that act on the selection
+    /// ([`set_selection_actions`](Self::set_selection_actions)), for what acts on the list itself rather than on
+    /// selected items, such as New Folder and Paste in a list of files. It replaces those given before, and
+    /// [`remove_list_actions`](Self::remove_list_actions) removes them.
+    ///
+    /// They are [`MetricRole::SPACING_SECTION`] from the others, and the list doesn't enable or disable their commands,
+    /// so they can be used in an empty list, unless the app disables them. In a list too narrow for them all, they are
+    /// the first to go into the bar's "…" menu. What acts on more than the list, such as Undo, goes in the app action
+    /// bar ([`Gui::set_app_actions`]).
+    ///
+    /// # Panics
+    ///
+    /// Panics if a command isn't in `gui`, because it was created in another one.
+    pub fn set_list_actions(&self, gui: &mut Gui, actions: impl IntoIterator<Item = impl Into<ActionBarItem>>) {
+        if let Some(core) = self.core(gui) {
+            core.set_list_actions(gui, (*self).into(), actions);
+        }
+    }
+    /// Removes the actions that act on the list itself. The same as [`set_list_actions`](Self::set_list_actions) with
+    /// none.
+    pub fn remove_list_actions(&self, gui: &mut Gui) {
+        self.set_list_actions(gui, Vec::<ActionBarItem>::new());
     }
     /// Lets the selected items be dragged out of the list, carrying what `data` makes of them, in order, to drop on
     /// something that accepts it: pressing a selected row and moving the pointer drags every selected item, and

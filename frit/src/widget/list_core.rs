@@ -1,5 +1,5 @@
-//! What a list view and a tree view share: rows that can be selected, the keys that move between them, the selection
-//! action bar above them, and dragging. Both know their rows by index: a tree's are the items that are shown, in the
+//! What a list view and a tree view share: rows that can be selected, the keys that move between them, the action
+//! bar above them, and dragging. Both know their rows by index: a tree's are the items that are shown, in the
 //! order they are shown in, and its [`Outline`] says which items those are.
 
 use std::{
@@ -22,9 +22,10 @@ pub(super) struct ListState {
     pub outline: Option<Outline>,
     /// Whether items of a tree take drops, so that holding a drag over a collapsed one expands it.
     pub item_drops: bool,
-    /// The selection action bar, if there is one, and its commands.
-    selection_bar: Option<NodeId>,
-    selection_actions: Vec<CommandId>,
+    /// The action bar, if there is one, and what is in it: what acts on the selection, then on the list itself.
+    action_bar: Option<NodeId>,
+    selection_actions: Vec<ActionBarItem>,
+    list_actions: Vec<ActionBarItem>,
     pub selected: Vec<bool>,
     /// The item the keyboard is at, which Enter activates.
     pub current: Option<usize>,
@@ -611,8 +612,7 @@ pub(super) struct ListCoreOptions<'a> {
     pub handles_activation: bool,
     pub fit_height: bool,
     pub column_count: usize,
-    /// What the frame accepts, where the ring goes: where the focus indicator does, not around the selection action
-    /// bar too.
+    /// What the frame accepts, where the ring goes: where the focus indicator does, not around the action bar too.
     pub drop_target: Option<DropTarget>,
 }
 
@@ -627,8 +627,9 @@ impl ListCore {
             layout,
             outline,
             item_drops: false,
-            selection_bar: None,
+            action_bar: None,
             selection_actions: Vec::new(),
+            list_actions: Vec::new(),
             selected: Vec::new(),
             current: None,
             anchor: None,
@@ -678,7 +679,7 @@ impl ListCore {
     fn content_id(content: NodeId) -> WidgetId<ListContent> {
         WidgetId(content, std::marker::PhantomData)
     }
-    /// The style of the view's own node: the selection action bar, when there is one, is attached above the frame.
+    /// The style of the view's own node: the action bar, when there is one, is attached above the frame.
     pub fn style_owner(node: NodeBuilder) -> NodeBuilder {
         node.modify_style(|style| style.direction = Direction::Column)
             .metric_style(MetricStyle::new().gap(MetricRole::SPACING_RELATED))
@@ -810,47 +811,63 @@ impl ListCore {
         self.enable_selection_actions(gui);
         gui.request_redraw();
     }
-    /// Enables the selection action bar's commands while something is selected, and disables them while nothing is.
+    /// Enables the commands that act on the selection while something is selected, and disables them while nothing is.
     pub fn enable_selection_actions(&self, gui: &mut Gui) {
         let (commands, selected) = {
             let state = self.state.borrow();
-            (state.selection_actions.clone(), state.selected.contains(&true))
+            let commands: Vec<CommandId> = (state.selection_actions.iter())
+                .flat_map(ActionBarItem::commands)
+                .collect();
+            (commands, state.selected.contains(&true))
         };
         for command in commands {
             command.set_enabled(gui, selected);
         }
     }
-    /// Gives the view, whose node is `owner`, a selection action bar of `actions`, or none if there are none, and
-    /// enables the commands of the one it had.
+    /// Puts `actions`, which act on the selection, in the action bar of the view, whose node is `owner`, in place of
+    /// those before, whose commands are enabled again.
     pub fn set_selection_actions(
         &self,
         gui: &mut Gui,
         owner: NodeId,
         actions: impl IntoIterator<Item = impl Into<ActionBarItem>>,
     ) {
-        let actions: Vec<ActionBarItem> = actions.into_iter().map(Into::into).collect();
-        let commands: Vec<CommandId> = actions.iter().flat_map(ActionBarItem::commands).collect();
-        let (old_bar, old_commands) = {
-            let mut state = self.state.borrow_mut();
-            (state.selection_bar.take(), std::mem::take(&mut state.selection_actions))
-        };
-        if let Some(bar) = old_bar {
-            gui.delete(bar);
-        }
-        for command in old_commands {
+        let actions = actions.into_iter().map(Into::into).collect();
+        let old = std::mem::replace(&mut self.state.borrow_mut().selection_actions, actions);
+        for command in old.iter().flat_map(ActionBarItem::commands) {
             command.set_enabled(gui, true);
         }
-        if commands.is_empty() {
+        self.build_action_bar(gui, owner);
+        self.enable_selection_actions(gui);
+    }
+    /// Puts `actions`, which act on the view itself, in its action bar, in place of those before. Whether they are
+    /// enabled is up to the app.
+    pub fn set_list_actions(
+        &self,
+        gui: &mut Gui,
+        owner: NodeId,
+        actions: impl IntoIterator<Item = impl Into<ActionBarItem>>,
+    ) {
+        let actions = actions.into_iter().map(Into::into).collect();
+        self.state.borrow_mut().list_actions = actions;
+        self.build_action_bar(gui, owner);
+    }
+    /// Builds the action bar again, above the frame, or removes it if there is nothing in it.
+    fn build_action_bar(&self, gui: &mut Gui, owner: NodeId) {
+        let (old, selection_actions, list_actions) = {
+            let mut state = self.state.borrow_mut();
+            let old = state.action_bar.take();
+            (old, state.selection_actions.clone(), state.list_actions.clone())
+        };
+        if let Some(bar) = old {
+            gui.delete(bar);
+        }
+        if selection_actions.is_empty() && list_actions.is_empty() {
             return;
         }
-        let node = ActionBar::node_builder().metric_style(MetricStyle::new().gap(MetricRole::SPACING_RELATED));
-        let bar = ActionBar::build_kind(gui, node, ActionBarKind::Toolbar, &actions);
+        let groups = [&selection_actions[..], &list_actions[..]];
+        let bar = ActionBar::build_groups(gui, ActionBar::node_builder(), ActionBarKind::Toolbar, &groups);
         gui.insert_child(owner, 0, bar);
-        {
-            let mut state = self.state.borrow_mut();
-            state.selection_bar = Some(bar.into());
-            state.selection_actions = commands;
-        }
-        self.enable_selection_actions(gui);
+        self.state.borrow_mut().action_bar = Some(bar.into());
     }
 }

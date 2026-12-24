@@ -35,7 +35,7 @@ pub enum Framing {
     /// them and takes the padding on itself, so that its children meet them as if they were the container's own.
     Transparent,
     /// Like [`Transparent`](Self::Transparent), for a widget made of a region and what is attached to it: a tab view
-    /// (its tabs above its panel), a group box (its heading above its panel) or a list view (its selection action bar
+    /// (its tabs above its panel), a group box (its heading above its panel) or a list view (its action bar
     /// above the frame of its rows). What is attached is spaced from the region by the widget's own gap, not padded
     /// from it as content beside a region is, and what is beside the widget is padded from it as from a region.
     Attached,

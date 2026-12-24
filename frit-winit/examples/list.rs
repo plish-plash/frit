@@ -10,8 +10,8 @@
 //! - build a list from items of the app's own type, with a function that makes each item's content, here in rich text;
 //! - show any number of items, whose rows differ in height: only the rows in view are built, so the list opens at once;
 //! - select several items with Ctrl+click (Command+click on macOS), Shift+click and the arrow keys;
-//! - put commands on the selected items in the list's selection action bar, where they are enabled while something is
-//!   selected, with a split button for a command and its variation;
+//! - put commands on the selected items in the list's action bar, where they are enabled while something is selected,
+//!   with a split button for a command and its variation, and after them commands on the list itself;
 //! - drag the selected items into a text field, with Copy and Paste as the keyboard's way to do the same;
 //! - change the items through the list's handle, and scroll to one: a list scrolled to its end stays there as items are
 //!   added;
@@ -84,7 +84,7 @@ fn build_gui(gui: &mut Gui) -> NodeId {
         selected.into_iter().filter_map(|index| log.item(gui, index)).collect()
     };
 
-    // Commands on the selected items go in the list's selection action bar, above the list.
+    // Commands on the selected items go in the list's action bar, above the list.
     //
     // Copy puts the messages on the clipboard, to paste in the notes. Dragging them there does the same with the
     // pointer, and Copy is how to do it from the keyboard: a list's items can be dragged only with such a command. Its
@@ -134,8 +134,8 @@ fn build_gui(gui: &mut Gui) -> NodeId {
         });
     log.set_selection_actions(gui, [copy.into(), ActionBarItem::split(remove, [remove_others])]);
 
-    // Commands on the whole log act on the app, so they go in the app action bar, along the top of the window (or in
-    // the title bar, where the backend draws it).
+    // Commands on the log itself go in the same bar, after those on the selection. They don't need one, so they stay
+    // enabled.
     let add = Command::builder("Add Message")
         .icon(IconRole::LIST_ADD)
         .role(CommandRole::CREATE)
@@ -154,7 +154,7 @@ fn build_gui(gui: &mut Gui) -> NodeId {
             log.reveal_item(gui, last);
         }
     });
-    gui.set_app_actions([add, latest]);
+    log.set_list_actions(gui, [add, latest]);
 
     // Text fields take dropped text, such as messages dragged from the log.
     let notes = TextField::builder("Notes").multi_line(3).build(gui, |_, _| {});

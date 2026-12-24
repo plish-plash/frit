@@ -8,7 +8,7 @@ fn window() -> PhysicalRect {
     PhysicalRect::from_size(PhysicalSize::new(800, 600))
 }
 
-/// The frame around a list view's rows: the scroll area after its selection action bar, if it has one.
+/// The frame around a list view's rows: the scroll area after its action bar, if it has one.
 fn frame<T: 'static, M: 'static>(gui: &Gui, list: WidgetId<ListView<T, M>>) -> NodeId {
     *gui.children(list).last().unwrap()
 }

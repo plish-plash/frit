@@ -1,4 +1,4 @@
-//! Action bars: toolbars, a list view's selection action bar and the app action bar in a window frame.
+//! Action bars: toolbars, a list view's action bar and the app action bar in a window frame.
 
 use super::*;
 use crate::accessibility::accesskit::Role;
@@ -274,4 +274,68 @@ fn a_selection_action_bar_enables_a_split_buttons_variations() {
     list.set_selected_index(&mut gui, None);
     list.remove_selection_actions(&mut gui);
     assert_eq!(enabled(&gui), [true; 3]);
+}
+
+#[test]
+fn a_lists_own_actions_come_after_those_on_the_selection() {
+    let mut gui = padded_gui();
+    let [cut, delete, paste, add] = ["Cut", "Delete", "Paste", "Add"].map(|name| command(&mut gui, name));
+    let list = ListView::builder("Items", |gui: &mut Gui, name: &String| {
+        Label::builder(name).build(gui).into()
+    })
+    .items(vec!["A".to_string()])
+    .build(&mut gui, |_, _| {});
+    // Given first, they still come last.
+    list.set_list_actions(&mut gui, [paste, add]);
+    list.set_selection_actions(&mut gui, [cut, delete]);
+    column_gui(&mut gui, &[list.into()]);
+    let bar = gui.children(list)[0];
+    let children = items(&gui, bar);
+    let names: Vec<_> = children.iter().map(|child| gui.name_or_text(*child)).collect();
+    assert_eq!(names, ["Cut", "Delete", "", "Paste", "Add"]);
+    // There is more space between the groups than in them.
+    let rect = |index: usize| gui.area(children[index]).unwrap().border_rect();
+    assert_eq!(
+        rect(1).min_x() - rect(0).max_x(),
+        metric(&gui, MetricRole::SPACING_RELATED)
+    );
+    assert_eq!(
+        rect(3).min_x() - rect(1).max_x(),
+        metric(&gui, MetricRole::SPACING_SECTION)
+    );
+
+    // The selection has nothing to do with whether they are enabled, which is the app's to say.
+    let enabled = |gui: &Gui| [cut, delete, paste, add].map(|command| command.is_enabled(gui));
+    assert_eq!(enabled(&gui), [false, false, true, true]);
+    paste.set_enabled(&mut gui, false);
+    list.set_selected_index(&mut gui, Some(0));
+    assert_eq!(enabled(&gui), [true, true, false, true]);
+
+    // Either group can go without the other, and the bar with the last of them.
+    list.remove_selection_actions(&mut gui);
+    let bar = gui.children(list)[0];
+    assert_eq!(items(&gui, bar).len(), 2);
+    list.remove_list_actions(&mut gui);
+    assert_eq!(gui.children(list).len(), 1);
+    assert_eq!(enabled(&gui), [true, true, false, true]);
+}
+
+#[test]
+fn a_tree_has_actions_of_its_own() {
+    let mut gui = test_gui();
+    let [delete, add] = ["Delete", "Add"].map(|name| command(&mut gui, name));
+    let tree = TreeView::builder("Items", |gui: &mut Gui, name: &String| {
+        Label::builder(name).build(gui).into()
+    })
+    .build(&mut gui, |_, _| {});
+    tree.set_selection_actions(&mut gui, [delete]);
+    tree.set_list_actions(&mut gui, [add]);
+    column_gui(&mut gui, &[tree.into()]);
+    // The gap between the groups counts as an item.
+    let bar = gui.children(tree)[0];
+    assert_eq!(items(&gui, bar).len(), 3);
+    assert!(!delete.is_enabled(&gui) && add.is_enabled(&gui));
+    tree.remove_list_actions(&mut gui);
+    let bar = gui.children(tree)[0];
+    assert_eq!(items(&gui, bar).len(), 1);
 }
