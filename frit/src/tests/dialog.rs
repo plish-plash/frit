@@ -90,6 +90,40 @@ fn a_destructive_action_isnt_the_default() {
 }
 
 #[test]
+fn unsaved_changes_are_saved_discarded_or_kept() {
+    let (mut gui, _, answered) = dialog_gui();
+    let ask = |gui: &mut Gui| {
+        let answered = answered.clone();
+        answered.set(None);
+        Dialog::confirmation_builder("Save Changes?", "They will be lost otherwise.", "Save")
+            .discard("Discard")
+            .show(gui, move |_, response| answered.set(Some(response)));
+        gui.layout();
+        buttons(gui, gui.popups[0].node)
+    };
+    // Enter saves, and Escape stays.
+    let [save, discard, cancel] = ask(&mut gui)[..] else {
+        panic!("three buttons");
+    };
+    assert_eq!(gui.default_button().map(NodeId::from), Some(save));
+    assert_eq!(gui.focused(), Some(save));
+    let discard_button = gui.widget_id::<Button>(discard).unwrap();
+    let role = gui.get_widget(discard_button).unwrap().visual_role();
+    assert_eq!(role, VisualRole::BUTTON_DELETE);
+    assert_eq!(gui.name_or_text(cancel), "Cancel");
+    send(&mut gui, tap(Key::Enter));
+    assert_eq!(answered.get(), Some(DialogResponse::Confirmed));
+    ask(&mut gui);
+    send(&mut gui, tap(Key::Escape));
+    assert_eq!(answered.get(), Some(DialogResponse::Cancelled));
+    // Only its own button discards.
+    let discard = ask(&mut gui)[1];
+    click(&mut gui, discard);
+    assert_eq!(answered.get(), Some(DialogResponse::Discarded));
+    assert!(gui.popups.is_empty());
+}
+
+#[test]
 fn the_window_below_ignores_input() {
     let mut gui = test_gui();
     let answered = Answered::default();

@@ -15,6 +15,9 @@ new_key_type! {
 pub enum DialogResponse {
     /// The user pressed the confirming button: OK in a message box, or the action a confirmation asks about.
     Confirmed,
+    /// The user chose to go on without the action a confirmation offers, losing what it would have kept
+    /// ([`DialogBuilder::discard`]).
+    Discarded,
     /// The user pressed Cancel, pressed Escape or closed the dialog's window.
     Cancelled,
 }
@@ -25,6 +28,9 @@ pub enum DialogResponse {
 /// confirmation, the action (such as Save or Delete) and Cancel. The confirming button comes first. Enter presses
 /// it, unless the action is [destructive](DialogBuilder::destructive), which is never the default: Cancel then has the
 /// focus. Escape cancels.
+///
+/// Before something that would lose the user's changes, such as closing a document, a confirmation offers to save them,
+/// and has a third button to go on [without them](DialogBuilder::discard).
 ///
 /// Show one with [`Dialog::message_builder`] or [`Dialog::confirmation_builder`], from an event handler or from app
 /// code. While it is shown, the rest of its window ignores input. The handler given to
@@ -43,6 +49,8 @@ pub struct Dialog {
     /// Whether there is a Cancel button.
     cancel: bool,
     destructive: bool,
+    /// The label of the button that goes on without the action, if there is one.
+    discard: Option<String>,
 }
 
 /// A [`DialogBuilder`] for a message box, with only an OK button.
@@ -116,6 +124,14 @@ impl Dialog {
         let confirm = confirm.build(gui, move |mut context| {
             answer.send(context.gui(), DialogResponse::Confirmed)
         });
+        // Drawn as destructive, since it loses something, so it is never the default.
+        let discard = self.discard.as_ref().map(|discard| {
+            Button::builder(discard)
+                .role(CommandRole::DELETE)
+                .build(gui, move |mut context| {
+                    answer.send(context.gui(), DialogResponse::Discarded)
+                })
+        });
         let cancel = self.cancel.then(|| {
             Button::builder("Cancel").build(gui, move |mut context| {
                 answer.send(context.gui(), DialogResponse::Cancelled)
@@ -126,6 +142,7 @@ impl Dialog {
             .modify_style(|style| style.main_align = Align::End)
             .metric_style(MetricStyle::new().gap(MetricRole::SPACING_RELATED))
             .child(confirm)
+            .children(discard.map(NodeId::from))
             .children(cancel.map(NodeId::from))
             .build(gui);
         children.push(buttons);
@@ -182,6 +199,7 @@ impl<K> DialogBuilder<K> {
                 confirm: confirm.to_string(),
                 cancel,
                 destructive: false,
+                discard: None,
             },
             kind: PhantomData,
         }
@@ -211,6 +229,39 @@ impl DialogBuilder<Confirmation> {
     /// the default button, so Enter doesn't press it; Cancel has the focus instead.
     pub fn destructive(mut self) -> Self {
         self.dialog.destructive = true;
+        self
+    }
+    /// Adds a button labeled `discard` (such as "Discard") between the action's and Cancel, to go on without the
+    /// action, which answers [`DialogResponse::Discarded`]. This is for changes that would be lost otherwise: the
+    /// action saves them, and Cancel stays with them, unsaved.
+    ///
+    /// The button is drawn as [`VisualRole::BUTTON_DELETE`], and Enter doesn't press it unless it has the focus: the
+    /// action is the default button.
+    ///
+    /// ```no_run
+    /// # use frit::*;
+    /// # struct Document;
+    /// # impl Document { fn save(&mut self) {} fn close(&mut self) {} }
+    /// # fn example(gui: &mut Gui) {
+    /// Dialog::confirmation_builder(
+    ///     "Save Changes?",
+    ///     "Your changes will be lost if you don't save them.",
+    ///     "Save",
+    /// )
+    /// .discard("Discard")
+    /// .show(gui, |mut context, response| {
+    ///     let document = context.app::<Document>();
+    ///     match response {
+    ///         DialogResponse::Confirmed => document.save(),
+    ///         DialogResponse::Discarded => {}
+    ///         DialogResponse::Cancelled => return,
+    ///     }
+    ///     document.close();
+    /// });
+    /// # }
+    /// ```
+    pub fn discard(mut self, discard: &str) -> Self {
+        self.dialog.discard = Some(discard.to_string());
         self
     }
 }
