@@ -609,6 +609,7 @@ pub(super) struct ListCoreOptions<'a> {
     pub outline: Option<Outline>,
     pub activate_on_click: bool,
     pub handles_activation: bool,
+    pub fit_height: bool,
     pub column_count: usize,
     /// What the frame accepts, where the ring goes: where the focus indicator does, not around the selection action
     /// bar too.
@@ -657,6 +658,7 @@ impl ListCore {
         let (frame, scroll) = ScrollArea::builder()
             .for_list()
             .vertical_scroll()
+            .fit_height(options.fit_height)
             .grow()
             .child(content)
             .build_parts(gui);

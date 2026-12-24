@@ -959,3 +959,80 @@ fn updating_a_grid_moves_its_cells() {
     assert_eq!(first.min_y(), second.min_y());
     assert!(first.max_x() <= second.min_x());
 }
+
+/// The heights of a list's frame and of its content, and whether its scrollbar is shown.
+fn heights(gui: &Gui, list: WidgetId<ListView<String>>) -> (i32, i32, bool) {
+    let content = gui.get_widget(list).unwrap().content();
+    let viewport = gui.parent(content).unwrap();
+    let frame = gui.parent(viewport).unwrap();
+    let scrollbar = *gui.children(frame).last().unwrap();
+    (
+        gui.area(frame).unwrap().border_rect().height(),
+        gui.area(content).unwrap().measured_size.height,
+        !gui.area(scrollbar).unwrap().dropped,
+    )
+}
+
+#[test]
+fn a_list_as_tall_as_its_items() {
+    for scale in [1.0, 1.25, 1.5, 2.0] {
+        let mut gui = padded_gui();
+        gui.set_scale_factor(scale);
+        gui.set_root_area(PhysicalRect::new(
+            PhysicalPoint::origin(),
+            PhysicalSize::new(1600, 1200),
+        ));
+        let list = ListView::builder("Apps", label_row)
+            .items(names(2))
+            .fit_height()
+            .max_height(200)
+            .build(&mut gui, |_, _| {});
+        let above = Label::builder("Apps").build(&mut gui);
+        column_gui(&mut gui, &[above.into(), list.into()]);
+        gui.layout();
+        let border = gui.theme().surface_border(SurfaceRole::PANEL).unwrap();
+        let border = border[0].to_physical(ScaleFactor::new(scale)) + border[2].to_physical(ScaleFactor::new(scale));
+        // Every item, with no gap below the last.
+        let (two, rows, scrollbar) = heights(&gui, list);
+        assert!(rows > 0 && !scrollbar, "{two} {rows} {scrollbar} {border} at {scale}");
+        assert_eq!(two, rows + border, "at {scale}");
+        // It follows its items.
+        list.insert(&mut gui, 2, "Another".to_string());
+        gui.layout();
+        assert_eq!(heights(&gui, list), (rows / 2 * 3 + border, rows / 2 * 3, false));
+        // Up to its maximum height, where it scrolls.
+        list.set_items(&mut gui, names(500));
+        gui.layout();
+        let (many, rows, scrollbar) = heights(&gui, list);
+        assert!(scrollbar && rows > many);
+        assert_eq!(many, 200.to_physical(ScaleFactor::new(scale)));
+        list.set_items(&mut gui, names(2));
+        gui.layout();
+        assert_eq!(heights(&gui, list).0, two);
+    }
+}
+
+#[test]
+fn a_list_as_tall_as_its_items_makes_room() {
+    let mut gui = test_gui();
+    let list = ListView::builder("Items", label_row)
+        .items(names(100))
+        .fit_height()
+        .build(&mut gui, |_, _| {});
+    let delete = Command::builder("Delete").build(&mut gui, |_| {});
+    list.set_selection_actions(&mut gui, [delete]);
+    let below = Button::builder("OK").build(&mut gui, |_| {});
+    column_gui(&mut gui, &[list.into(), below.into()]);
+    gui.layout();
+    // The button below it is at the bottom of the window, and the list, with its action bar, has the rest.
+    assert_eq!(gui.area(below).unwrap().border_rect().max_y(), 600);
+    assert!(heights(&gui, list).2);
+    // With few items, it is as tall as they and the action bar are.
+    list.set_items(&mut gui, names(2));
+    gui.layout();
+    let (frame, rows, scrollbar) = heights(&gui, list);
+    assert!(!scrollbar && frame >= rows);
+    let content = gui.get_widget(list).unwrap().content();
+    let bottom = gui.area(content).unwrap().border_rect().max_y();
+    assert!(gui.area(below).unwrap().border_rect().min_y() - bottom < 10);
+}

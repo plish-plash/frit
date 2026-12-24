@@ -892,7 +892,7 @@ fn header_visibility(layout: ListLayout) -> Visibility {
 /// Builds a [`ListView`]. Create one with [`ListView::builder`] or [`ListView::multiple_builder`].
 ///
 /// The builder's style is the list view's, the node placed in the parent; the list scrolls inside it, in a panel. Give
-/// it a size, or [`Style::grow`], so that it doesn't grow to fit every item.
+/// it a size, or [`Builder::grow`], or make it [as tall as its items](Self::fit_height).
 ///
 /// ```no_run
 /// # use frit::*;
@@ -915,6 +915,7 @@ pub struct ListViewBuilder<T, M> {
     selected: Vec<usize>,
     on_activated: Option<EventFn<usize, ListView<T, M>>>,
     activate_on_click: bool,
+    fit_height: bool,
     columns: Vec<Column<T>>,
     sort: Option<Sort>,
     group_order: Option<Compare<T>>,
@@ -933,6 +934,7 @@ impl<T: 'static, M: 'static> ListViewBuilder<T, M> {
             selected: Vec::new(),
             on_activated: None,
             activate_on_click: false,
+            fit_height: false,
             columns: Vec::new(),
             sort: None,
             group_order: None,
@@ -1015,6 +1017,17 @@ impl<T: 'static, M: 'static> ListViewBuilder<T, M> {
         self.activate_on_click = true;
         self
     }
+    /// Makes the list as tall as its items, for one with a few items among other controls, such as in a command's form.
+    /// Limit it with [`max_height`](Builder::max_height): with more items than fit in that, it is that tall and
+    /// scrolls. In a column without room for it, it gives way to what else is there ([`Shrink::Squeeze`]).
+    ///
+    /// The default is only as tall as the list is told to be, by [`grow`](Builder::grow) or a minimum height, whatever
+    /// is in it, so that a window doesn't change with its items.
+    pub fn fit_height(mut self) -> Self {
+        self.fit_height = true;
+        self.node = self.node.modify_style(|style| style.shrink = Shrink::Squeeze);
+        self
+    }
     /// Creates the list, raising each change of selection with `on_selection`.
     fn finish(
         self,
@@ -1031,6 +1044,7 @@ impl<T: 'static, M: 'static> ListViewBuilder<T, M> {
             selected,
             on_activated,
             activate_on_click,
+            fit_height,
             columns,
             sort,
             group_order,
@@ -1052,6 +1066,7 @@ impl<T: 'static, M: 'static> ListViewBuilder<T, M> {
                 outline: None,
                 activate_on_click,
                 handles_activation: on_activated.is_some(),
+                fit_height,
                 column_count: columns.len(),
                 drop_target,
             },

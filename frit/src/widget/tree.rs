@@ -687,8 +687,8 @@ impl<T: 'static> WidgetId<TreeView<T, MultipleSelection>> {
 /// Builds a [`TreeView`]. Create one with [`TreeView::builder`] or [`TreeView::multiple_builder`].
 ///
 /// The builder's style is the tree view's, the node placed in the parent; the tree scrolls inside it, in a panel. Give
-/// it a size, or [`Builder::grow`], so that it doesn't grow to fit every item. It starts empty: add the items with
-/// [`insert`](WidgetId::insert) on the handle that building it returns.
+/// it a size, or [`Builder::grow`], or make it [as tall as its items](Self::fit_height). It starts empty: add the items
+/// with [`insert`](WidgetId::insert) on the handle that building it returns.
 #[must_use]
 pub struct TreeViewBuilder<T, M> {
     node: NodeBuilder,
@@ -697,6 +697,7 @@ pub struct TreeViewBuilder<T, M> {
     on_activated: Option<EventFn<TreeItemId, TreeView<T, M>>>,
     on_expanded: Option<EventFn<TreeItemId, TreeView<T, M>>>,
     activate_on_click: bool,
+    fit_height: bool,
 }
 
 impl<T: 'static, M: 'static> TreeViewBuilder<T, M> {
@@ -708,6 +709,7 @@ impl<T: 'static, M: 'static> TreeViewBuilder<T, M> {
             on_activated: None,
             on_expanded: None,
             activate_on_click: false,
+            fit_height: false,
         }
     }
     /// Calls `on_activated` with the item the user activates, with a double-click or Enter, such as opening a file (or
@@ -740,6 +742,17 @@ impl<T: 'static, M: 'static> TreeViewBuilder<T, M> {
         self.activate_on_click = true;
         self
     }
+    /// Makes the tree as tall as the items that are shown, for one with a few items among other controls, such as in a
+    /// command's form, so expanding one makes it taller. Limit it with [`max_height`](Builder::max_height): with more items than fit in that, it is that tall and
+    /// scrolls. In a column without room for it, it gives way to what else is there ([`Shrink::Squeeze`]).
+    ///
+    /// The default is only as tall as the tree is told to be, by [`grow`](Builder::grow) or a minimum height, whatever
+    /// is in it, so that a window doesn't change with its items.
+    pub fn fit_height(mut self) -> Self {
+        self.fit_height = true;
+        self.node = self.node.modify_style(|style| style.shrink = Shrink::Squeeze);
+        self
+    }
     /// Creates the tree, raising each change of selection with `on_selection`.
     fn finish(
         self,
@@ -754,6 +767,7 @@ impl<T: 'static, M: 'static> TreeViewBuilder<T, M> {
             on_activated,
             on_expanded,
             activate_on_click,
+            fit_height,
         } = self;
         let drop_target = node.take_drop_target();
         let mut core = ListCore::new(
@@ -765,6 +779,7 @@ impl<T: 'static, M: 'static> TreeViewBuilder<T, M> {
                 outline: Some(Outline::default()),
                 activate_on_click,
                 handles_activation: on_activated.is_some(),
+                fit_height,
                 column_count: 0,
                 drop_target,
             },

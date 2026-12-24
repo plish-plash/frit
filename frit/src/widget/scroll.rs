@@ -70,6 +70,7 @@ impl ScrollArea {
             horizontal: false,
             vertical: false,
             fit_width: false,
+            fit_height: false,
             for_list: false,
             unpadded: false,
         }
@@ -361,6 +362,7 @@ pub struct ScrollAreaBuilder {
     horizontal: bool,
     vertical: bool,
     fit_width: bool,
+    fit_height: bool,
     for_list: bool,
     /// Whether the content pads itself.
     unpadded: bool,
@@ -372,6 +374,11 @@ impl ScrollAreaBuilder {
     pub(crate) fn for_list(mut self) -> Self {
         self.for_list = true;
         self.unpadded = true;
+        self
+    }
+    /// Makes the scroll area of a list as tall as its rows, as far as there is space, with `fit`.
+    pub(crate) fn fit_height(mut self, fit: bool) -> Self {
+        self.fit_height = fit;
         self
     }
     /// Leaves the padding to the content, which then fills the frame: for a widget whose parts have padding of their
@@ -424,7 +431,8 @@ impl ScrollAreaBuilder {
                 .build(gui);
             content = vec![padded];
         }
-        let (horizontal, vertical, fit_width) = (self.horizontal, self.vertical, self.fit_width);
+        let (horizontal, vertical) = (self.horizontal, self.vertical);
+        let (fit_width, fit_height) = (self.fit_width, self.fit_height);
         let scroll = Rc::new(ScrollState::new());
         let area: NodeId = NodeBuilder::new()
             .modify_style(|style| {
@@ -432,6 +440,7 @@ impl ScrollAreaBuilder {
                 style.overflow.x = horizontal;
                 style.overflow.y = vertical;
                 style.overflow_fits.x = fit_width;
+                style.overflow_fits.y = fit_height;
                 style.grow = true;
             })
             .children(content)

@@ -20,8 +20,9 @@ use crate::*;
 /// The popover is modal. It closes on Escape, a press outside it (which does nothing else, so pressing the button again
 /// closes it), or [`close`](WidgetId::close). The focus moves to its first control, or to the popover itself if it has
 /// none, and back to the button when it closes. The popover has the theme's `popup` surface and is padded by
-/// [`MetricRole::PANEL_PADDING`], so the content needs no padding; it is as large as its content, so a long list in
-/// it needs a [`max_height`](Builder::max_height).
+/// [`MetricRole::PANEL_PADDING`], so the content needs no padding; it is as large as its content, so a list in it
+/// is given a height, or made [as tall as its items](ListViewBuilder::fit_height) up to a
+/// [`max_height`](Builder::max_height).
 ///
 /// In a toolbar, add one with [`ActionBarBuilder::popover`]. Otherwise create one with [`builder`](Self::builder),
 /// [`icon_builder`](Self::icon_builder) or [`content_builder`](Self::content_builder).

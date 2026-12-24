@@ -293,7 +293,8 @@ fn open_with_gui(gui: &mut Gui, role: Option<CommandRole>) -> Names {
             let list = ListView::builder("Apps", |gui, item: &String| Label::builder(item).build(gui).into())
                 .items(["a", "b", "c"].map(String::from))
                 .selected_index(0)
-                .min_height(150)
+                .fit_height()
+                .max_height(150)
                 .build(context.gui(), |_, _| {});
             (list, list)
         },

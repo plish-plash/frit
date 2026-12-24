@@ -1104,10 +1104,13 @@ impl ScrollLayout {
         // The scrollbars shown in the last layout are kept while that is still consistent: the content overflows
         // beside each shown one, and fits along the axis of each hidden one. Content at the edge keeps its scrollbar,
         // and the content of a long list is measured once rather than twice, at the width it had without one.
+        // Not vertically if the node is as tall as its content: it may be as wide as that too, without a scrollbar, and
+        // beside one its text would wrap and overflow, so a scrollbar that isn't needed would stay.
+        let fits_height = nodes[content_id].style.overflow_fits.y;
         let last = |index: Option<usize>| index.is_some_and(|index| !nodes[measured[index].id].area.dropped);
         let mut shown = BoolVector2D {
             x: last(parts.horizontal),
-            y: last(parts.vertical),
+            y: !fits_height && last(parts.vertical),
         };
         let mut settled = None;
         for _ in 0..3 {
