@@ -435,6 +435,59 @@ impl ButtonBuilder<CheckBox> {
         self.build_toggled(gui, on_toggled)
     }
 }
+/// The tooltip of a button of `command`, unless the app gives it one. A button that shows only an icon, or hides a
+/// shortcut, says what it does there, since there is no menu bar to list the shortcuts.
+fn command_tooltip(gui: &Gui, command: CommandId, icon_only: bool) -> Option<String> {
+    let name = command.offered_name(gui)?;
+    match command.shortcut(gui) {
+        Some(shortcut) => Some(format!("{name} ({shortcut})")),
+        None => icon_only.then_some(name),
+    }
+}
+/// What a button copied from its command's name when it was built, taken before the name changes, to change it with the
+/// name ([`CommandId::set_name`]).
+pub(crate) struct NamedByCommand {
+    button: WidgetId<Button>,
+    label: Option<WidgetId<Label>>,
+    /// Whether its accessible name is the command's, rather than its label.
+    has_name: bool,
+    /// Whether its tooltip is the command's, rather than one of the app's.
+    has_tooltip: bool,
+}
+impl NamedByCommand {
+    /// `None` if `node` isn't a push button built from `command`.
+    pub(crate) fn of(gui: &Gui, command: CommandId, node: NodeId) -> Option<Self> {
+        let button = gui.widget_id::<Button>(node)?;
+        let widget = gui.get_widget(button)?;
+        if !matches!(widget.on_clicked, ButtonEvent::Command(of) if of == command) {
+            return None;
+        }
+        let label = widget.label;
+        let tooltip = command_tooltip(gui, command, label.is_none());
+        Some(NamedByCommand {
+            button,
+            label,
+            has_name: gui.name(node).is_some_and(|name| command.name(gui) == Some(name)),
+            has_tooltip: tooltip.is_some() && gui.tooltip(node) == tooltip.as_deref(),
+        })
+    }
+    /// Shows the name that `command` has now.
+    pub(crate) fn update(&self, gui: &mut Gui, command: CommandId) {
+        let (Some(name), Some(offered)) = (command.name(gui).map(str::to_string), command.offered_name(gui)) else {
+            return;
+        };
+        if let Some(label) = self.label {
+            label.set_text(gui, &offered);
+        }
+        if self.has_name {
+            gui.set_name(self.button, &name);
+        }
+        if self.has_tooltip {
+            let tooltip = command_tooltip(gui, command, self.label.is_none());
+            gui.set_tooltip(self.button, tooltip.as_deref());
+        }
+    }
+}
 impl ButtonBuilder<CommandButton> {
     /// Shows the command's icon alone, in a [`MetricRole::CONTROL_HEIGHT`] square, if it has one, as the app action bar
     /// does, even if the command isn't [`icon_only`](CommandBuilder::icon_only). The command's name still names it.
@@ -458,13 +511,7 @@ impl ButtonBuilder<CommandButton> {
         self.icon = command.icon(gui);
         self.role = command.role(gui);
         let icon_only = (self.icon_only || command.is_icon_only(gui)) && self.icon.is_some();
-        // A button that shows only an icon, or hides a shortcut, says what it does in a tooltip, unless the app gave
-        // it one: there is no menu bar to list the shortcuts.
-        let shortcut = command.shortcut(gui);
-        let tooltip = match shortcut {
-            Some(shortcut) => Some(format!("{name} ({shortcut})")),
-            None => icon_only.then(|| name.clone()),
-        };
+        let tooltip = command_tooltip(gui, command, icon_only);
         if icon_only {
             self.name = Some(plain_name);
             self.node = self.node.metric_style(MetricStyle::square(MetricRole::CONTROL_HEIGHT));
@@ -1183,7 +1230,7 @@ impl WidgetId<Button> {
     /// # Panics
     ///
     /// Panics if the button was built from a [`Command`] ([`Button::command_builder`]): it shows the command's name,
-    /// as everything else that offers the command does.
+    /// as everything else that offers the command does. [`CommandId::set_name`] changes it.
     pub fn set_label(&self, gui: &mut Gui, label: &str) {
         let Some(button) = gui.get_widget(*self) else {
             return;

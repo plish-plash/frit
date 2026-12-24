@@ -232,3 +232,56 @@ fn an_icon_keeps_its_distance_from_the_edge_beside_a_long_label() {
     send(&mut gui, release());
     assert_eq!(runs.get(), 1);
 }
+
+#[test]
+fn a_new_name_shows_in_every_control() {
+    let mut gui = test_gui();
+    let (undo, _) = save_command(&mut gui);
+    let zoom = Command::builder("Zoom")
+        .icon_only(IconRole::ZOOM_IN)
+        .build(&mut gui, |_| {});
+    let rename = Command::builder("Rename").build_form(
+        &mut gui,
+        |mut context| (Gui::column().build(context.gui()), ()),
+        |_, ()| Ok(()),
+    );
+    let button = Button::command_builder(undo).build(&mut gui);
+    let explained = Button::command_builder(undo).tooltip("My own").build(&mut gui);
+    let split = SplitButton::builder(undo).variation(zoom).build(&mut gui);
+    let icon = Button::command_builder(zoom).build(&mut gui);
+    let form = Button::command_builder(rename).build(&mut gui);
+    column_gui(
+        &mut gui,
+        &[button.into(), explained.into(), split.into(), icon.into(), form.into()],
+    );
+    draw(&mut gui);
+    let &[main, arrow] = gui.children(split) else { panic!() };
+
+    undo.set_name(&mut gui, "Undo Delete");
+    assert!(gui.needs_layout);
+    assert_eq!(undo.name(&gui), Some("Undo Delete"));
+    assert_eq!(button.label(&gui), "Undo Delete");
+    let tooltip = format!("Undo Delete ({SAVE})");
+    assert_eq!(gui.tooltip(button), Some(tooltip.as_str()));
+    assert_eq!(explained.label(&gui), "Undo Delete");
+    assert_eq!(gui.tooltip(explained), Some("My own"));
+    assert_eq!(gui.widget_id::<Button>(main).unwrap().label(&gui), "Undo Delete");
+    assert_eq!(gui.name(arrow), Some("More options for Undo Delete"));
+
+    // It is one of the split button's variations, which don't name the arrow.
+    zoom.set_name(&mut gui, "Zoom In");
+    assert_eq!((gui.name(icon), gui.tooltip(icon)), (Some("Zoom In"), Some("Zoom In")));
+    assert_eq!(icon.label(&gui), "");
+    assert_eq!(gui.name(arrow), Some("More options for Undo Delete"));
+
+    rename.set_name(&mut gui, "Move");
+    assert_eq!((form.label(&gui).as_str(), gui.name(form)), ("Move…", Some("Move")));
+
+    // The same name changes nothing, and neither does naming after a control was deleted.
+    draw(&mut gui);
+    undo.set_name(&mut gui, "Undo Delete");
+    assert!(!gui.needs_layout && !gui.needs_redraw());
+    gui.delete(button);
+    undo.set_name(&mut gui, "Undo Move");
+    assert_eq!(explained.label(&gui), "Undo Move");
+}

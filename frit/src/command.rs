@@ -450,6 +450,42 @@ impl CommandId {
             }
         })
     }
+    /// Changes the command's name, in every control built from it: its buttons' labels, tooltips (unless the app gave
+    /// them others) and accessible names. This is for an action whose name says what it does now, such as "Undo Delete"
+    /// and then "Undo Move", or "Show Sidebar" and then "Hide Sidebar". An open menu or form keeps the name it opened
+    /// with. Does nothing if that is the command's name already, so that it can be set from the app's state, or if the
+    /// command isn't in `gui`.
+    ///
+    /// ```no_run
+    /// # use frit::*;
+    /// # struct Document { last_change: String }
+    /// # fn example(gui: &mut Gui, undo: CommandId) {
+    /// let root = gui.root();
+    /// gui.follow_state(root, move |gui, document: &Document| {
+    ///     undo.set_name(gui, &format!("Undo {}", document.last_change));
+    /// });
+    /// # }
+    /// ```
+    pub fn set_name(&self, gui: &mut Gui, name: &str) {
+        let Some(command) = gui.commands.get(*self).filter(|command| command.name != name) else {
+            return;
+        };
+        let controls: Vec<NodeId> = (command.controls.iter().copied())
+            .filter(|node| gui.nodes.contains_key(*node))
+            .collect();
+        let buttons: Vec<_> = (controls.iter())
+            .filter_map(|node| NamedByCommand::of(gui, *self, *node))
+            .collect();
+        gui.commands[*self].name = name.to_string();
+        for button in buttons {
+            button.update(gui, *self);
+        }
+        for node in controls {
+            SplitButton::command_renamed(gui, *self, node);
+            // An app's own widget may show the name.
+            gui.request_layout(node);
+        }
+    }
     /// Whether running the command asks for input first ([`CommandBuilder::build_form`]). `false` if it isn't in `gui`.
     pub fn has_form(&self, gui: &Gui) -> bool {
         gui.commands.get(*self).is_some_and(|command| command.form)

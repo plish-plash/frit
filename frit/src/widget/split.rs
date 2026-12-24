@@ -219,7 +219,7 @@ impl SplitButtonBuilder {
         });
         let arrow = NodeBuilder::new()
             .style(Button::style())
-            .name(&format!("More options for {name}"))
+            .name(&arrow_name(&name))
             .child(icon)
             .build_widget(
                 gui,
@@ -244,6 +244,28 @@ impl SplitButtonBuilder {
         gui.add_child(split, button);
         gui.add_child(split, arrow);
         split
+    }
+}
+
+/// The accessible name of the arrow of a split button for the command named `name`.
+fn arrow_name(name: &str) -> String {
+    format!("More options for {name}")
+}
+
+impl SplitButton {
+    /// Names the arrow after `command`'s new name, if `control`, one of the command's, is the main part of a split
+    /// button.
+    pub(crate) fn command_renamed(gui: &mut Gui, command: CommandId, control: NodeId) {
+        let Some(split) = gui
+            .parent(control)
+            .and_then(|parent| gui.widget_id::<SplitButton>(parent))
+        else {
+            return;
+        };
+        let is_main = (gui.get_widget(split)).is_some_and(|split| split.commands.first() == Some(&command));
+        if let (true, Some(name), &[_, arrow]) = (is_main, command.name(gui).map(arrow_name), gui.children(split)) {
+            gui.set_name(arrow, &name);
+        }
     }
 }
 
