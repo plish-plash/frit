@@ -346,3 +346,29 @@ fn wheel_lines_are_logical() {
     send(&mut gui, wheel_down(1.0));
     assert_eq!(area.scroll(&gui, Axis::Vertical), 0.8);
 }
+
+#[test]
+fn revealing_at_the_top() {
+    let mut gui = test_gui();
+    let (area, buttons) = scrolled_buttons(&mut gui);
+    let content = |gui: &Gui| gui.area(gui.parent(buttons[0]).unwrap()).unwrap().content_rect;
+    let top = |gui: &Gui, index: usize| {
+        let button: WidgetId<Button> = buttons[index];
+        gui.shown_rect(button, gui.root()).unwrap().min_y() - content(gui).min_y()
+    };
+    // The second is in view already, and stays where it is unless it is to be at the top.
+    gui.reveal(buttons[1]);
+    gui.layout();
+    assert_eq!(area.scroll(&gui, Axis::Vertical), 0.0);
+    gui.reveal_at_top(buttons[1]);
+    gui.layout();
+    assert_eq!(top(&gui, 1), 0);
+    // From below too.
+    gui.reveal_at_top(buttons[0]);
+    gui.layout();
+    assert_eq!(area.scroll(&gui, Axis::Vertical), 0.0);
+    // There isn't enough below the last.
+    gui.reveal_at_top(buttons[4]);
+    gui.layout();
+    assert_eq!(area.scroll(&gui, Axis::Vertical), 1.0);
+}

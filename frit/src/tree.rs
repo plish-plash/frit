@@ -94,7 +94,7 @@ impl Gui {
     }
     /// Whether `id` or a node around it is hidden by its [`Visibility`], whether or not it was laid out since. (It may
     /// also be hidden for lack of space, which passes.)
-    fn is_hidden(&self, id: NodeId) -> bool {
+    pub(crate) fn is_hidden(&self, id: NodeId) -> bool {
         std::iter::successors(Some(id), |node| self.parents.get(*node).copied()).any(|node| {
             let node = self.nodes.get(node);
             node.is_some_and(|node| node.style.visibility != Visibility::Visible)

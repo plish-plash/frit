@@ -462,3 +462,54 @@ fn a_tab_views_hidden_page_gives_the_focus_to_its_tab() {
     view.set_selected_index(&mut gui, 1);
     assert_eq!(focused(&gui), Some(second.into()));
 }
+
+#[test]
+fn going_to_a_control_shows_the_user_where_it_is() {
+    let mut gui = test_gui();
+    let (elsewhere, _) = counting_button(&mut gui, "Search");
+    let spins: Vec<_> = (0..60)
+        .map(|index| SpinBox::builder(&format!("Size {index}"), 0.0..=9.0).build(&mut gui, |_, _| {}))
+        .collect();
+    let settings = Gui::column()
+        .children(spins.iter().map(|spin| (*spin).into()))
+        .build(&mut gui);
+    let scroll = ScrollArea::builder().child(settings).vertical_scroll().build(&mut gui);
+    let first = Gui::column().child(elsewhere).build(&mut gui);
+    let tabs = TabView::builder()
+        .page("First", first)
+        .page("Settings", scroll)
+        .grow()
+        .build(&mut gui);
+    column(&mut gui, &[tabs.into()]);
+    draw(&mut gui);
+    let last = *spins.last().unwrap();
+    // It is on a page that isn't shown.
+    gui.set_focus_from_keyboard(last);
+    gui.set_focus_within(last);
+    assert_eq!(focused(&gui), None);
+
+    // After a click, so that the indicator doesn't show.
+    click(&mut gui, elsewhere);
+    assert!(!gui.focus_visible);
+    // In one go, before the page is laid out.
+    tabs.set_selected_index(&mut gui, 1);
+    gui.set_focus_from_keyboard(last);
+    let field = focused(&gui).expect("the spin box's field has the focus");
+    assert!(gui.children(last).contains(&field));
+    assert!(gui.focus_visible);
+    draw(&mut gui);
+    let is_in_view = |gui: &Gui| {
+        let root = gui.root();
+        let shown = gui.shown_rect(last, root);
+        shown.is_some_and(|shown| shown.height() == gui.area(last).unwrap().border_rect().height())
+    };
+    assert!(is_in_view(&gui));
+
+    // Again, after the user scrolled away from it.
+    gui.reveal(spins[0]);
+    draw(&mut gui);
+    assert!(!is_in_view(&gui));
+    gui.set_focus_from_keyboard(last);
+    draw(&mut gui);
+    assert!(is_in_view(&gui));
+}

@@ -293,7 +293,7 @@ impl Gui {
                 && let Some(focused) = self.focused
                 && self.top_of(focused) == self.popups[index].node
             {
-                self.reveal = Some((focused, None));
+                self.reveal = Some(Reveal::node(focused));
             }
         }
     }

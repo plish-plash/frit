@@ -210,9 +210,9 @@ pub trait Widget: Upcast + 'static {
     /// calls this, so a widget must work without it, as a caret that doesn't blink still shows where typing goes.
     fn timer(&mut self, context: &mut InputContext) {}
     /// The part of the widget to scroll into view when it is focused from the keyboard or asks for it with
-    /// [`InputContext::request_reveal`], in the same coordinates as `area`. The default is the content box.
+    /// [`InputContext::request_reveal`], in the same coordinates as `area`. The default is the border box.
     fn reveal_rect(&self, area: &Area) -> PhysicalRect {
-        area.content_rect
+        area.border_rect()
     }
     /// For a widget that scrolls its children (see [`scroll_offset`](Self::scroll_offset)), scrolls so that `rect`,
     /// in the children's unscrolled layout coordinates, is visible, moving as little as possible. Returns whether it

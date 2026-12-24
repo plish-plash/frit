@@ -282,6 +282,26 @@ use crate::{
     render::{GuiRenderer, ScrollRegion},
 };
 
+/// Something to scroll into view in the scroll areas around it.
+struct Reveal {
+    node: NodeId,
+    /// The part of the node to show, in the coordinates of its area. `None` for the one its widget chooses
+    /// ([`Widget::reveal_rect`]).
+    part: Option<PhysicalRect>,
+    /// Whether it goes at the top, rather than being scrolled to as little as possible.
+    at_top: bool,
+}
+
+impl Reveal {
+    fn node(node: NodeId) -> Self {
+        Reveal {
+            node,
+            part: None,
+            at_top: false,
+        }
+    }
+}
+
 /// The nodes that indicators are drawn around.
 #[derive(Clone, Copy)]
 struct Indicators {
@@ -425,8 +445,8 @@ pub struct Gui {
     pub(crate) delete_after_events: Vec<NodeId>,
     /// The modifier keys held, as of the last key event.
     modifiers: Modifiers,
-    /// A node to scroll into view after the next layout, and the part of it to show, if its widget doesn't choose.
-    reveal: Option<(NodeId, Option<PhysicalRect>)>,
+    /// What to scroll into view after the next layout.
+    reveal: Option<Reveal>,
     clipboard: Box<dyn Clipboard>,
     /// Whether the clipboard was used, and so may have changed, since commands that paste files last looked at it.
     clipboard_used: bool,
@@ -810,8 +830,8 @@ impl Gui {
             self.needs_redraw = true;
         }
         self.keep_focus_shown();
-        if let Some((node, part)) = self.reveal.take() {
-            self.scroll_into_view(node, part);
+        if let Some(reveal) = self.reveal.take() {
+            self.scroll_into_view(reveal);
         }
     }
     /// Measures and lays out the root and the popups, with the lengths [`apply_lengths`](Self::apply_lengths) wrote.
@@ -865,28 +885,55 @@ impl Gui {
     /// after the next layout, and requests a redraw. Widgets do this during input with
     /// [`InputContext::request_reveal`]; this is for handlers and app code.
     pub fn reveal(&mut self, node: impl Into<NodeId>) {
-        self.reveal = Some((node.into(), None));
+        self.reveal = Some(Reveal::node(node.into()));
         self.needs_redraw = true;
     }
     /// As [`reveal`](Self::reveal), but for `part` of the node, in the coordinates of its [`area`](Self::area), such as
     /// a word that was searched for, instead of the part its widget chooses.
     pub fn reveal_part(&mut self, node: impl Into<NodeId>, part: PhysicalRect) {
-        self.reveal = Some((node.into(), Some(part)));
+        self.reveal = Some(Reveal {
+            part: Some(part),
+            ..Reveal::node(node.into())
+        });
         self.needs_redraw = true;
     }
-    /// Scrolls the scroll areas around `node`, innermost first, so that `part` of it, or else its
-    /// [`reveal_rect`](Widget::reveal_rect), is visible, or as much of it as fits.
-    fn scroll_into_view(&mut self, node: NodeId, part: Option<PhysicalRect>) {
+    /// As [`reveal`](Self::reveal), but the node is put at the top of the scroll areas around it, even if it is in view
+    /// already, or as near to it as they can scroll. For going to where something starts that is read from there on,
+    /// such as a section of a text by its heading.
+    pub fn reveal_at_top(&mut self, node: impl Into<NodeId>) {
+        self.reveal = Some(Reveal {
+            at_top: true,
+            ..Reveal::node(node.into())
+        });
+        self.needs_redraw = true;
+    }
+    /// Scrolls the scroll areas around what is to be revealed, innermost first, so that it is visible, or as much of it
+    /// as fits.
+    fn scroll_into_view(&mut self, reveal: Reveal) {
+        let Reveal { node, part, at_top } = reveal;
         let Some(n) = self.nodes.get(node) else {
             return;
         };
-        let mut rect = part
-            .unwrap_or_else(|| (n.widget.as_ref()).map_or(n.area.content_rect, |widget| widget.reveal_rect(&n.area)));
+        let mut rect = part.unwrap_or_else(|| {
+            let rect = (n.widget.as_ref()).map_or(n.area.border_rect(), |widget| widget.reveal_rect(&n.area));
+            // With the frame that shows its focus, such as a spin box's around its field, but not a list's around its
+            // rows, which scroll in it.
+            let frame = (self.focus_indicator())
+                .filter(|frame| self.focused == Some(node) && *frame != node)
+                .map(|frame| &self.nodes[frame])
+                .filter(|frame| Self::children_clip(frame).is_none());
+            frame.map_or(rect, |frame| rect.union(&frame.area.border_rect()))
+        });
         let mut id = node;
         while let Some(parent) = self.parents.get(id).copied() {
             let parent_node = &mut self.nodes[parent];
+            let mut shown = rect;
+            if at_top {
+                // Only from the top does something as high as the view fit in it.
+                shown.size.height = parent_node.area.content_rect.height();
+            }
             if let Some(widget) = parent_node.widget.as_mut()
-                && widget.scroll_to_reveal(rect, &parent_node.area)
+                && widget.scroll_to_reveal(shown, &parent_node.area)
             {
                 self.needs_redraw = true;
             }

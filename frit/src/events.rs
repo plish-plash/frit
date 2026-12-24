@@ -415,7 +415,7 @@ impl EventExecutor {
             gui.forget_all_measurements();
         }
         if let Some(node) = self.reveal.take() {
-            gui.reveal = Some((node, None));
+            gui.reveal = Some(Reveal::node(node));
             gui.needs_redraw = true;
         }
         if std::mem::take(&mut self.redraw) {

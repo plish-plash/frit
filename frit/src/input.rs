@@ -1092,30 +1092,41 @@ impl Gui {
             .unwrap_or(node)
     }
     /// Gives `node` keyboard focus as keyboard navigation does: the focus indicator shows, and the node is scrolled
-    /// into view. For widgets that move the focus with keys of their own, such as the arrow keys in a group of tabs.
-    /// Does nothing if the node isn't focusable or isn't shown. Like [`set_focus`](Self::set_focus), it gives the focus
-    /// of a list or tree view to its rows.
+    /// into view, also if it had the focus already. For app code that takes the user somewhere, such as to the setting
+    /// they chose in a search, however they chose it: the indicator shows them where they are. And for widgets that
+    /// move the focus with keys of their own, such as the arrow keys in a group of tabs.
+    ///
+    /// The node can be any control: if it isn't focusable itself, what is inside it gets the focus, as with
+    /// [`set_focus_within`](Self::set_focus_within), such as a spin box's text field or a list's rows. Does nothing if
+    /// nothing in the node can take the focus or it isn't shown: show the page it is on first.
     pub fn set_focus_from_keyboard(&mut self, node: impl Into<NodeId>) {
-        let node = self.focus_target(node.into());
-        if self.can_focus(node) {
-            self.set_focus_state(Some(node), true);
+        if let Some(target) = self.focus_target_within(node.into()) {
+            self.set_focus_state(Some(target), true);
+            self.reveal(target);
         }
     }
     /// Gives keyboard focus to `node` if it is focusable, otherwise to its [`focus_target`](Widget::focus_target), such
     /// as a list's rows, or to the first focusable widget inside it in tree order, such as a spin box's text field. For
     /// a label that focuses its control when clicked, as a [`Form`]'s labels do. Whether the focus indicator shows
-    /// doesn't change. Does nothing if nothing in `node` can take the focus or it isn't shown.
+    /// doesn't change, and the widget is scrolled into view only if it does:
+    /// [`set_focus_from_keyboard`](Self::set_focus_from_keyboard) always does both. Does nothing if nothing in `node`
+    /// can take the focus or it isn't shown.
     pub fn set_focus_within(&mut self, node: impl Into<NodeId>) {
-        let node = node.into();
-        if !self.is_shown(node) {
-            return;
+        if let Some(target) = self.focus_target_within(node.into()) {
+            self.set_focus_state(Some(target), self.focus_visible);
+        }
+    }
+    /// What takes the focus given to `node` or anything inside it, if something can.
+    fn focus_target_within(&self, node: NodeId) -> Option<NodeId> {
+        if !self.is_shown(node) || self.is_hidden(node) {
+            return None;
         }
         let target = self.focus_target(node);
         if target != node && self.can_focus(target) {
-            self.set_focus_state(Some(target), self.focus_visible);
-        } else if let Some(first) = self.focusable_in(node).first() {
-            self.set_focus_state(Some(*first), self.focus_visible);
+            return Some(target);
         }
+        // What was just shown, such as another page, isn't laid out yet.
+        self.focusable_by(node, !self.needs_layout).first().copied()
     }
     /// Takes keyboard focus away from whichever widget has it.
     pub fn clear_focus(&mut self) {
@@ -1158,7 +1169,7 @@ impl Gui {
             }
             if visible {
                 // Keyboard navigation scrolls the newly focused widget into view.
-                self.reveal = focused.map(|node| (node, None));
+                self.reveal = focused.map(Reveal::node);
             }
         }
         if self.focused != focused || self.focus_visible != visible {
@@ -1344,11 +1355,16 @@ impl Gui {
     /// The focusable widgets in tree order in `scope`, including `scope` itself, leaving out hidden nodes and their
     /// children, as in [`focus_order`](Self::focus_order).
     pub(crate) fn focusable_in(&self, scope: NodeId) -> Vec<NodeId> {
-        fn visit(gui: &Gui, id: NodeId, order: &mut Vec<NodeId>) {
+        self.focusable_by(scope, true)
+    }
+    /// As [`focusable_in`](Self::focusable_in), but what the last layout hid, for lack of space or because of its style
+    /// then, is left out only if `laid_out`.
+    fn focusable_by(&self, scope: NodeId, laid_out: bool) -> Vec<NodeId> {
+        fn visit(gui: &Gui, id: NodeId, laid_out: bool, order: &mut Vec<NodeId>) {
             let Some(node) = gui.nodes.get(id) else {
                 return;
             };
-            if node.area.hidden || node.style.visibility != Visibility::Visible {
+            if (laid_out && node.area.hidden) || node.style.visibility != Visibility::Visible {
                 return;
             }
             if gui.is_focusable(id) {
@@ -1358,13 +1374,16 @@ impl Gui {
                 && node.style.layout != Layout::Stack;
             let children = gui.children.get(id).map(Vec::as_slice).unwrap_or_default();
             if reversed {
-                children.iter().rev().for_each(|child| visit(gui, *child, order));
+                children
+                    .iter()
+                    .rev()
+                    .for_each(|child| visit(gui, *child, laid_out, order));
             } else {
-                children.iter().for_each(|child| visit(gui, *child, order));
+                children.iter().for_each(|child| visit(gui, *child, laid_out, order));
             }
         }
         let mut order = Vec::new();
-        visit(self, scope, &mut order);
+        visit(self, scope, laid_out, &mut order);
         order
     }
 }
