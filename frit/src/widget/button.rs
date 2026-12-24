@@ -680,21 +680,10 @@ impl ButtonBuilder<WindowControl> {
     }
 }
 impl ButtonBuilder<MenuItem> {
-    /// Creates the menu item, which calls `on_clicked` when it is activated.
-    pub(crate) fn build<F>(self, gui: &mut Gui, on_clicked: F) -> WidgetId<Button<MenuItem>>
-    where
-        F: Fn(EventContext<Button<MenuItem>>) + 'static,
-    {
-        self.build_push(gui, on_clicked)
-    }
-    /// Creates the menu item like [`build`](Self::build), but with its label at the start, as a command's item has its
-    /// name, after the space of an icon with `reserve_icon`.
-    pub(crate) fn build_named<F>(
-        mut self,
-        gui: &mut Gui,
-        reserve_icon: bool,
-        on_clicked: F,
-    ) -> WidgetId<Button<MenuItem>>
+    /// Creates the menu item, which calls `on_clicked` when it is activated. Its label is at the start, not centered as
+    /// a button's is, so that the items of a menu line up: after the space of an icon with `reserve_icon`, for a menu
+    /// whose other items have one.
+    pub(crate) fn build<F>(mut self, gui: &mut Gui, reserve_icon: bool, on_clicked: F) -> WidgetId<Button<MenuItem>>
     where
         F: Fn(EventContext<Button<MenuItem>>) + 'static,
     {

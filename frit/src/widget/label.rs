@@ -113,6 +113,12 @@ impl Label {
         self.text.size()
     }
 
+    /// How far from the start of the label's box its first line starts, after the last layout.
+    #[cfg(test)]
+    pub(crate) fn line_start(&self) -> f32 {
+        self.text.lines().next().map_or(0.0, |line| line.rect.min.x)
+    }
+
     /// The text, without the styles of its spans. Lines are separated by newlines. This is the whole text, even
     /// where it is [shortened](Self::is_shortened).
     pub fn text(&self) -> String {

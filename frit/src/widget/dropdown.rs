@@ -45,7 +45,7 @@ impl<T: Clone + 'static> DropdownButton<T> {
             .modify_style(|style| style.direction = Direction::Column);
         let labels = gui.get_widget(dropdown)?.option_labels.clone();
         for (index, label) in labels.iter().enumerate() {
-            builder = builder.child(Button::menu_item_builder(label).build(gui, move |mut context| {
+            builder = builder.child(Button::menu_item_builder(label).build(gui, false, move |mut context| {
                 let item = context.widget();
                 let gui = context.gui();
                 // An earlier handler may have changed the options, which closed the menu: the index is an old one.

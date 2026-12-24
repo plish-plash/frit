@@ -395,3 +395,27 @@ fn refused_popup_is_drawn_inside_the_window() {
     send(&mut gui, tap(Key::Escape));
     assert_eq!(popup_events(&mut gui).last(), Some(&PopupEvent::Closed { popup: menu }));
 }
+
+#[test]
+fn a_dropdowns_items_line_up_with_the_selected_option() {
+    let mut gui = padded_gui();
+    let options = [(1, "One"), (2, "An option with a long name")];
+    let dropdown = DropdownButton::builder("Pick", options).build(&mut gui, |_, _| {});
+    column_gui(&mut gui, &[dropdown.into()]);
+    let start = |gui: &Gui, label: WidgetId<Label>| {
+        let line_start = gui.get_widget(label).unwrap().line_start();
+        gui.area(label).unwrap().content_rect.min_x() + line_start.round() as i32
+    };
+    let shown = gui.get_widget(dropdown).unwrap().label();
+    let shown = start(&gui, shown);
+    click(&mut gui, dropdown);
+    gui.layout();
+    let menu = gui.popups[0].node;
+    let menu_area = gui.area(menu).unwrap();
+    let border = menu_area.background_rect.min_x() - menu_area.border_rect().min_x();
+    let starts: Vec<i32> = (gui.children(menu).iter())
+        .map(|item| start(&gui, gui.widget_id(gui.children(*item)[0]).unwrap()))
+        .collect();
+    // The menu is at the button's edge, and its items are inside its border.
+    assert_eq!(starts, [shown + border; 2]);
+}
