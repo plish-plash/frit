@@ -143,6 +143,16 @@ fn a_long_title_is_shortened_before_the_status() {
     assert!(frame.max_x() <= 800);
     assert_eq!(status.max_x(), frame.max_x() - padding);
     assert!(status.width() > 0);
+
+    // So is one with code in it.
+    let command = "cargo test ".repeat(30);
+    expander.set_rich_title(
+        &mut gui,
+        [("Ran ", SpanStyle::default()), (&command, SpanStyle::code())],
+    );
+    gui.layout();
+    assert_eq!(gui.area(expander).unwrap().border_rect(), frame);
+    assert_eq!(expander.title(&gui), format!("Ran {command}"));
 }
 
 #[test]
@@ -189,4 +199,30 @@ fn a_drag_held_over_the_heading_expands_it() {
         assert!(expander.is_expanded(&gui));
         gui.drag_leave();
     }
+}
+
+#[test]
+fn a_title_can_have_code_in_it() {
+    let mut gui = padded_gui();
+    let (expander, ..) = expander_gui(&mut gui);
+    let heading = heading(&gui, expander);
+    let (read, code) = (SpanStyle::default(), SpanStyle::code());
+    let spans = [("Read ", read), ("src/main.rs", code)];
+    expander.set_rich_title(&mut gui, spans);
+    assert!(gui.needs_layout());
+    assert_eq!(expander.title(&gui), "Read src/main.rs");
+    assert_eq!(gui.name(heading), Some("Read src/main.rs"));
+    draw(&mut gui);
+    // The same spans change nothing, and the same text in other ones does.
+    expander.set_rich_title(&mut gui, spans);
+    assert!(!gui.needs_layout() && !gui.needs_redraw());
+    expander.set_rich_title(&mut gui, [("Read src/main.rs", code)]);
+    assert!(gui.needs_layout());
+    draw(&mut gui);
+    // A plain title takes the styles away.
+    expander.set_title(&mut gui, "Read src/main.rs");
+    assert!(gui.needs_layout());
+    expander.set_title(&mut gui, "Output");
+    expander.set_rich_title(&mut gui, []);
+    assert_eq!(expander.title(&gui), "");
 }

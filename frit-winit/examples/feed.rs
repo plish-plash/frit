@@ -153,7 +153,7 @@ fn build_entry(gui: &mut Gui, entry: &Rc<Entry>) -> FeedItem<Rc<Entry>> {
             let output = Label::builder(DETAILS).font(FontRole::CODE).build(gui);
             let status = Label::builder("Done").color(ColorRole::FOREGROUND_DIM).build(gui);
             // The feed deletes items out of view, so whether the details are shown is kept in the entry.
-            let details = Expander::builder("Details")
+            let details = Expander::builder("Tests")
                 .status(status)
                 .expanded(*details_shown)
                 .child(output)
@@ -164,6 +164,14 @@ fn build_entry(gui: &mut Gui, entry: &Rc<Entry>) -> FeedItem<Rc<Entry>> {
                         }
                     });
                 });
+            // A title is plain text, or spans that each have a style, such as a command in the code font.
+            details.set_rich_title(
+                gui,
+                [
+                    ("Ran ", SpanStyle::default()),
+                    ("cargo test --workspace", SpanStyle::code()),
+                ],
+            );
             let node = column.child(document).child(details).build(gui);
             // Words arrive many times a second. They are added to the paragraph there is.
             FeedItem::new(node).on_change(move |gui, entry: &Rc<Entry>| {

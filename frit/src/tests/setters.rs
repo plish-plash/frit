@@ -46,10 +46,14 @@ fn setting_what_is_shown_changes_nothing() {
         .build(&mut gui, |_, _| {});
     list.set_selected_index(&mut gui, Some(1));
     let scroll = ScrollArea::builder().vertical_scroll().build(&mut gui);
+    let rich = || [("Run ", SpanStyle::default()), ("ls", SpanStyle::code())];
+    let rich_label = Label::builder("").build(&mut gui);
+    rich_label.set_rich_text(&mut gui, rich());
     column_gui(
         &mut gui,
         &[
             label.into(),
+            rich_label.into(),
             paragraph.into(),
             field.into(),
             check_box.into(),
@@ -75,6 +79,7 @@ fn setting_what_is_shown_changes_nothing() {
     assert!(!gui.needs_redraw() && !gui.needs_layout());
 
     label.set_text(&mut gui, "Name");
+    rich_label.set_rich_text(&mut gui, rich());
     label.set_color(&mut gui, Some(ColorRole::FOREGROUND_DIM));
     paragraph.set_spans(&mut gui, link());
     field.set_text(&mut gui, "Ada");

@@ -7,7 +7,7 @@ use crate::*;
 /// or advanced settings.
 ///
 /// The heading is a row with a small arrow, which points right while the content is hidden and down while it is shown,
-/// then an icon if it has one, and the title. It can have a [status](ExpanderBuilder::status) at its end. The content is
+/// then an icon if it has one, and the title, which can have [code](WidgetId::set_rich_title) in it. It can have a [status](ExpanderBuilder::status) at its end. The content is
 /// a column below it, in the same frame ([`MetricRole::EXPANDER_PADDING`] from it, and [`MetricRole::SPACING_RELATED`]
 /// apart). It stays built while it is hidden, so it keeps what the user did in it, but it isn't laid out.
 ///
@@ -30,7 +30,8 @@ struct Parts {
 }
 
 impl Expander {
-    /// A builder for an expander titled `title`, collapsed and with nothing in it yet. Add its content with
+    /// A builder for an expander titled `title` (or for one with code in its title, set it with
+    /// [`set_rich_title`](WidgetId::set_rich_title) once it is built), collapsed and with nothing in it yet. Add its content with
     /// [`child`](ContainerBuilder::child).
     pub fn builder(title: &str) -> ExpanderBuilder {
         ExpanderBuilder {
@@ -207,15 +208,39 @@ impl WidgetId<Expander> {
         let id = *self;
         gui.follow_state(id, move |gui, state| id.set_expanded(gui, expanded(state)));
     }
-    /// The title. Empty if the expander has been deleted.
+    /// The title, without the styles of its spans. Empty if the expander has been deleted.
     pub fn title(&self, gui: &Gui) -> String {
         self.parts(gui).map_or_else(String::new, |parts| parts.title.text(gui))
     }
-    /// Changes the title. Does nothing if the expander has been deleted.
+    /// Changes the title, to plain text. Does nothing if the expander has been deleted.
     pub fn set_title(&self, gui: &mut Gui, title: &str) {
         if let Some(parts) = self.parts(gui) {
             gui.set_name(parts.heading, title);
             parts.title.set_text(gui, title);
+        }
+    }
+    /// Changes the title to spans that each have a style of their own, such as code in it, or a command that is all of
+    /// it. Assistive technology gets the text without the styles. Don't use [`ColorRole::LINK`]: the heading is a
+    /// button, so nothing in it can be a link. Does nothing if the title is these spans already, or if the expander has
+    /// been deleted.
+    ///
+    /// ```no_run
+    /// # use frit::*;
+    /// # fn example(gui: &mut Gui, section: WidgetId<Expander>) {
+    /// section.set_rich_title(
+    ///     gui,
+    ///     [
+    ///         ("Read ", SpanStyle::default()),
+    ///         ("src/main.rs", SpanStyle::code()),
+    ///     ],
+    /// );
+    /// # }
+    /// ```
+    pub fn set_rich_title<'s>(&self, gui: &mut Gui, spans: impl IntoIterator<Item = (&'s str, SpanStyle)>) {
+        if let Some(parts) = self.parts(gui) {
+            parts.title.set_rich_text(gui, spans);
+            let name = parts.title.text(gui);
+            gui.set_name(parts.heading, &name);
         }
     }
 }

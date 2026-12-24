@@ -127,6 +127,11 @@ impl Label {
     pub(crate) fn has_plain_text(&self, text: &str) -> bool {
         self.text.is_plain_text(text)
     }
+    /// Whether the text is that of `spans`, in their styles: [`set_rich_text`](Self::set_rich_text) would change
+    /// nothing.
+    fn has_rich_text(&self, spans: &[(&str, SpanStyle)]) -> bool {
+        self.text.is_rich_text(spans)
+    }
     /// Replaces the text with plain text. The caller requests layout, because the label can't reach its [`Gui`].
     pub(crate) fn set_text(&mut self, text: &str) {
         self.text.set_text(text);
@@ -250,9 +255,14 @@ impl WidgetId<Label> {
         }
     }
     /// Replaces the text with spans that each have a style of their own, such as a weight or code. The rest of the text
-    /// has the label's font role and color. For text with links, use a [`Paragraph`]. Requests layout, as [`set_text`](Self::set_text) does. Does nothing
-    /// if the label has been deleted.
+    /// has the label's font role and color. For text with links, use a [`Paragraph`]. Requests
+    /// layout, as [`set_text`](Self::set_text) does. Does nothing if the label already shows these spans, or if it has
+    /// been deleted.
     pub fn set_rich_text<'s>(&self, gui: &mut Gui, spans: impl IntoIterator<Item = (&'s str, SpanStyle)>) {
+        let spans: Vec<(&str, SpanStyle)> = spans.into_iter().collect();
+        if gui.get_widget(*self).is_none_or(|label| label.has_rich_text(&spans)) {
+            return;
+        }
         if let Some(label) = gui.get_widget_mut(*self) {
             label.set_rich_text(spans);
             gui.request_layout(*self);

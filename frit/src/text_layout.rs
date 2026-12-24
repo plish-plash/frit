@@ -179,6 +179,15 @@ impl TextLayout {
     pub(crate) fn is_plain_text(&self, text: &str) -> bool {
         self.spans.is_empty() && self.text == text
     }
+    /// Whether the text is that of `spans`, in their styles.
+    pub(crate) fn is_rich_text(&self, spans: &[(&str, SpanStyle)]) -> bool {
+        let shown = self
+            .spans
+            .iter()
+            .map(|(range, style)| (&self.text[range.clone()], *style));
+        // Without spans, there may still be plain text.
+        shown.eq(spans.iter().copied()) && !(spans.is_empty() && !self.text.is_empty())
+    }
     /// Replaces the text with plain text.
     pub fn set_text(&mut self, text: &str) {
         self.text = text.to_string();
