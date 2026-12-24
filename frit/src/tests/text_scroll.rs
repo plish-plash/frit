@@ -302,3 +302,25 @@ fn text_dragged_to_the_edge_scrolls_the_field() {
     wait(&mut gui);
     assert!(scrolled(&gui, field) > 0);
 }
+
+#[test]
+fn an_edit_lays_the_text_out_once() {
+    // With and without a scrollbar.
+    for count in [3, 50] {
+        let mut gui = test_gui();
+        let field = editor(&mut gui, &lines(count));
+        gui.set_focus(field);
+        let generation = |gui: &Gui| gui.get_widget(field).unwrap().editor.generation();
+        let before = generation(&gui);
+        send(&mut gui, InputEvent::Text("a".to_string()));
+        let edited = generation(&gui);
+        assert!(edited != before);
+        assert!(gui.needs_layout());
+        gui.layout();
+        assert!(generation(&gui) == edited, "{count} lines were laid out again");
+        // A new width does lay it out again.
+        gui.set_root_area(PhysicalRect::from_size(PhysicalSize::new(200, 200)));
+        gui.layout();
+        assert!(generation(&gui) != edited);
+    }
+}

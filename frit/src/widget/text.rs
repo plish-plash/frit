@@ -446,7 +446,7 @@ pub struct TextField<K: TextKind = PlainText> {
     font_system: FontSystem,
     /// The editor, which holds the text as it is shown (a password field's mask) and the text an input method is
     /// composing.
-    editor: PlainEditor<TextBrush>,
+    pub(crate) editor: PlainEditor<TextBrush>,
     /// The font role of the text: [`FontRole::BODY`], or [`FontRole::CODE`].
     font: FontRole,
     /// The font the editor was last given, and the scale. The editor's layout is in physical
@@ -459,6 +459,8 @@ pub struct TextField<K: TextKind = PlainText> {
     scroll_x: f32,
     /// The width of the content box at the last layout, less the scrollbar of a multi-line field that has one.
     view_width: f32,
+    /// The width the editor breaks the text into lines at, or `None` if it doesn't.
+    wrap_width: Option<f32>,
     /// How far a multi-line field's text is scrolled, shared with its scrollbar, with the heights of the text and of
     /// the content box at the last layout.
     scroll: Rc<ScrollState>,
@@ -531,6 +533,7 @@ impl<K: TextKind> TextField<K> {
             caret_width: 1,
             scroll_x: 0.0,
             view_width: 0.0,
+            wrap_width: None,
             scroll: Rc::new(ScrollState::new()),
             follow: false,
             held: None,
@@ -1044,6 +1047,16 @@ impl<K: TextKind> TextField<K> {
         let position = if range > 0 { offset as f64 / range as f64 } else { 0.0 };
         self.scroll.set_position(position, true);
     }
+    /// Lays the text out in lines `width` wide, or as wide as they are, unless it is already.
+    fn lay_out_within(&mut self, width: Option<f32>) {
+        // The editor lays the text out again whenever it is given a width, even the one it has, and that takes long for
+        // a long text, which every edit has just laid out.
+        if width != self.wrap_width {
+            self.wrap_width = width;
+            self.editor.set_width(width);
+        }
+        self.drive(|_| ());
+    }
     /// The height of the text as laid out, in whole pixels.
     fn text_height(&self) -> i32 {
         self.layout_ref().map_or(0.0, |layout| layout.height()).ceil() as i32
@@ -1057,8 +1070,7 @@ impl<K: TextKind> TextField<K> {
         {
             return limit;
         }
-        self.editor.set_width(width);
-        self.drive(|_| ());
+        self.lay_out_within(width);
         match limit {
             Limit::Max(limit) => self.text_height().min(limit),
             Limit::Unbounded => self.text_height(),
@@ -1231,8 +1243,7 @@ impl<K: TextKind> Widget for TextField<K> {
             // The scrollbar is over the padding, so this leaves as much space beside it as beside the frame.
             self.view_width = (view.width - ScrollState::bar_width(context)).max(1) as f32;
         }
-        self.editor.set_width(Some(self.view_width));
-        self.drive(|_| ());
+        self.lay_out_within(Some(self.view_width));
         // The same line stays at the top when text is added below it.
         let offset = self.scroll_y();
         self.scroll.view.set(view);
