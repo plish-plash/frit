@@ -62,8 +62,8 @@ pub use frit_asset::ArchiveSource;
 /// Where themes, extensions and images are loaded from, and the images that icons and pictures show (from
 /// `frit-asset`).
 pub use frit_asset::{
-    AssetError, AssetSource, Bitmap, BitmapSize, DirectorySource, Image, ImageSize, MemorySource, SubdirectorySource,
-    Svg, SvgError, load_bitmap, load_image, load_svg,
+    AssetError, AssetSource, Bitmap, BitmapRect, BitmapSize, DirectorySource, Image, ImageSize, MemorySource,
+    SubdirectorySource, Svg, SvgError, load_bitmap, load_image, load_svg,
 };
 use frit_color::Rgba;
 /// The text layout library whose contexts [`FontSystem`] holds.
@@ -261,7 +261,7 @@ macro_rules! built_in_icons {
         [$((concat!("icons/", $name, ".svg"), include_bytes!(concat!("../themes/icons/", $name, ".svg")) as &[u8])),*]
     };
 }
-const BUILT_IN_ICONS: [(&str, &[u8]); 21] = built_in_icons![
+const BUILT_IN_ICONS: [(&str, &[u8]); 25] = built_in_icons![
     "document-open",
     "document-save",
     "edit-clear",
@@ -283,6 +283,10 @@ const BUILT_IN_ICONS: [(&str, &[u8]); 21] = built_in_icons![
     "window-maximize",
     "window-minimize",
     "window-restore",
+    "zoom-fit-best",
+    "zoom-in",
+    "zoom-original",
+    "zoom-out",
 ];
 
 /// `name`, then each shorter name made by removing its last dot-separated part: `a.b.c`, `a.b`, `a`.

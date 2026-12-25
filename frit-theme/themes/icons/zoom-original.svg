@@ -1,0 +1,5 @@
+<svg width="16" height="16" viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+  <!-- The zoom-original icon: 1:1. Strokes 1.5 units wide on a 16-unit canvas, a single shape drawn in the
+       foreground color. -->
+  <path d="M2.75,5.25 L4.75,3.75 V12.25 M8,6.5 V6.51 M8,10 V10.01 M11,5.25 L13,3.75 V12.25" fill="none" stroke="#000" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

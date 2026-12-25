@@ -7,6 +7,8 @@ use png::*;
 pub type BitmapPoint = euclid::Point2D<u32, Bitmap>;
 /// A size of a bitmap, in pixels.
 pub type BitmapSize = euclid::Size2D<u32, Bitmap>;
+/// A part of a bitmap, in pixels.
+pub type BitmapRect = euclid::Box2D<u32, Bitmap>;
 
 /// Decoded pixels: an 8-bit RGBA image in memory, gamma-encoded (sRGB) with straight alpha, stored row by row.
 ///

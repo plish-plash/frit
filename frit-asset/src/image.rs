@@ -11,7 +11,7 @@ use std::{
 use frit_color::Rgba8Gamma;
 use resvg::{tiny_skia, usvg};
 
-use crate::Bitmap;
+use crate::{Bitmap, BitmapRect, BitmapSize};
 
 /// The natural size of an [`Image`], in pixels: a bitmap's size, or the size an SVG declares, which needn't be whole.
 pub type ImageSize = euclid::Size2D<f32, Image>;
@@ -58,9 +58,19 @@ impl Svg {
     }
     /// Renders the SVG stretched to `width` by `height` pixels, in its colors. `None` if either is 0.
     pub fn render(&self, width: u32, height: u32) -> Option<Bitmap> {
-        let mut pixmap = tiny_skia::Pixmap::new(width, height)?;
-        let size = self.size();
-        let transform = tiny_skia::Transform::from_scale(width as f32 / size.width, height as f32 / size.height);
+        self.render_part(BitmapSize::new(width, height), BitmapSize::new(width, height).into())
+    }
+    /// Renders the `part` that is shown of the SVG stretched to `size` pixels, which can be far larger than a bitmap
+    /// could be: for a view that is zoomed in. `None` if `part` or `size` is empty.
+    pub fn render_part(&self, size: BitmapSize, part: BitmapRect) -> Option<Bitmap> {
+        if size.is_empty() || part.is_empty() {
+            return None;
+        }
+        let mut pixmap = tiny_skia::Pixmap::new(part.width(), part.height())?;
+        let natural = self.size();
+        let transform =
+            tiny_skia::Transform::from_scale(size.width as f32 / natural.width, size.height as f32 / natural.height)
+                .post_translate(-(part.min.x as f32), -(part.min.y as f32));
         resvg::render(&self.tree, transform, &mut pixmap.as_mut());
         Some(from_pixmap(&pixmap))
     }
@@ -149,7 +159,7 @@ impl Image {
                 let mut pixmap = tiny_skia::Pixmap::new(width, height)?;
                 // A side that gets smaller is averaged, and one that gets larger interpolated.
                 let bitmap = bitmap.reduced(width, height);
-                if bitmap.size() == crate::BitmapSize::new(width, height) {
+                if bitmap.size() == BitmapSize::new(width, height) {
                     return Some(bitmap);
                 }
                 let source = to_pixmap(&bitmap)?;
@@ -202,6 +212,11 @@ impl Image {
             };
         }
         Some(mask)
+    }
+    /// Whether the image is a bitmap without transparent pixels, so that nothing behind it shows. Every pixel is read,
+    /// so keep the answer. `false` for any SVG, which usually has no background.
+    pub fn is_opaque(&self) -> bool {
+        (self.bitmap()).is_some_and(|bitmap| bitmap.color_data().iter().all(|pixel| pixel.a == u8::MAX))
     }
     /// Whether the image is drawn in one color: every pixel it covers by more than half has the same color, give or
     /// take a little. Drawn as a template, such an image loses nothing, so a provider of icons that may be in full
@@ -323,6 +338,36 @@ mod tests {
         assert!(bitmap.color_data().iter().all(|pixel| *pixel == red));
         assert!(image.render(0, 4).is_none());
         assert!(image.svg().is_some() && image.bitmap().is_none());
+    }
+
+    #[test]
+    fn a_part_of_an_svg_is_the_same_as_in_the_whole() {
+        let svg = Svg::from_data(
+            br#"<svg width="16" height="8" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="8" cy="4" r="3" fill="blue"/></svg>"#,
+        )
+        .unwrap();
+        let whole = svg.render(160, 80).unwrap();
+        let part = BitmapRect::new(euclid::point2(40, 5), euclid::point2(100, 45));
+        let rendered = svg.render_part(BitmapSize::new(160, 80), part).unwrap();
+        assert_eq!((rendered.width(), rendered.height()), (60, 40));
+        for (y, row) in rendered.color_data().chunks(60).enumerate() {
+            let expected = &whole.color_data()[(y + 5) * 160 + 40..][..60];
+            for (pixel, expected) in row.iter().zip(expected) {
+                // At an edge, one of the 16 samples of a pixel may be on the other side.
+                assert!(pixel.a.abs_diff(expected.a) <= 16, "{pixel:?} instead of {expected:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn only_a_bitmap_without_transparency_is_opaque() {
+        assert!(!Image::from_svg(WIDE).unwrap().is_opaque());
+        let mut bitmap = Bitmap::new(2, 2);
+        bitmap.color_data_mut().fill(Rgba8Gamma::WHITE);
+        assert!(Image::from(bitmap.clone()).is_opaque());
+        bitmap.color_data_mut()[3].a = 254;
+        assert!(!Image::from(bitmap).is_opaque());
     }
 
     #[test]

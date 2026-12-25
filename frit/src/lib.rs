@@ -264,8 +264,8 @@ pub use frit_theme::ArchiveSource;
 /// Where themes, extensions and images are loaded from, and images: what a [`Picture`] shows and an [`Icon`]
 /// draws, from decoded pixels or SVGs.
 pub use frit_theme::{
-    AssetError, AssetSource, Bitmap, BitmapSize, DirectorySource, Image, ImageSize, MemorySource, SubdirectorySource,
-    Svg, SvgError, load_bitmap, load_image, load_svg,
+    AssetError, AssetSource, Bitmap, BitmapRect, BitmapSize, DirectorySource, Image, ImageSize, MemorySource,
+    SubdirectorySource, Svg, SvgError, load_bitmap, load_image, load_svg,
 };
 pub use frit_theme::{
     ColorRole, CommandRole, Extension, ExtensionError, Font, FontRole, FontSystem, IconRole, Interaction, Metric,

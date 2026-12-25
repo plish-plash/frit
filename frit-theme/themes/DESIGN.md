@@ -68,6 +68,7 @@ Depth is a convention for how the edges of controls are drawn. It suggests a sli
 
 - **Contrast is checked with APCA** (DESIGN.md, Color and contrast), by tests in `frit-theme`. Where a role's step falls short, it takes the first step that meets it: the accent is step 10 in the light theme and 11 in the dark, since APCA rates light on dark lower than dark on light.
 - **The command roles** are the button in a hue, at the same steps, with their labels in the hue at step 12: `button.default` green, `button.delete` red, `button.warning` orange, `button.create` teal and `button.send` indigo. Near white sRGB can show little of a hue, so in the light theme the hue shows mostly in the border; in the dark theme it fills the button. The accent, focus and selection are blue.
+- **The checkerboard behind transparent images** is white and step 5 in the light theme, and steps 9 and 8 in the dark one: the middle of the scale, where black line art shows as well as white.
 
 ## Metrics
 

@@ -14,7 +14,7 @@ use parley::Layout;
 
 pub use crate::text_atlas::{TextAtlas, TextQuad};
 use crate::{
-    ColorRole, Physical, Rgba, TextLayout, Theme,
+    ColorRole, Physical, Rgba, TextLayout, Theme, ToPhysical,
     glyph::GlyphImage,
     glyph_atlas::{AtlasKey, GlyphAtlas, WhenFull},
     icon_provider::IconLookup,
@@ -77,6 +77,21 @@ enum QuadKind {
     Template = 1,
     /// Colors premultiplied by their alpha.
     Premultiplied = 2,
+    /// Colors with straight alpha, whose texels are drawn as squares.
+    Sharp = 3,
+    /// Nothing: the quad is a checkerboard of its first two colors, with the texture coordinates counting its squares.
+    Checkerboard = 4,
+}
+
+/// How [`GuiRenderer::draw_zoomed_image`] draws a bitmap larger than it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Enlarged {
+    /// Smoothly, as pictures are.
+    #[default]
+    Smooth,
+    /// With each pixel as a square, to see exactly what is there. For images drawn at least twice as large as they are:
+    /// below that, the squares are visibly uneven.
+    Sharp,
 }
 
 impl From<Quad> for QuadInstance {
@@ -651,6 +666,29 @@ impl<'a> GuiRenderer<'a> {
         };
         self.push_quad(texture.bind_group().clone(), quad);
     }
+    /// Fills `rect` with the theme's checkerboard for behind an image with transparent parts: squares of
+    /// [`ColorRole::IMAGE_BACKGROUND`] and [`ColorRole::IMAGE_CHECK`], starting from the top left corner.
+    pub fn draw_checkerboard(&mut self, rect: PhysicalRect) {
+        /// The size of a square, in logical pixels.
+        const SQUARE: i32 = 8;
+        let square = SQUARE.to_physical(self.scale).max(1) as f32;
+        let colors = [
+            self.color(ColorRole::IMAGE_BACKGROUND),
+            self.color(ColorRole::IMAGE_CHECK),
+            Rgba::NONE,
+            Rgba::NONE,
+        ];
+        let quad = QuadInstance {
+            rect: rect.to_box2d(),
+            uv: UvRect::new(
+                point2(0.0, 0.0),
+                point2(rect.width() as f32 / square, rect.height() as f32 / square),
+            ),
+            colors,
+            kind: QuadKind::Checkerboard as u32,
+        };
+        self.push_quad(self.theme_texture.clone(), quad);
+    }
     /// The device and queue the frame is drawn with, for a widget that draws into a texture of its own, as a
     /// [`Canvas`](crate::Canvas) does. Submit the work that draws it before [`Widget::draw`](crate::Widget::draw)
     /// returns, and show it with [`wrap_texture`](Self::wrap_texture).
@@ -734,6 +772,23 @@ impl<'a> GuiRenderer<'a> {
             self.draw_from_atlas(key, rect.to_box2d(), Rgba::WHITE, || image.render(width, height));
             return;
         }
+        self.draw_zoomed_image(image, rect, Enlarged::Smooth);
+    }
+    /// Draws `image` as [`draw_image`](Self::draw_image) does, for one whose size changes all the time, as in a view that
+    /// zooms: it is drawn from its own textures however small it is, rather than rendered again at each size for the
+    /// glyph atlas. A bitmap drawn larger than it is can have sharp pixels.
+    ///
+    /// An SVG is still rendered at each size, which can take long: render it with [`Svg::render_part`](crate::Svg::render_part) once
+    /// the size settles, and draw that with [`upload_bitmap`](Self::upload_bitmap) and [`draw_quad`](Self::draw_quad).
+    pub fn draw_zoomed_image(&mut self, image: &Image, rect: PhysicalRect, enlarged: Enlarged) {
+        if rect.is_empty() {
+            return;
+        }
+        let (width, height) = (rect.width() as u32, rect.height() as u32);
+        let kind = match enlarged {
+            Enlarged::Smooth => QuadKind::Color,
+            Enlarged::Sharp => QuadKind::Sharp,
+        };
         // A bitmap is uploaded once at its own size, whatever size it is drawn at.
         let max = self.resources.max_texture_size;
         let (key, (image_width, image_height)) = match image.bitmap() {
@@ -801,7 +856,11 @@ impl<'a> GuiRenderer<'a> {
                     uv: UvRect::new(point2(u.start, v.start), point2(u.end, v.end)),
                     color: Rgba::WHITE,
                 };
-                self.draw_quad(&texture, quad);
+                let quad = QuadInstance {
+                    kind: kind as u32,
+                    ..quad.into()
+                };
+                self.push_quad(texture.bind_group().clone(), quad);
             }
         }
     }

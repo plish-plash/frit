@@ -2,6 +2,10 @@
 // parts, or colors premultiplied by their alpha.
 const KIND_TEMPLATE: u32 = 1u;
 const KIND_PREMULTIPLIED: u32 = 2u;
+// Colors with straight alpha, without smoothing between the texels.
+const KIND_SHARP: u32 = 3u;
+// No texture: a checkerboard of color0 and color1, with the texture coordinates counting its squares.
+const KIND_CHECKERBOARD: u32 = 4u;
 
 struct VertexInput {
     @builtin(vertex_index) vertex_idx: u32,
@@ -90,6 +94,15 @@ fn fs_main(in_frag: VertexOutput) -> @location(0) vec4f {
         let alpha = dot(weights, vec4f(1.0));
         let premultiplied = (colors * weights).rgb;
         color = vec4f(premultiplied / max(alpha, 1e-6), alpha);
+    } else if in_frag.kind == KIND_CHECKERBOARD {
+        let square = vec2i(floor(in_frag.uv));
+        if ((square.x + square.y) & 1) == 1 {
+            color = in_frag.color1;
+        }
+    } else if in_frag.kind == KIND_SHARP {
+        let size = vec2f(textureDimensions(tex));
+        let texel = clamp(floor(in_frag.uv * size), vec2f(0.0), size - 1.0);
+        color *= textureLoad(tex, vec2i(texel), 0);
     } else if in_frag.uv.x >= -1.0 {
         var texel = textureSampleLevel(tex, sam, in_frag.uv, in_frag.level);
         if in_frag.kind == KIND_PREMULTIPLIED {

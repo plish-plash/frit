@@ -53,6 +53,8 @@ A theme must define these roles, or roles they fall back to. Apps can use roles 
 | Color role | Used for |
 |---|---|
 | `background` | The window background. Hosts clear to it. |
+| `background.image` | Optional. Behind an image with transparent parts in an image view, as a checkerboard with `background.image.check`. Dark and light parts of an image should both show on them. Without it, the background. |
+| `background.image.check` | Optional. The other squares of that checkerboard. Without it, there is no checkerboard. |
 | `foreground` | Text and icons, unless a surface or widget sets another foreground for what it draws on, such as a visual's `foreground`. |
 | `foreground.dim` | Optional. Text that is less important than what is around it, such as the shortcuts in a menu, readable on the backgrounds and surfaces. On a highlight, such as a hovered menu item or a selected list row, frit draws the foreground instead. Without it, the foreground. |
 | `accent` | The theme's accent. The built-in themes draw focus and the default button in it. |
@@ -247,7 +249,7 @@ icons:
   document-open: icons/document-open.svg
 ```
 
-The built-in themes draw icons on a 16-unit canvas with 1.5-unit strokes. Every theme must have these icons, or icons they fall back to: `list-add`, `list-remove`, `edit-cut`, `edit-copy`, `edit-paste`, `edit-undo`, `edit-redo`, `edit-select-all`, `edit-delete`, `edit-find`, `edit-clear`, `document-open`, `document-save`, `go-previous`, `go-next`, `go-up`, `view-refresh`, `window-close`, `window-minimize`, `window-maximize` and `window-restore`.
+The built-in themes draw icons on a 16-unit canvas with 1.5-unit strokes. Every theme must have these icons, or icons they fall back to: `list-add`, `list-remove`, `edit-cut`, `edit-copy`, `edit-paste`, `edit-undo`, `edit-redo`, `edit-select-all`, `edit-delete`, `edit-find`, `edit-clear`, `document-open`, `document-save`, `go-previous`, `go-next`, `go-up`, `view-refresh`, `window-close`, `window-minimize`, `window-maximize`, `window-restore`, `zoom-in`, `zoom-out`, `zoom-original` and `zoom-fit-best`.
 
 ## State rules
 

@@ -70,7 +70,10 @@ fn build_gui(gui: &mut Gui) -> NodeId {
                 .into()
         })
         .collect();
-    let icons = Gui::row().gap(MetricRole::SPACING_RELATED).children(buttons).build(gui);
+    let icons = Gui::grid(Columns::Fixed(13))
+        .gap(MetricRole::SPACING_RELATED)
+        .children(buttons)
+        .build(gui);
     // The app's own icon is used like any other.
     let star = Button::builder("Add to favorites")
         .icon(STAR)

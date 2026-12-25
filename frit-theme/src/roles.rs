@@ -136,6 +136,14 @@ impl IconRole {
     pub const WINDOW_MAXIMIZE: IconRole = IconRole("window-maximize");
     /// Returns a maximized window to its size before, on the title bar frit draws when the desktop doesn't.
     pub const WINDOW_RESTORE: IconRole = IconRole("window-restore");
+    /// Shows something larger.
+    pub const ZOOM_IN: IconRole = IconRole("zoom-in");
+    /// Shows something smaller.
+    pub const ZOOM_OUT: IconRole = IconRole("zoom-out");
+    /// Shows something at its own size.
+    pub const ZOOM_ORIGINAL: IconRole = IconRole("zoom-original");
+    /// Shows something as large as fits.
+    pub const ZOOM_FIT_BEST: IconRole = IconRole("zoom-fit-best");
 
     // Common freedesktop names that themes needn't define: see the type's docs.
 
@@ -211,22 +219,6 @@ impl IconRole {
     ///
     /// Not built in: see [Icons that aren't built in](Self#icons-that-arent-built-in).
     pub const VIEW_SORT_DESCENDING: IconRole = IconRole("view-sort-descending");
-    /// Shows something larger.
-    ///
-    /// Not built in: see [Icons that aren't built in](Self#icons-that-arent-built-in).
-    pub const ZOOM_IN: IconRole = IconRole("zoom-in");
-    /// Shows something smaller.
-    ///
-    /// Not built in: see [Icons that aren't built in](Self#icons-that-arent-built-in).
-    pub const ZOOM_OUT: IconRole = IconRole("zoom-out");
-    /// Shows something at its own size.
-    ///
-    /// Not built in: see [Icons that aren't built in](Self#icons-that-arent-built-in).
-    pub const ZOOM_ORIGINAL: IconRole = IconRole("zoom-original");
-    /// Shows something as large as fits.
-    ///
-    /// Not built in: see [Icons that aren't built in](Self#icons-that-arent-built-in).
-    pub const ZOOM_FIT_BEST: IconRole = IconRole("zoom-fit-best");
     /// Makes text bold.
     ///
     /// Not built in: see [Icons that aren't built in](Self#icons-that-arent-built-in).
@@ -351,6 +343,10 @@ impl IconRole {
         Self::WINDOW_MINIMIZE,
         Self::WINDOW_MAXIMIZE,
         Self::WINDOW_RESTORE,
+        Self::ZOOM_IN,
+        Self::ZOOM_OUT,
+        Self::ZOOM_ORIGINAL,
+        Self::ZOOM_FIT_BEST,
     ];
 
     /// An icon role named `name`, as in the freedesktop icon naming specification, such as an app's own.
@@ -396,6 +392,13 @@ impl ColorRole {
     /// Behind code inside other text, such as a command in a sentence. The text's colors should be readable on it. It
     /// isn't drawn on a highlight.
     pub const CODE_BACKGROUND: ColorRole = ColorRole("code.background");
+    /// Behind an image with transparent parts in an image view, as a checkerboard with
+    /// [`IMAGE_CHECK`](Self::IMAGE_CHECK), which says that they are transparent. Dark and light parts of an image should
+    /// both show on the two. Optional: a theme without it uses the background.
+    pub const IMAGE_BACKGROUND: ColorRole = ColorRole("background.image");
+    /// The other squares of the checkerboard behind an image. Optional: a theme without it has a plain
+    /// [`IMAGE_BACKGROUND`](Self::IMAGE_BACKGROUND).
+    pub const IMAGE_CHECK: ColorRole = ColorRole("background.image.check");
     /// The color roles every theme must define.
     pub const BUILT_IN: &[ColorRole] = &[
         Self::BACKGROUND,

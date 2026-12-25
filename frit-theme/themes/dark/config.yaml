@@ -14,6 +14,8 @@ colors:
   separator: "#3a3a3a"
   link: "#83bce2"
   code.background: "#222222"
+  background.image: "#6e6e6e"
+  background.image.check: "#606060"
 metrics:
   grid: 4
   spacing.related: 8
@@ -373,3 +375,7 @@ icons:
   window-minimize: icons/window-minimize.svg
   window-maximize: icons/window-maximize.svg
   window-restore: icons/window-restore.svg
+  zoom-in: icons/zoom-in.svg
+  zoom-out: icons/zoom-out.svg
+  zoom-original: icons/zoom-original.svg
+  zoom-fit-best: icons/zoom-fit-best.svg
