@@ -279,13 +279,15 @@ impl Gui {
     ///
     /// `alternative` is the command that does the same without a pointer, such as Copy for dragging items out of a list
     /// to paste elsewhere: dragging is never the only way to do something (DESIGN.md, principle 7). Nothing happens if
-    /// it is disabled, if no widget has captured the pointer, or if a drag is already in progress. The widget the drag
-    /// starts from, and the nodes around it, don't accept it: dropping something back where it came from does nothing.
+    /// it is disabled, if no widget has captured the pointer with the primary button, or if a drag is already in
+    /// progress. The widget the drag starts from, and the nodes around it, don't accept it: dropping something back
+    /// where it came from does nothing.
     ///
     /// The GUI runs the drag itself, inside the window, unless the host runs drags
     /// ([`HostCapabilities::platform_drags`]), which lets them leave the window.
     pub fn start_drag(&mut self, alternative: CommandId, data: DragData) {
-        if self.drag.is_some() || self.captured.is_none() || !alternative.is_enabled(self) {
+        let held = self.captured.is_some() && self.capture_button == PointerButton::Primary;
+        if self.drag.is_some() || !held || !alternative.is_enabled(self) {
             return;
         }
         // The widget that started the drag no longer follows the pointer, and nothing shows hover while it drags.

@@ -101,6 +101,15 @@ impl<'a> InputContext<'a> {
     pub fn request_timer(&mut self, delay: std::time::Duration) {
         self.executor.request_timer(delay);
     }
+    /// Captures the pointer with the press of a button other than the primary one, which this widget is consuming,
+    /// until that button is released, for a widget that is dragged with the middle button too, as a 3D view is. A press
+    /// of the primary button always captures, without this.
+    ///
+    /// Leave the secondary button alone: its press opens the context menu. Does nothing for another event than a press,
+    /// if the widget doesn't consume it, or if the pointer is captured already.
+    pub fn capture_pointer(&mut self) {
+        self.executor.capture = self.executor.current.map(|widget| widget.node);
+    }
     /// Starts dragging `data` from this widget, which has captured the pointer with a press of the primary button and
     /// seen it move at least [`drag_distance`](Self::drag_distance) since. `alternative` is the command that does the
     /// same without a pointer, and the drag starts only if it is enabled. See [`Gui::start_drag`].

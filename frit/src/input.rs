@@ -249,8 +249,9 @@ pub struct GuiInput {
     /// The widget above it that consumed the event is inside this one, such as a button in a panel. Always `false`
     /// while a widget has captured the pointer.
     pub taken_inside: bool,
-    /// This widget has captured the pointer: it consumed a press of the primary button, and the button hasn't been
-    /// released yet. It sees every pointer event first, wherever the pointer is, including the release.
+    /// This widget has captured the pointer: it consumed a press of the primary button, or of another one it asked to
+    /// capture with ([`InputContext::capture_pointer`]), and the button hasn't been released yet. It sees every
+    /// pointer event first, wherever the pointer is, including the release.
     pub captured: bool,
     /// This widget has keyboard focus, and is seeing a key or text event as the focused widget, before anyone else.
     /// Widgets handle the keys that operate them (Space for a button, arrow keys for a slider) only when this is set.
@@ -297,6 +298,10 @@ pub enum CursorIcon {
     NotAllowed,
     /// Something can be moved in any direction.
     Move,
+    /// An open hand: what is under the pointer can be dragged around in place, such as a map or a 3D model.
+    Grab,
+    /// A closed hand, while what [`Grab`](Self::Grab) offered is dragged.
+    Grabbing,
     /// What is being dragged would be copied here if it were dropped.
     Copy,
     /// What is being dragged can't be dropped here.
@@ -667,7 +672,8 @@ impl Gui {
     ///
     /// - A widget that consumes a press of the primary button **captures** the pointer until the button is released. It
     ///   sees each pointer event first, with [`GuiInput::captured`] set, and everyone else sees it blocked. Pressing
-    ///   the primary button on a [focusable](Widget::focusable) widget also focuses it.
+    ///   the primary button on a [focusable](Widget::focusable) widget also focuses it. A press of another button
+    ///   captures only if the widget asks ([`InputContext::capture_pointer`]).
     /// - **Key events** go first to the [focused](Self::focused) widget, with [`GuiInput::focused`] set, then to its
     ///   ancestors, so containers and popups can handle keys such as Escape. If none of them consumes it, Tab and
     ///   Shift+Tab move the focus, or the shortcut of an enabled [`Command`] runs it (unless a modal popup is open).
@@ -759,7 +765,7 @@ impl Gui {
         if !captured {
             handled |= self.open_context_menu_on_press(&kind, hit, &mut executor);
         }
-        self.update_capture(&kind, hit, captured);
+        self.update_capture(&kind, hit, captured, executor.capture.take());
         if let Some(forward) = move_focus {
             self.move_focus(forward);
         }
@@ -974,17 +980,25 @@ impl Gui {
         executor.queue_context_menu(owner, at);
         true
     }
-    /// Releases the pointer when the primary button is released, or, when it is pressed, gives the capture to the
-    /// widget it `hit` and the focus to it if it is focusable.
-    fn update_capture(&mut self, kind: &InputKind, hit: Option<NodeId>, captured: bool) {
-        if captured && kind.is_primary_up() {
+    /// Releases the pointer when the button that captured it is released, or, when one is pressed, gives the capture to
+    /// the widget it `hit`, if the button is the primary one or the widget `asked` for it. The primary button also
+    /// gives it the focus if it is focusable.
+    fn update_capture(&mut self, kind: &InputKind, hit: Option<NodeId>, captured: bool, asked: Option<NodeId>) {
+        if captured && matches!(kind, InputKind::PointerUp { button } if *button == self.capture_button) {
             self.captured = None;
             // A slider that was dragged shows the state again.
             self.state_changed();
-        } else if !captured && kind.is_primary_down() {
+        } else if !captured
+            && let InputKind::PointerDown { button, .. } = kind
+            && (*button == PointerButton::Primary || (asked.is_some() && asked == hit))
+        {
             // The hit node consumed the press. A container without a widget doesn't capture, nor does a disabled
             // widget.
             self.captured = hit.filter(|id| self.nodes[*id].widget.is_some() && self.is_enabled(*id));
+            self.capture_button = *button;
+            if *button != PointerButton::Primary {
+                return;
+            }
             // Clicking a focusable widget focuses it. Either way, the focus indicator stops showing.
             let focused = hit.filter(|id| self.is_focusable(*id)).or(self.focused);
             self.set_focus_state(focused, false);
@@ -1028,8 +1042,9 @@ impl Gui {
     pub fn focused(&self) -> Option<NodeId> {
         self.focused
     }
-    /// The widget that captured the pointer by using a press of the primary button, until the button is released. A
-    /// drag from a widget keeps it until the drag ends. See [`GuiInput::captured`].
+    /// The widget that captured the pointer by using a press of the primary button (or of another it asked to capture
+    /// with), until the button is released. A drag from a widget keeps it until the drag ends. See
+    /// [`GuiInput::captured`].
     pub fn pointer_capture(&self) -> Option<NodeId> {
         self.captured.or(self.drag_source)
     }

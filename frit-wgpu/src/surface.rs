@@ -5,8 +5,8 @@ use frit_color::Rgba;
 use crate::{Gpu, TargetSize};
 
 /// Asks `adapter` for the device and queue that a desktop backend draws with: no optional features, the limits of
-/// WebGL 2 with the adapter's texture sizes (so that images the size of the screen fit), and a preference for using
-/// little memory.
+/// WebGL 2 with the adapter's texture and buffer sizes (so that images the size of the screen and large 3D models fit),
+/// and a preference for using little memory.
 ///
 /// # Errors
 ///
@@ -19,7 +19,11 @@ pub async fn request_device(
         .request_device(&wgpu::DeviceDescriptor {
             label,
             required_features: wgpu::Features::empty(),
-            required_limits: wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits()),
+            required_limits: wgpu::Limits {
+                // Large models have more vertices than the default allows.
+                max_buffer_size: adapter.limits().max_buffer_size,
+                ..wgpu::Limits::downlevel_webgl2_defaults().using_resolution(adapter.limits())
+            },
             default_queue: wgpu::QueueDescriptor::default(),
             experimental_features: wgpu::ExperimentalFeatures::disabled(),
             memory_hints: wgpu::MemoryHints::MemoryUsage,

@@ -184,6 +184,12 @@ impl Texture {
         mipmaps.generate(gpu, &texture.texture);
         texture
     }
+    /// A texture the caller created and draws into itself, to be sampled with `config`. It must be a 2D texture of one
+    /// layer, not multisampled, in a format that can be filtered, with the `TEXTURE_BINDING` usage.
+    pub fn from_wgpu(gpu: Gpu, config: &TextureConfig, texture: wgpu::Texture) -> Self {
+        let bind_group = Self::create_bind_group(gpu, config, &texture);
+        Texture { texture, bind_group }
+    }
     /// The width in texels.
     pub fn width(&self) -> u32 {
         self.texture.width()

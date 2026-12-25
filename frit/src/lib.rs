@@ -444,6 +444,8 @@ pub struct Gui {
     pointer_inside: bool,
     /// The node that captured the pointer, until the primary button is released.
     captured: Option<NodeId>,
+    /// The button whose press captured the pointer, while a widget has it.
+    capture_button: PointerButton,
     focused: Option<NodeId>,
     focus_visible: bool,
     /// Whether the window has the keyboard, so that the focus shows.
@@ -509,6 +511,7 @@ impl Gui {
             pointer_surface: None,
             pointer_inside: false,
             captured: None,
+            capture_button: PointerButton::Primary,
             focused: None,
             focus_visible: false,
             window_active: true,

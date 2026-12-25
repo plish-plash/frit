@@ -500,6 +500,56 @@ fn press_captures_until_release() {
 }
 
 #[test]
+fn another_button_captures_only_if_asked() {
+    struct Dragged(bool, Rc<Cell<bool>>);
+    impl Widget for Dragged {
+        fn measure(&mut self, _: PhysicalSizeLimit, _: &mut LayoutContext) -> PhysicalSize {
+            PhysicalSize::new(10, 10)
+        }
+        fn input(&mut self, input: &GuiInput, context: &mut InputContext) -> InputAction {
+            self.1.set(input.captured);
+            if self.0 && matches!(input.event, InputKind::PointerDown { .. }) {
+                context.capture_pointer();
+            }
+            Probe::block_over(input, context.area())
+        }
+        fn draw(&mut self, _: &mut DrawContext) {}
+        fn focusable(&self) -> bool {
+            true
+        }
+    }
+    let middle = |pressed| {
+        InputEvent::MouseButton(Mouse {
+            button: PointerButton::Middle,
+            pressed,
+        })
+    };
+    let mut gui = test_gui();
+    let captured = Rc::new(Cell::new(false));
+    let asks = gui.create_widget(Style::default(), Dragged(true, captured.clone()));
+    let silent = gui.create_widget(Style::default(), Dragged(false, Rc::default()));
+    column_gui(&mut gui, &[asks.into(), silent.into()]);
+
+    send(&mut gui, motion(1, 15));
+    send(&mut gui, middle(true));
+    assert_eq!(gui.pointer_capture(), None);
+    send(&mut gui, middle(false));
+
+    send(&mut gui, motion(1, 1));
+    send(&mut gui, middle(true));
+    assert_eq!(gui.pointer_capture(), Some(asks.into()));
+    assert_eq!(gui.focused(), None, "only the primary button moves the focus");
+    // The other buttons don't end it, and it follows the pointer outside.
+    send(&mut gui, press());
+    send(&mut gui, release());
+    send(&mut gui, motion(1, 100));
+    assert!(captured.get());
+    assert_eq!(gui.pointer_capture(), Some(asks.into()));
+    send(&mut gui, middle(false));
+    assert_eq!(gui.pointer_capture(), None);
+}
+
+#[test]
 fn passing_widgets_dont_capture() {
     let mut gui = test_gui();
     let log = Log::default();

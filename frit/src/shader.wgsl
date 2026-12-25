@@ -1,3 +1,8 @@
+// What a quad's texture holds, as in `QuadKind` (render.rs): colors with straight alpha, the coverage of a template's
+// parts, or colors premultiplied by their alpha.
+const KIND_TEMPLATE: u32 = 1u;
+const KIND_PREMULTIPLIED: u32 = 2u;
+
 struct VertexInput {
     @builtin(vertex_index) vertex_idx: u32,
     @location(0) rect: vec4i,
@@ -7,8 +12,8 @@ struct VertexInput {
     @location(3) color1: vec4f,
     @location(4) color2: vec4f,
     @location(5) color3: vec4f,
-    // Non-zero for a template.
-    @location(6) is_template: u32,
+    // One of the KIND constants.
+    @location(6) kind: u32,
 }
 
 struct VertexOutput {
@@ -18,7 +23,7 @@ struct VertexOutput {
     @location(2) @interpolate(flat) color1: vec4f,
     @location(3) @interpolate(flat) color2: vec4f,
     @location(4) @interpolate(flat) color3: vec4f,
-    @location(5) @interpolate(flat) is_template: u32,
+    @location(5) @interpolate(flat) kind: u32,
     // The mip level to sample a texture that isn't a template at.
     @location(6) @interpolate(flat) level: f32,
 }
@@ -57,7 +62,7 @@ fn vs_main(in_vert: VertexInput) -> VertexOutput {
     out_vert.color1 = in_vert.color1;
     out_vert.color2 = in_vert.color2;
     out_vert.color3 = in_vert.color3;
-    out_vert.is_template = in_vert.is_template;
+    out_vert.kind = in_vert.kind;
     // Quads aren't rotated, so the whole quad has the same texels per pixel. Textures without mip levels are sampled at
     // their only one.
     let texels = abs(in_vert.uv.zw - in_vert.uv.xy) * vec2f(textureDimensions(tex));
@@ -75,7 +80,7 @@ fn linear_to_srgb(linear: vec3f) -> vec3f {
 @fragment
 fn fs_main(in_frag: VertexOutput) -> @location(0) vec4f {
     var color = in_frag.color0;
-    if in_frag.is_template != 0u {
+    if in_frag.kind == KIND_TEMPLATE {
         // Each channel is how much of one part covers the pixel. The parts don't overlap, so their colors, weighted by
         // coverage and premultiplied by their alpha, add up.
         let coverage = textureSampleLevel(tex, sam, in_frag.uv, 0.0);
@@ -86,7 +91,11 @@ fn fs_main(in_frag: VertexOutput) -> @location(0) vec4f {
         let premultiplied = (colors * weights).rgb;
         color = vec4f(premultiplied / max(alpha, 1e-6), alpha);
     } else if in_frag.uv.x >= -1.0 {
-        color *= textureSampleLevel(tex, sam, in_frag.uv, in_frag.level);
+        var texel = textureSampleLevel(tex, sam, in_frag.uv, in_frag.level);
+        if in_frag.kind == KIND_PREMULTIPLIED {
+            texel = vec4f(texel.rgb / max(texel.a, 1e-6), texel.a);
+        }
+        color *= texel;
     }
     if params.encode_srgb != 0u {
         color = vec4f(linear_to_srgb(color.rgb), color.a);

@@ -283,6 +283,8 @@ pub fn winit_cursor(cursor: CursorIcon) -> winit::window::CursorIcon {
         CursorIcon::Text => W::Text,
         CursorIcon::NotAllowed => W::NotAllowed,
         CursorIcon::Move => W::Move,
+        CursorIcon::Grab => W::Grab,
+        CursorIcon::Grabbing => W::Grabbing,
         CursorIcon::Copy => W::Copy,
         CursorIcon::NoDrop => W::NoDrop,
         CursorIcon::ResizeHorizontal => W::EwResize,

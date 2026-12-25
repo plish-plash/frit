@@ -97,7 +97,8 @@ pub trait Widget: Upcast + 'static {
     /// Called for every event routed through the tree, on every visible node, including events another widget has
     /// already consumed ([`GuiInput::blocked`]), so the widget can clear its hover state. Hit-test with
     /// [`GuiInput::pointer_over`], against the widget's [`area`](InputContext::area) (usually its `content_rect`).
-    /// Consuming a press of the primary button captures the pointer until it is released (see [`Gui::handle_input`]).
+    /// Consuming a press of the primary button captures the pointer until it is released (see [`Gui::handle_input`]),
+    /// and so does one of another button if the widget asks ([`InputContext::capture_pointer`]).
     /// To run app code, [queue](InputContext::queue) an event on `context`. When the widget's appearance changes, call
     /// [`InputContext::request_redraw`], and when its measured size may change, [`InputContext::request_layout`].
     ///

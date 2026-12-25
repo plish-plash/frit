@@ -64,8 +64,19 @@ struct QuadInstance {
     uv: UvRect,
     /// The color the texture is multiplied by, or for a template, the color of each channel.
     colors: [Rgba; 4],
-    /// Non-zero for a template.
-    template: u32,
+    /// A [`QuadKind`], as a number.
+    kind: u32,
+}
+
+/// What the texture of a quad holds. The shader has the same numbers.
+#[derive(Clone, Copy)]
+enum QuadKind {
+    /// Colors with straight alpha, or nothing if the quad is a solid color.
+    Color = 0,
+    /// The coverage of a template's parts.
+    Template = 1,
+    /// Colors premultiplied by their alpha.
+    Premultiplied = 2,
 }
 
 impl From<Quad> for QuadInstance {
@@ -74,7 +85,7 @@ impl From<Quad> for QuadInstance {
             rect: quad.rect,
             uv: quad.uv,
             colors: [quad.color, Rgba::NONE, Rgba::NONE, Rgba::NONE],
-            template: 0,
+            kind: QuadKind::Color as u32,
         }
     }
 }
@@ -85,7 +96,7 @@ impl From<TemplateQuad> for QuadInstance {
             rect: quad.rect,
             uv: quad.uv,
             colors: [colors.fill, colors.border, colors.highlight, colors.shadow],
-            template: 1,
+            kind: QuadKind::Template as u32,
         }
     }
 }
@@ -569,8 +580,9 @@ impl<'a> GuiRenderer<'a> {
     pub fn scale(&self) -> ScaleFactor {
         self.scale
     }
-    /// Whether any of `rect`, in layout coordinates, is inside the scroll areas around it.
-    pub(crate) fn shows(&self, rect: PhysicalRect) -> bool {
+    /// Whether any of `rect`, in layout coordinates, is in view in the scroll areas around it. A widget can skip costly
+    /// work for what isn't; quads that aren't in view needn't be left out.
+    pub fn shows(&self, rect: PhysicalRect) -> bool {
         let region = self.region();
         (region.clip).is_none_or(|clip| clip.intersects(&rect.translate(region.offset)))
     }
@@ -629,6 +641,27 @@ impl<'a> GuiRenderer<'a> {
     /// [`GuiResources::texture_config`], for example by [`GuiResources::upload_bitmap`].
     pub fn draw_quad(&mut self, texture: &Texture, quad: Quad) {
         self.push_quad(texture.bind_group().clone(), quad.into());
+    }
+    /// Draws a quad as [`draw_quad`](Self::draw_quad) does, from a texture whose colors are premultiplied by their
+    /// alpha: what blending over a transparent background leaves in one that was drawn into.
+    pub fn draw_premultiplied_quad(&mut self, texture: &Texture, quad: Quad) {
+        let quad = QuadInstance {
+            kind: QuadKind::Premultiplied as u32,
+            ..quad.into()
+        };
+        self.push_quad(texture.bind_group().clone(), quad);
+    }
+    /// The device and queue the frame is drawn with, for a widget that draws into a texture of its own, as a
+    /// canvas does. Submit the work that draws it before [`Widget::draw`](crate::Widget::draw)
+    /// returns, and show it with [`wrap_texture`](Self::wrap_texture).
+    pub fn gpu(&self) -> Gpu<'a> {
+        self.gpu
+    }
+    /// Makes a texture that the widget created itself one it can draw quads from, with
+    /// [`draw_quad`](Self::draw_quad) or [`draw_premultiplied_quad`](Self::draw_premultiplied_quad). See
+    /// [`Texture::from_wgpu`] for what it must be, and [`upload_bitmap`](Self::upload_bitmap) for how long to keep it.
+    pub fn wrap_texture(&self, texture: wgpu::Texture) -> Texture {
+        Texture::from_wgpu(self.gpu, &self.resources.texture_config, texture)
     }
     fn push_quad(&mut self, texture: wgpu::BindGroup, mut quad: QuadInstance) {
         quad.rect = quad.rect.translate(self.scroll_offset());

@@ -201,6 +201,8 @@ pub struct EventExecutor {
     window_requests: Vec<WindowRequest>,
     /// The timers widgets asked for: when each widget's [`timer`](Widget::timer) is due.
     pub(crate) timers: Vec<(NodeId, web_time::Instant)>,
+    /// The widget that asked to capture the pointer with the press being routed.
+    pub(crate) capture: Option<NodeId>,
     /// The drag a widget started, with the command that does the same without a pointer.
     drag: Option<(CommandId, DragData)>,
 }

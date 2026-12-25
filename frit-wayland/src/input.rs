@@ -168,6 +168,8 @@ pub(crate) fn cursor_icon(cursor: CursorIcon) -> pointer::CursorIcon {
         CursorIcon::Text => C::Text,
         CursorIcon::NotAllowed => C::NotAllowed,
         CursorIcon::Move => C::Move,
+        CursorIcon::Grab => C::Grab,
+        CursorIcon::Grabbing => C::Grabbing,
         CursorIcon::Copy => C::Copy,
         CursorIcon::NoDrop => C::NoDrop,
         CursorIcon::ResizeHorizontal => C::EwResize,
