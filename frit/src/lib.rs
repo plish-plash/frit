@@ -237,6 +237,7 @@ mod text_atlas;
 mod text_layout;
 mod text_runs;
 mod theme;
+mod tiles;
 mod timer;
 mod tooltip;
 mod tree;

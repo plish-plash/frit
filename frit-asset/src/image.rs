@@ -140,14 +140,19 @@ impl Image {
         }
     }
     /// Renders the image stretched to `width` by `height` pixels, in its colors: an SVG is drawn at that size, and a
-    /// bitmap scaled (smoothly, and not at all if it has that size already). `None` if either is 0.
+    /// bitmap scaled smoothly (see [`Bitmap::reduced`]), and not at all if it has that size already. `None` if either
+    /// is 0.
     pub fn render(&self, width: u32, height: u32) -> Option<Bitmap> {
         match &*self.source {
             Source::Svg(svg) => svg.render(width, height),
-            Source::Bitmap(bitmap) if bitmap.size() == crate::BitmapSize::new(width, height) => Some(bitmap.clone()),
             Source::Bitmap(bitmap) => {
-                let source = to_pixmap(bitmap)?;
                 let mut pixmap = tiny_skia::Pixmap::new(width, height)?;
+                // A side that gets smaller is averaged, and one that gets larger interpolated.
+                let bitmap = bitmap.reduced(width, height);
+                if bitmap.size() == crate::BitmapSize::new(width, height) {
+                    return Some(bitmap);
+                }
+                let source = to_pixmap(&bitmap)?;
                 let transform = tiny_skia::Transform::from_scale(
                     width as f32 / bitmap.width() as f32,
                     height as f32 / bitmap.height() as f32,
@@ -174,7 +179,16 @@ impl Image {
         match &*self.source {
             Source::Svg(svg) => resvg::render(&svg.tree, transform, &mut pixmap.as_mut()),
             Source::Bitmap(bitmap) => {
-                let source = to_pixmap(bitmap)?;
+                // Averaged down to the whole pixels it takes, of which the rest of the scaling is little.
+                let reduced = bitmap.reduced(
+                    (natural.width * scale).ceil() as u32,
+                    (natural.height * scale).ceil() as u32,
+                );
+                let transform = transform.pre_scale(
+                    natural.width / reduced.width() as f32,
+                    natural.height / reduced.height() as f32,
+                );
+                let source = to_pixmap(&reduced)?;
                 pixmap.draw_pixmap(0, 0, source.as_ref(), &smooth(), transform, None);
             }
         }
@@ -254,7 +268,7 @@ impl fmt::Debug for Image {
     }
 }
 
-/// Smooth scaling, for bitmaps drawn at another size.
+/// Smooth scaling, for bitmaps drawn at a larger size.
 fn smooth() -> tiny_skia::PixmapPaint {
     tiny_skia::PixmapPaint {
         quality: tiny_skia::FilterQuality::Bicubic,

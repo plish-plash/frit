@@ -10,7 +10,8 @@
 //!
 //! - [`Gpu`] borrows the host's wgpu device and queue. Frit never creates a device: the host owns it.
 //! - [`Buffer`] and [`ResizableBuffer`] are vertex buffers typed by their element.
-//! - [`Texture`] pairs a wgpu texture with the bind group that samples it, created from a [`TextureConfig`].
+//! - [`Texture`] pairs a wgpu texture with the bind group that samples it, created from a [`TextureConfig`], and
+//!   [`MipmapPipeline`] fills the mip levels of one that is drawn smaller than it is.
 //! - [`draw`] has [`draw::NineSlice`] and [`draw::draw_border`], which turn a rectangle into quads through the
 //!   [`draw::DrawQuad`] trait.
 //! - [`SurfaceTarget`] presents frames to a window's surface, and [`request_device`] asks for the device to draw them
@@ -50,6 +51,7 @@
 #![warn(missing_docs)]
 
 pub mod draw;
+mod mipmap;
 mod surface;
 mod texture;
 
@@ -59,7 +61,7 @@ use bytemuck::Pod;
 use euclid::point2;
 pub use wgpu;
 
-pub use crate::{surface::*, texture::*};
+pub use crate::{mipmap::MipmapPipeline, surface::*, texture::*};
 
 /// The unit of texture coordinates, normalized so that 0 to 1 covers the whole texture.
 pub struct Uv;

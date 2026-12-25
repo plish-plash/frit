@@ -19,6 +19,8 @@ struct VertexOutput {
     @location(3) @interpolate(flat) color2: vec4f,
     @location(4) @interpolate(flat) color3: vec4f,
     @location(5) @interpolate(flat) is_template: u32,
+    // The mip level to sample a texture that isn't a template at.
+    @location(6) @interpolate(flat) level: f32,
 }
 
 struct Params {
@@ -56,6 +58,11 @@ fn vs_main(in_vert: VertexInput) -> VertexOutput {
     out_vert.color2 = in_vert.color2;
     out_vert.color3 = in_vert.color3;
     out_vert.is_template = in_vert.is_template;
+    // Quads aren't rotated, so the whole quad has the same texels per pixel. Textures without mip levels are sampled at
+    // their only one.
+    let texels = abs(in_vert.uv.zw - in_vert.uv.xy) * vec2f(textureDimensions(tex));
+    let texels_per_pixel = texels / max(vec2f(in_vert.rect.zw - in_vert.rect.xy), vec2f(1.0));
+    out_vert.level = log2(max(max(texels_per_pixel.x, texels_per_pixel.y), 1.0));
     return out_vert;
 }
 
@@ -79,7 +86,7 @@ fn fs_main(in_frag: VertexOutput) -> @location(0) vec4f {
         let premultiplied = (colors * weights).rgb;
         color = vec4f(premultiplied / max(alpha, 1e-6), alpha);
     } else if in_frag.uv.x >= -1.0 {
-        color *= textureSampleLevel(tex, sam, in_frag.uv, 0.0);
+        color *= textureSampleLevel(tex, sam, in_frag.uv, in_frag.level);
     }
     if params.encode_srgb != 0u {
         color = vec4f(linear_to_srgb(color.rgb), color.a);

@@ -1,4 +1,4 @@
-use std::{collections::HashMap, num::NonZeroU64, ops::Range, rc::Rc};
+use std::{borrow::Cow, collections::HashMap, num::NonZeroU64, ops::Range, rc::Rc, sync::OnceLock};
 
 use bytemuck::{Pod, Zeroable};
 /// The geometry library that frit's sizes, positions and rectangles are types of (such as [`PhysicalRect`], and
@@ -9,7 +9,7 @@ use frit_asset::{Bitmap, Image};
 use frit_layout::{PhysicalPoint, PhysicalRect, PhysicalVector, ScaleFactor};
 use frit_theme::{PartColors, TextBrush};
 pub use frit_wgpu::{Gpu, TargetSize, Texture, TextureConfig, TextureRect, TextureSize, Uv, UvRect, wgpu};
-use frit_wgpu::{ResizableBuffer, draw::DrawQuad};
+use frit_wgpu::{MipmapPipeline, ResizableBuffer, draw::DrawQuad};
 use parley::Layout;
 
 pub use crate::text_atlas::{TextAtlas, TextQuad};
@@ -18,6 +18,7 @@ use crate::{
     glyph::GlyphImage,
     glyph_atlas::{AtlasKey, GlyphAtlas, WhenFull},
     icon_provider::IconLookup,
+    tiles::Tile,
 };
 
 /// A rectangle drawn by the GUI pipeline: a region of a texture, multiplied by a color.
@@ -219,6 +220,10 @@ pub struct GuiResources {
     texture_config: TextureConfig,
     quad_pipeline: QuadPipeline,
     glyph_atlas: GlyphAtlas,
+    /// Fills the smaller copies that bitmaps are drawn from when they are scaled down. Created for the first bitmap.
+    mipmaps: OnceLock<MipmapPipeline>,
+    /// The longest side of an image's textures (see [`MAX_TEXTURE_SIZE`]).
+    max_texture_size: u32,
     /// The textures of images too large for the glyph atlas, by image id and size (0 by 0 for a bitmap, which is
     /// uploaded at its own size).
     images: HashMap<(u64, u32, u32), ImageTexture>,
@@ -226,9 +231,15 @@ pub struct GuiResources {
     frame: u64,
 }
 
-/// The texture of an image drawn by [`GuiRenderer::draw_image`], and the frame it was last drawn in.
+/// The longest side of the textures images are drawn from, if the device allows it. Larger ones than this would be
+/// possible on most devices, but they take hundreds of megabytes each, and the parts of an image out of view needn't be
+/// uploaded.
+const MAX_TEXTURE_SIZE: u32 = 8192;
+
+/// The textures of an image drawn by [`GuiRenderer::draw_image`], and the frame it was last drawn in.
 struct ImageTexture {
-    texture: Texture,
+    /// The texture of each tile, row by row, once it has been in view. Images that fit in a texture have one tile.
+    tiles: Vec<Option<Texture>>,
     used: u64,
 }
 
@@ -244,6 +255,8 @@ impl GuiResources {
             texture_config,
             quad_pipeline,
             glyph_atlas,
+            mipmaps: OnceLock::new(),
+            max_texture_size: gpu.device.limits().max_texture_dimension_2d.min(MAX_TEXTURE_SIZE),
             images: HashMap::new(),
             frame: 0,
         }
@@ -260,15 +273,41 @@ impl GuiResources {
     pub fn texture_config(&self) -> &TextureConfig {
         &self.texture_config
     }
-    /// Uploads `bitmap` to a new texture that can be drawn with [`GuiRenderer::draw_quad`].
+    /// Uploads `bitmap` to a new texture that can be drawn with [`GuiRenderer::draw_quad`], smoothly also when it is
+    /// drawn smaller than it is. A bitmap larger than a texture can be on the device, or than 8192 pixels on a side, is
+    /// scaled down to that ([`GuiRenderer::draw_image`] draws one in full detail).
     pub fn upload_bitmap(&self, gpu: Gpu, bitmap: &Bitmap) -> Texture {
-        Texture::new_with_data(
+        let size = self.limit_size(bitmap.size().width, bitmap.size().height);
+        let bitmap = if bitmap.size().to_tuple() == size {
+            Cow::Borrowed(bitmap)
+        } else {
+            Cow::Owned(bitmap.reduced(size.0, size.1))
+        };
+        let size = bitmap.size();
+        self.upload_part(gpu, &bitmap, 0..size.width, 0..size.height)
+    }
+    /// Uploads the pixels of `bitmap` in `columns` and `rows`, which must fit in a texture.
+    fn upload_part(&self, gpu: Gpu, bitmap: &Bitmap, columns: Range<u32>, rows: Range<u32>) -> Texture {
+        let mipmaps = (self.mipmaps).get_or_init(|| MipmapPipeline::new(gpu, wgpu::TextureFormat::Rgba8UnormSrgb));
+        let stride = bitmap.size().width * 4;
+        Texture::new_with_mipmaps(
             gpu,
             &self.texture_config,
-            bitmap.size().cast_unit(),
-            wgpu::TextureFormat::Rgba8UnormSrgb,
+            mipmaps,
+            TextureSize::new(columns.end - columns.start, rows.end - rows.start),
             bitmap.data(),
+            rows.start as u64 * stride as u64 + columns.start as u64 * 4,
+            stride,
         )
+    }
+    /// `width` by `height`, scaled down to fit in a texture if it doesn't.
+    fn limit_size(&self, width: u32, height: u32) -> (u32, u32) {
+        let (longest, max) = (width.max(height) as u64, self.max_texture_size as u64);
+        if longest <= max {
+            return (width, height);
+        }
+        let limit = |side: u32| ((side as u64 * max / longest) as u32).max(1);
+        (limit(width), limit(height))
     }
     /// Uploads a theme's atlas. Its channels are coverage, not colors, so they are stored as they are, without sRGB
     /// decoding.
@@ -576,7 +615,8 @@ impl<'a> GuiRenderer<'a> {
     /// Uploads `bitmap` to a texture for [`draw_quad`](Self::draw_quad), for a widget that draws a texture of its own.
     /// Keep the texture and draw it in later frames, along with the [`target_format`](Self::target_format) it was
     /// uploaded for: a host that renders to targets of another format draws with other resources, which need their own
-    /// texture. To draw an [`Image`], [`draw_image`](Self::draw_image) does this itself.
+    /// texture. A bitmap too large for a texture is scaled down (see [`GuiResources::upload_bitmap`]). To draw an
+    /// [`Image`], [`draw_image`](Self::draw_image) does this itself.
     pub fn upload_bitmap(&mut self, bitmap: &Bitmap) -> Texture {
         self.resources.upload_bitmap(self.gpu, bitmap)
     }
@@ -642,8 +682,11 @@ impl<'a> GuiRenderer<'a> {
     /// An SVG is rendered at the size it is drawn, so it is sharp at any scale, and a bitmap is scaled. Small images
     /// (up to [`ATLAS_IMAGE_SIZE`](Self::ATLAS_IMAGE_SIZE) pixels on their longer side) are rendered into the glyph
     /// atlas once for each size, and drawn with the text, so many of them, such as the icons of a grid of files, cost
-    /// little. Larger ones get a texture of their own, kept while they are drawn in every frame: a bitmap's at its own
-    /// size, scaled when drawn, and an SVG's at the size it is drawn.
+    /// little. Larger ones get textures of their own, kept while the image is drawn in every frame.
+    ///
+    /// A bitmap is uploaded at its own size, however large: one larger than a texture can be is split into several, of
+    /// which only those in view are uploaded. An SVG drawn larger than 8192 pixels on a side (or than a texture can be,
+    /// if that is less) is rendered at that size and stretched.
     pub fn draw_image(&mut self, image: &Image, rect: PhysicalRect) {
         if rect.is_empty() {
             return;
@@ -659,40 +702,75 @@ impl<'a> GuiRenderer<'a> {
             return;
         }
         // A bitmap is uploaded once at its own size, whatever size it is drawn at.
-        let key = match image.bitmap() {
-            Some(_) => (image.id(), 0, 0),
-            None => (image.id(), width, height),
-        };
-        let resources = &mut *self.resources;
-        let frame = resources.frame;
-        let texture = match resources.images.entry(key) {
-            std::collections::hash_map::Entry::Occupied(entry) => entry.into_mut(),
-            std::collections::hash_map::Entry::Vacant(entry) => {
-                let bitmap = match image.bitmap() {
-                    Some(bitmap) => std::borrow::Cow::Borrowed(bitmap),
-                    None => match image.render(width, height) {
-                        Some(bitmap) => std::borrow::Cow::Owned(bitmap),
-                        None => return,
-                    },
-                };
-                let texture = Texture::new_with_data(
-                    self.gpu,
-                    &resources.texture_config,
-                    bitmap.size().cast_unit(),
-                    wgpu::TextureFormat::Rgba8UnormSrgb,
-                    bitmap.data(),
-                );
-                entry.insert(ImageTexture { texture, used: frame })
+        let max = self.resources.max_texture_size;
+        let (key, (image_width, image_height)) = match image.bitmap() {
+            Some(bitmap) => ((image.id(), 0, 0), bitmap.size().to_tuple()),
+            None => {
+                let size = self.resources.limit_size(width, height);
+                ((image.id(), size.0, size.1), size)
             }
         };
-        texture.used = frame;
-        let bind_group = texture.texture.bind_group().clone();
-        let quad = Quad {
-            rect: rect.to_box2d(),
-            uv: UvRect::new(point2(0.0, 0.0), point2(1.0, 1.0)),
-            color: Rgba::WHITE,
-        };
-        self.push_quad(bind_group, quad.into());
+        if image_width == 0 || image_height == 0 {
+            return;
+        }
+        let (columns, rows) = (Tile::split(image_width, max), Tile::split(image_height, max));
+        let frame = self.resources.frame;
+        let entry = self.resources.images.entry(key).or_insert_with(|| ImageTexture {
+            tiles: vec![None; columns.len() * rows.len()],
+            used: frame,
+        });
+        // Also if no tile is in view, so that those that were are kept.
+        entry.used = frame;
+        for (y, row) in rows.iter().enumerate() {
+            let Some((y_edges, v)) = row.place(image_height, rect.height()) else {
+                continue;
+            };
+            for (x, column) in columns.iter().enumerate() {
+                let Some((x_edges, u)) = column.place(image_width, rect.width()) else {
+                    continue;
+                };
+                let tile_rect = Box2D::new(point2(x_edges.start, y_edges.start), point2(x_edges.end, y_edges.end))
+                    .translate(rect.origin.to_vector());
+                if !self.shows(tile_rect.to_rect()) {
+                    continue;
+                }
+                let index = y * columns.len() + x;
+                let texture = match self.resources.images[&key].tiles[index].clone() {
+                    Some(texture) => texture,
+                    None => {
+                        let texture = match image.bitmap() {
+                            Some(bitmap) => {
+                                self.resources
+                                    .upload_part(self.gpu, bitmap, column.stored.clone(), row.stored.clone())
+                            }
+                            None => {
+                                let Some(bitmap) = image.render(image_width, image_height) else {
+                                    return;
+                                };
+                                // Never drawn smaller than it is rendered, so it needs no mip levels.
+                                Texture::new_with_data(
+                                    self.gpu,
+                                    &self.resources.texture_config,
+                                    bitmap.size().cast_unit(),
+                                    wgpu::TextureFormat::Rgba8UnormSrgb,
+                                    bitmap.data(),
+                                )
+                            }
+                        };
+                        if let Some(entry) = self.resources.images.get_mut(&key) {
+                            entry.tiles[index] = Some(texture.clone());
+                        }
+                        texture
+                    }
+                };
+                let quad = Quad {
+                    rect: tile_rect,
+                    uv: UvRect::new(point2(u.start, v.start), point2(u.end, v.end)),
+                    color: Rgba::WHITE,
+                };
+                self.draw_quad(&texture, quad);
+            }
+        }
     }
     /// The image the GUI's [`IconProvider`](crate::IconProvider) gives for the first of `names` it has, each falling
     /// back along its dashes before the next, to be drawn `size` logical pixels square in its colors (see

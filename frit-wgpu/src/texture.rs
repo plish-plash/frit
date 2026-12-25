@@ -1,6 +1,6 @@
 use wgpu::util::DeviceExt;
 
-use crate::Gpu;
+use crate::{Gpu, MipmapPipeline};
 
 /// A size in texels.
 pub type TextureSize = euclid::Size2D<u32, Texture>;
@@ -18,6 +18,7 @@ pub struct TextureConfig {
 
 impl TextureConfig {
     /// Creates the layout and a sampler with the given filter (`Linear` for smooth scaling, `Nearest` for pixel art).
+    /// With `Linear`, textures with mip levels are filtered between those too.
     pub fn new(gpu: Gpu, filter: wgpu::FilterMode) -> Self {
         use wgpu::*;
         let bind_group_layout = gpu.device.create_bind_group_layout(&BindGroupLayoutDescriptor {
@@ -45,7 +46,10 @@ impl TextureConfig {
             label: Some("frit texture sampler"),
             mag_filter: filter,
             min_filter: filter,
-            mipmap_filter: MipmapFilterMode::Nearest,
+            mipmap_filter: match filter {
+                FilterMode::Nearest => MipmapFilterMode::Nearest,
+                FilterMode::Linear => MipmapFilterMode::Linear,
+            },
             ..Default::default()
         });
         TextureConfig {
@@ -147,6 +151,38 @@ impl Texture {
         let texture = Self::create_texture_with_data(gpu.device, gpu.queue, size, format, data);
         let bind_group = Self::create_bind_group(gpu, config, &texture);
         Texture { texture, bind_group }
+    }
+    /// Creates a texture of `mipmaps`' format with mip levels, for an image that is also drawn smaller than it is, from
+    /// the texels of `data`, which starts `offset` bytes in and has `stride` bytes between the starts of rows.
+    ///
+    /// Submits the work that fills the levels to the queue. Texels written later with [`write_data`](Self::write_data) don't reach the smaller levels.
+    pub fn new_with_mipmaps(
+        gpu: Gpu,
+        config: &TextureConfig,
+        mipmaps: &MipmapPipeline,
+        size: TextureSize,
+        data: &[u8],
+        offset: u64,
+        stride: u32,
+    ) -> Self {
+        let texture = gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: None,
+            size: Self::convert_size(size),
+            mip_level_count: MipmapPipeline::level_count(size.width, size.height),
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: mipmaps.format(),
+            usage: wgpu::TextureUsages::TEXTURE_BINDING
+                | wgpu::TextureUsages::COPY_DST
+                | wgpu::TextureUsages::RENDER_ATTACHMENT,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        let bind_group = Self::create_bind_group(gpu, config, &texture);
+        let texture = Texture { texture, bind_group };
+        texture.write_data(gpu, TextureRect::from_size(size), data, offset, stride);
+        mipmaps.generate(gpu, &texture.texture);
+        texture
     }
     /// The width in texels.
     pub fn width(&self) -> u32 {
