@@ -2,6 +2,7 @@ mod action_bar;
 mod breadcrumbs;
 mod builder;
 mod button;
+mod canvas;
 mod document;
 mod dropdown;
 mod exclusive;
@@ -33,8 +34,8 @@ mod titlebar;
 mod tree;
 
 pub use self::{
-    action_bar::*, breadcrumbs::*, builder::*, button::*, document::*, dropdown::*, expander::*, feed::*, form::*,
-    group::*, label::*, list::*, more::*, paragraph::*, picture::*, popover_button::*, progress::*, scroll::*,
+    action_bar::*, breadcrumbs::*, builder::*, button::*, canvas::*, document::*, dropdown::*, expander::*, feed::*,
+    form::*, group::*, label::*, list::*, more::*, paragraph::*, picture::*, popover_button::*, progress::*, scroll::*,
     segmented::*, slider::*, spin::*, split::*, splitter::*, table::*, tabs::*, text::*, titlebar::*, tree::*,
 };
 pub(crate) use self::{exclusive::*, menu::*};

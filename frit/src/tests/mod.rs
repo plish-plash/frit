@@ -4,6 +4,7 @@ mod accessibility;
 mod action_bar;
 mod breadcrumbs;
 mod button;
+mod canvas;
 mod clipboard;
 mod command;
 mod context_menu;

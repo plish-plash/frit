@@ -652,7 +652,7 @@ impl<'a> GuiRenderer<'a> {
         self.push_quad(texture.bind_group().clone(), quad);
     }
     /// The device and queue the frame is drawn with, for a widget that draws into a texture of its own, as a
-    /// canvas does. Submit the work that draws it before [`Widget::draw`](crate::Widget::draw)
+    /// [`Canvas`](crate::Canvas) does. Submit the work that draws it before [`Widget::draw`](crate::Widget::draw)
     /// returns, and show it with [`wrap_texture`](Self::wrap_texture).
     pub fn gpu(&self) -> Gpu<'a> {
         self.gpu

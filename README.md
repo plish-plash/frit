@@ -100,6 +100,7 @@ cargo run -p frit-winit --example text            # a scroll area with long text
 cargo run -p frit-winit --example icons           # the built-in icons on buttons, and pictures
 cargo run -p frit-winit --example messages        # a stopwatch ticked by messages from another thread
 cargo run -p frit-winit --example embed           # a host with its own loop and scene, embedding the GUI
+cargo run -p frit-winit --example canvas          # a 3D model drawn with wgpu, to turn, zoom and click
 cargo run -p frit-winit --example custom_widget   # how to write a widget of your own, step by step
 ```
 
