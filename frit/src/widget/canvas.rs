@@ -214,14 +214,7 @@ pub struct Canvas<C> {
     drawn: Option<Drawn>,
     /// When the content asked to be drawn again.
     redraw_at: Option<Instant>,
-    /// Whether the pointer was over the canvas at the last event.
-    hovered: bool,
-    /// The button that holds the pointer.
-    held: Option<PointerButton>,
-    /// Whether the pointer moved far enough since the press for a drag.
-    dragged: bool,
-    /// Where the pointer was, up to which movement was reported.
-    pointer: PhysicalPoint,
+    pointer: PointerHold,
     /// The modifiers held at the last event, for the wheel, whose event has none.
     modifiers: Modifiers,
 }
@@ -257,24 +250,26 @@ impl<C: CanvasContent> Canvas<C> {
                 changed: true,
                 drawn: None,
                 redraw_at: None,
-                hovered: false,
-                held: None,
-                dragged: false,
-                pointer: PhysicalPoint::origin(),
+                pointer: PointerHold::default(),
                 modifiers: Modifiers::NONE,
             },
         }
     }
-    /// Passes `event` to the content. Returns whether it used it.
-    fn send(&mut self, event: CanvasEvent, moved: PhysicalVector, context: &mut InputContext) -> bool {
-        let area = context.area().content_rect;
+    /// Passes `event` to the content, while `held` holds the pointer. Returns whether it used it.
+    fn send(
+        &mut self,
+        event: CanvasEvent,
+        moved: PhysicalVector,
+        held: Option<PointerButton>,
+        context: &mut InputContext,
+    ) -> bool {
         let input = CanvasInput {
             event,
-            pointer: self.pointer,
+            pointer: self.pointer.pointer(),
             moved,
-            held: self.held,
+            held,
             modifiers: self.modifiers,
-            size: area.size,
+            size: context.area().content_rect.size,
         };
         let used = self.content.input(&input, context);
         if used {
@@ -283,71 +278,9 @@ impl<C: CanvasContent> Canvas<C> {
         }
         used
     }
-    /// Handles a pointer event.
-    fn pointer_input(&mut self, input: &GuiInput, context: &mut InputContext) -> InputAction {
-        let rect = context.area().content_rect;
-        if !input.captured {
-            // The capture can end without a release, such as when a dialog opens.
-            self.held = None;
-        }
-        let over = input.pointer_over(rect);
-        if !over && !input.captured {
-            if std::mem::take(&mut self.hovered) {
-                self.send(CanvasEvent::PointerLeave, PhysicalVector::zero(), context);
-            }
-            // The frame is part of the canvas, so that clicks don't fall through it.
-            return if input.pointer_over(context.area().border_rect()) {
-                InputAction::Block
-            } else {
-                InputAction::Pass
-            };
-        }
-        let pointer = input.pointer - rect.origin.to_vector();
-        let first = !std::mem::replace(&mut self.hovered, true);
-        let mut moved = PhysicalVector::zero();
-        if self.held.is_none() || self.dragged || self.is_drag(pointer, context) {
-            self.dragged = self.held.is_some();
-            // It didn't move here from where it left the canvas.
-            if !first {
-                moved = pointer - self.pointer;
-            }
-            self.pointer = pointer;
-        }
-        match &input.event {
-            InputKind::PointerMove => {
-                self.send(CanvasEvent::PointerMove, moved, context);
-            }
-            InputKind::PointerDown { button, clicks } => {
-                if self.held.is_none() && matches!(button, PointerButton::Primary | PointerButton::Middle) {
-                    self.held = Some(*button);
-                    self.dragged = false;
-                    context.capture_pointer();
-                }
-                let event = CanvasEvent::PointerDown {
-                    button: *button,
-                    clicks: *clicks,
-                };
-                self.send(event, PhysicalVector::zero(), context);
-            }
-            InputKind::PointerUp { button } => {
-                let ends = self.held == Some(*button);
-                let event = CanvasEvent::PointerUp {
-                    button: *button,
-                    click: ends && !self.dragged,
-                };
-                self.send(event, PhysicalVector::zero(), context);
-                if ends {
-                    self.held = None;
-                }
-            }
-            // The wheel comes to `wheel`, so that what isn't used scrolls something else.
-            _ => {}
-        }
-        InputAction::Block
-    }
-    /// Whether the pointer, now at `pointer`, was dragged from where the button was pressed.
-    fn is_drag(&self, pointer: PhysicalPoint, context: &InputContext) -> bool {
-        (pointer - self.pointer).to_f32().length() >= context.drag_distance()
+    /// Passes an event without movement to the content.
+    fn send_still(&mut self, event: CanvasEvent, context: &mut InputContext) -> bool {
+        self.send(event, PhysicalVector::zero(), self.pointer.held(), context)
     }
 }
 
@@ -374,22 +307,39 @@ impl<C: CanvasContent> Widget for Canvas<C> {
         }
         self.modifiers = input.modifiers;
         if input.event.is_pointer() {
-            return self.pointer_input(input, context);
+            match self.pointer.update(input, context) {
+                PointerAction::Moved(moved) => {
+                    self.send(CanvasEvent::PointerMove, moved, self.pointer.held(), context);
+                }
+                PointerAction::Down { button, clicks } => {
+                    self.send_still(CanvasEvent::PointerDown { button, clicks }, context);
+                }
+                PointerAction::Up { button, held, click } => {
+                    let event = CanvasEvent::PointerUp { button, click };
+                    self.send(event, PhysicalVector::zero(), held, context);
+                }
+                PointerAction::Outside { left: true } => {
+                    self.send_still(CanvasEvent::PointerLeave, context);
+                }
+                // The wheel comes to `wheel`, so that what isn't used scrolls something else.
+                PointerAction::Outside { left: false } | PointerAction::Other => {}
+            }
+            return PointerHold::blocks(input, context.area());
         }
         if input.focused
             && let Some(key) = input.event.key()
-            && self.send(CanvasEvent::Key(*key), PhysicalVector::zero(), context)
+            && self.send_still(CanvasEvent::Key(*key), context)
         {
             return InputAction::Block;
         }
         InputAction::Pass
     }
     fn wheel(&mut self, delta: WheelDelta, context: &mut InputContext) -> bool {
-        self.interactive && self.send(CanvasEvent::Wheel(delta), PhysicalVector::zero(), context)
+        self.interactive && self.send_still(CanvasEvent::Wheel(delta), context)
     }
     fn cursor(&self, pointer: PhysicalPoint, area: &Area) -> CursorIcon {
         let pointer = pointer - area.content_rect.origin.to_vector();
-        self.content.cursor(pointer, self.held)
+        self.content.cursor(pointer, self.pointer.held())
     }
     fn theme_changed(&mut self, _theme: &Theme) {
         self.changed = true;

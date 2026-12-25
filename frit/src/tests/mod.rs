@@ -22,6 +22,7 @@ mod follow;
 mod form;
 mod framing;
 mod group;
+mod image_view;
 mod input;
 mod list;
 mod more;

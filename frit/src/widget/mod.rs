@@ -10,6 +10,7 @@ mod expander;
 mod feed;
 mod form;
 mod group;
+mod image_view;
 mod label;
 mod list;
 mod list_core;
@@ -18,6 +19,7 @@ mod more;
 mod outline;
 mod paragraph;
 mod picture;
+mod pointer_hold;
 mod popover_button;
 mod progress;
 mod rows;
@@ -35,10 +37,11 @@ mod tree;
 
 pub use self::{
     action_bar::*, breadcrumbs::*, builder::*, button::*, canvas::*, document::*, dropdown::*, expander::*, feed::*,
-    form::*, group::*, label::*, list::*, more::*, paragraph::*, picture::*, popover_button::*, progress::*, scroll::*,
-    segmented::*, slider::*, spin::*, split::*, splitter::*, table::*, tabs::*, text::*, titlebar::*, tree::*,
+    form::*, group::*, image_view::*, label::*, list::*, more::*, paragraph::*, picture::*, popover_button::*,
+    progress::*, scroll::*, segmented::*, slider::*, spin::*, split::*, splitter::*, table::*, tabs::*, text::*,
+    titlebar::*, tree::*,
 };
-pub(crate) use self::{exclusive::*, menu::*};
+pub(crate) use self::{exclusive::*, menu::*, pointer_hold::*};
 use crate::*;
 
 /// Conversion to [`Any`], so that [`Gui`] can downcast widgets to their concrete type.
