@@ -184,9 +184,66 @@ fn setting_what_is_shown_does_nothing() {
     view.set_zoom(&mut gui, ImageZoom::Scale(1.0));
     draw(&mut gui);
     view.set_zoom(&mut gui, ImageZoom::Scale(1.0));
-    view.set_image(&mut gui, image);
+    view.set_image(&mut gui, image.clone());
+    view.update_image(&mut gui, image);
     assert!(!gui.needs_redraw());
     assert_eq!(view.zoom(&gui), Some(1.0));
+}
+
+#[test]
+fn a_new_version_of_an_image_keeps_the_part_in_view() {
+    let mut gui = test_gui();
+    let (view, _) = view_gui(&mut gui, Bitmap::new(1000, 667));
+    view.update_image(&mut gui, Bitmap::new(2000, 1000));
+    assert!(view.is_fitted(&gui));
+
+    view.set_image(&mut gui, Bitmap::new(1000, 667));
+    view.set_zoom(&mut gui, ImageZoom::Scale(4.0));
+    point(&mut gui, view, 200, 200);
+    scroll(&mut gui, 700.0, 300.0);
+    let shown = image_rect(&gui, view);
+    view.update_image(&mut gui, Bitmap::new(1000, 667));
+    assert_eq!((view.zoom(&gui), image_rect(&gui, view)), (Some(4.0), shown));
+
+    // At half the resolution, rounded to whole pixels, and back.
+    view.update_image(&mut gui, Bitmap::new(500, 334));
+    assert_eq!(view.zoom(&gui), Some(8.0));
+    let half = image_rect(&gui, view);
+    assert_eq!((half.min_x(), half.width()), (shown.min_x(), shown.width()));
+    assert!((half.min_y() - shown.min_y()).abs() <= 4);
+    view.update_image(&mut gui, Bitmap::new(1000, 667));
+    assert_eq!((view.zoom(&gui), image_rect(&gui, view)), (Some(4.0), shown));
+
+    // A little larger, in proportion or not, or of another shape.
+    for (width, height) in [(1010, 674), (1000, 700), (3000, 500)] {
+        view.update_image(&mut gui, Bitmap::new(width, height));
+        assert_eq!(view.zoom(&gui), Some(4.0), "{width} by {height}");
+    }
+    // One that is empty for a moment, or fits, doesn't lose the place.
+    view.update_image(&mut gui, Bitmap::new(0, 0));
+    view.update_image(&mut gui, Bitmap::new(90, 30));
+    view.update_image(&mut gui, Bitmap::new(1000, 667));
+    assert!(!view.is_fitted(&gui));
+    view.set_image(&mut gui, Bitmap::new(1000, 667));
+    assert!(view.is_fitted(&gui));
+}
+
+#[test]
+fn a_new_version_of_an_svg_keeps_the_part_in_view() {
+    let mut gui = test_gui();
+    let svg = |width: u32, height: u32| {
+        let svg = format!(r#"<svg width="{width}" height="{height}" xmlns="http://www.w3.org/2000/svg"/>"#);
+        Image::from_svg(svg.as_bytes()).unwrap()
+    };
+    let (view, _) = view_gui(&mut gui, svg(100, 200));
+    view.set_zoom(&mut gui, ImageZoom::Scale(10.0));
+    point(&mut gui, view, 200, 200);
+    scroll(&mut gui, 100.0, 300.0);
+    let shown = image_rect(&gui, view);
+    view.update_image(&mut gui, svg(100, 200));
+    assert_eq!(image_rect(&gui, view), shown);
+    view.update_image(&mut gui, svg(200, 400));
+    assert_eq!((view.zoom(&gui), image_rect(&gui, view)), (Some(5.0), shown));
 }
 
 #[test]

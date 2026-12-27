@@ -532,6 +532,26 @@ impl SvgDrawing {
     }
 }
 
+/// How many times the resolution of an image of size `from` one of size `to` has, if it can be the same image: it has
+/// the same proportions, as far as whole pixels allow. `None` if not, or if the sizes are so close that the image has
+/// more likely grown a little, which shouldn't take it off a zoom of 100%.
+fn resolution_change(from: euclid::default::Size2D<f64>, to: euclid::default::Size2D<f64>) -> Option<f64> {
+    if from.is_empty() || to.is_empty() {
+        return None;
+    }
+    // The longer side says it more exactly.
+    let ((from_long, from_short), (to_long, to_short)) = if from.width >= from.height {
+        ((from.width, from.height), (to.width, to.height))
+    } else {
+        ((from.height, from.width), (to.height, to.width))
+    };
+    let change = to_long / from_long;
+    // Each side of both images may be rounded by half a pixel.
+    let rounding = (1.0 + change) * 0.5 * (1.0 + from_short / from_long);
+    let same_proportions = (to_short - from_short * change).abs() <= rounding;
+    (same_proportions && (change - 1.0).abs() > 0.05).then_some(change)
+}
+
 /// `rect` without `hole`, as up to four rectangles.
 fn around(rect: PhysicalRect, hole: PhysicalRect) -> Vec<PhysicalRect> {
     let Some(hole) = rect.intersection(&hole) else {
@@ -552,17 +572,44 @@ fn around(rect: PhysicalRect, hole: PhysicalRect) -> Vec<PhysicalRect> {
 }
 
 impl WidgetId<ImageView> {
-    /// Shows another image, fitted. Does nothing if the view shows it already or has been deleted.
+    /// Shows another image, fitted. For a new version of the same one, use [`update_image`](Self::update_image). Does
+    /// nothing if the view shows it already or has been deleted.
     pub fn set_image(&self, gui: &mut Gui, image: impl Into<Image>) {
-        let image = image.into();
+        self.replace_image(gui, image.into(), |view, _| {
+            view.zoom = ImageZoom::Fit;
+            view.center = point2(0.5, 0.5);
+        });
+    }
+    /// Shows a new version of the image, such as when its file has changed, with the same part of it in view. Does
+    /// nothing if the view shows it already or has been deleted.
+    ///
+    /// A fitted image stays fitted. Otherwise, one of another size but the same proportions is taken for the same image
+    /// at another resolution, so it is shown as large as before, at another zoom. One of other proportions, or of
+    /// nearly the same size, keeps the zoom.
+    pub fn update_image(&self, gui: &mut Gui, image: impl Into<Image>) {
+        self.replace_image(gui, image.into(), |view, previous| {
+            if let ImageZoom::Scale(zoom) = view.zoom
+                && let Some(resolution) = resolution_change(previous, view.full_size())
+            {
+                view.zoom = ImageZoom::Scale((zoom as f64 / resolution) as f32);
+            }
+        });
+    }
+    /// Shows `image`, then calls `place` with the size at 100% of the previous one, to set the zoom and center.
+    fn replace_image(
+        &self,
+        gui: &mut Gui,
+        image: Image,
+        place: impl FnOnce(&mut ImageView, euclid::default::Size2D<f64>),
+    ) {
         if gui.get_widget(*self).is_some_and(|view| view.image != image)
             && let Some(view) = gui.get_widget_mut(*self)
         {
+            let previous = view.full_size();
             view.opaque = image.is_opaque();
             view.image = image;
-            view.zoom = ImageZoom::Fit;
-            view.center = point2(0.5, 0.5);
             view.svg = None;
+            place(view, previous);
         }
     }
     /// The zoom that is shown, with 1 for 100% (see [`ImageZoom::Scale`]), also while the image is fitted. `None` until
