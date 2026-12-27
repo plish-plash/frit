@@ -18,8 +18,8 @@ pub type ImageSize = euclid::Size2D<f32, Image>;
 
 /// A parsed SVG, which can be rendered at any size.
 ///
-/// Text in it isn't drawn, and neither are images it embeds or links to: rendering reads nothing from the system, not
-/// even fonts.
+/// Text in it isn't drawn, since nothing is read from the system, not even fonts. Files it links to are never read
+/// either, since an SVG can come from anyone. Of the images embedded in it, only SVGs are drawn.
 pub struct Svg {
     tree: usvg::Tree,
 }
@@ -44,12 +44,12 @@ impl Svg {
     ///
     /// Returns an error if `data` isn't an SVG, or it has no size.
     pub fn from_data(data: &[u8]) -> Result<Self, SvgError> {
-        let tree =
-            usvg::Tree::from_data(data, &usvg::Options::default(), &usvg::Resolvers::default()).map_err(|error| {
-                SvgError {
-                    message: error.to_string(),
-                }
-            })?;
+        // The default resolver opens any path that an image links to.
+        let mut resolvers = usvg::Resolvers::default();
+        resolvers.image_href.resolve_string = Box::new(|_, _, _| None);
+        let tree = usvg::Tree::from_data(data, &usvg::Options::default(), &resolvers).map_err(|error| SvgError {
+            message: error.to_string(),
+        })?;
         Ok(Svg { tree })
     }
     /// The size the SVG declares, in pixels.
@@ -338,6 +338,31 @@ mod tests {
         assert!(bitmap.color_data().iter().all(|pixel| *pixel == red));
         assert!(image.render(0, 4).is_none());
         assert!(image.svg().is_some() && image.bitmap().is_none());
+    }
+
+    #[test]
+    fn files_an_svg_links_to_are_not_read() {
+        let path = std::env::temp_dir().join(format!("frit-linked-{}.svg", std::process::id()));
+        std::fs::write(&path, WIDE).unwrap();
+        let drawn = |href: &str| {
+            let svg = format!(
+                r#"<svg width="16" height="8" xmlns="http://www.w3.org/2000/svg">
+                <image href="{href}" width="16" height="8"/></svg>"#
+            );
+            let bitmap = Svg::from_data(svg.as_bytes()).unwrap().render(16, 8).unwrap();
+            (svg, bitmap.color_data().iter().any(|pixel| pixel.a > 0))
+        };
+        let escaped = |svg: &str| -> String { svg.bytes().map(|byte| format!("%{byte:02x}")).collect() };
+        let embedded = |svg: &str| format!("data:image/svg+xml,{}", escaped(svg));
+
+        let (linking, linked) = drawn(path.to_str().unwrap());
+        // An SVG embedded in it is drawn, but can't link to files either.
+        let (_, inside) = drawn(&embedded(std::str::from_utf8(WIDE).unwrap()));
+        let (_, linked_inside) = drawn(&embedded(&linking));
+        std::fs::remove_file(&path).unwrap();
+        assert!(!linked);
+        assert!(inside);
+        assert!(!linked_inside);
     }
 
     #[test]

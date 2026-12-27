@@ -240,7 +240,7 @@ How a visual looks in one state: an image from the atlas, or a solid color.
 
 ## Icon
 
-An SVG, drawn as large as fits in an icon's square (`icon.size`), in the foreground color where it is drawn (the theme's foreground, or a button's, dimmed when the button is disabled). Only the SVG's shape is used, not its colors: it is a template of one part. Icons aren't in the atlas: they are rasterized when they are drawn, at their size in physical pixels, so they are sharp at any scale. Text in an SVG isn't drawn, and neither are images it embeds or links to.
+An SVG, drawn as large as fits in an icon's square (`icon.size`), in the foreground color where it is drawn (the theme's foreground, or a button's, dimmed when the button is disabled). Only the SVG's shape is used, not its colors: it is a template of one part. Icons aren't in the atlas: they are rasterized when they are drawn, at their size in physical pixels, so they are sharp at any scale. Text in an SVG isn't drawn, and neither are images it links to, or bitmaps embedded in it.
 
 Icon names follow the [freedesktop icon naming specification](https://specifications.freedesktop.org/icon-naming-spec/latest/), and an icon the theme doesn't have falls back to the name without its last dash-separated part: `edit-clear-all`, then `edit-clear`, then `edit`. Where the host provides icons of its own, such as the icons of the user's freedesktop icon theme, they come before the theme's, which are the fallback. A theme can't opt out of them, so a complete icon set belongs in an icon theme, not in a theme.
 
