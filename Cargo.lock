@@ -1206,7 +1206,7 @@ dependencies = [
 
 [[package]]
 name = "frit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "accesskit",
  "bytemuck",
@@ -1229,7 +1229,7 @@ dependencies = [
 
 [[package]]
 name = "frit-app"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "env_logger",
  "frit",
@@ -1238,7 +1238,7 @@ dependencies = [
 
 [[package]]
 name = "frit-asset"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytemuck",
  "euclid",
@@ -1252,7 +1252,7 @@ dependencies = [
 
 [[package]]
 name = "frit-atlas"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "color",
  "png",
@@ -1273,7 +1273,7 @@ dependencies = [
 
 [[package]]
 name = "frit-layout"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "euclid",
  "log",
@@ -1282,7 +1282,7 @@ dependencies = [
 
 [[package]]
 name = "frit-markdown"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "frit",
  "frit-winit",
@@ -1291,7 +1291,7 @@ dependencies = [
 
 [[package]]
 name = "frit-theme"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "euclid",
  "fontique",
@@ -1307,7 +1307,7 @@ dependencies = [
 
 [[package]]
 name = "frit-wayland"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "accesskit",
  "accesskit_unix",
@@ -1330,7 +1330,7 @@ dependencies = [
 
 [[package]]
 name = "frit-wgpu"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "bytemuck",
  "euclid",
@@ -1340,7 +1340,7 @@ dependencies = [
 
 [[package]]
 name = "frit-winit"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "accesskit_winit",
  "arboard",

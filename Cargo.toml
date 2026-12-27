@@ -3,7 +3,8 @@ members = ["frit", "frit-asset", "frit-color", "frit-layout", "frit-theme", "fri
 resolver = "3"
 
 [workspace.package]
-version = "0.1.0"
+# Of all the crates but frit-color, which has its own.
+version = "0.2.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/plish-plash/frit"
@@ -12,16 +13,17 @@ rust-version = "1.96"
 
 # Versions only. Each crate enables the features it uses itself, so that it builds on its own (CI checks this).
 [workspace.dependencies]
-frit = { path = "frit", version = "0.1.0" }
-frit-app = { path = "frit-app", version = "0.1.0" }
+frit = { path = "frit", version = "0.2.0" }
+frit-app = { path = "frit-app", version = "0.2.0" }
+# Released on its own, only when it changes.
 frit-color = { path = "frit-color", version = "0.1.0" }
-frit-theme = { path = "frit-theme", version = "0.1.0" }
-frit-winit = { path = "frit-winit", version = "0.1.0" }
+frit-theme = { path = "frit-theme", version = "0.2.0" }
+frit-winit = { path = "frit-winit", version = "0.2.0" }
 # The internal crates, at exactly the version they are released with: they promise no stability, so a patch release of
 # one can change its API without breaking a `frit` that is already published.
-frit-asset = { path = "frit-asset", version = "=0.1.0" }
-frit-layout = { path = "frit-layout", version = "=0.1.0" }
-frit-wgpu = { path = "frit-wgpu", version = "=0.1.0" }
+frit-asset = { path = "frit-asset", version = "=0.2.0" }
+frit-layout = { path = "frit-layout", version = "=0.2.0" }
+frit-wgpu = { path = "frit-wgpu", version = "=0.2.0" }
 
 accesskit = "0.25"
 accesskit_unix = { version = "0.24", default-features = false }
